@@ -62,6 +62,10 @@ import { buildShareableUrl, copyTextToClipboard, parseSharedUrlState } from './u
 const APP_MODE_KEY = 'genos_app_mode';
 type AppMode = 'study' | 'lab';
 
+function isSinglePanelViewport(): boolean {
+    return typeof window !== 'undefined' && (window.innerWidth <= 1180 || window.innerHeight <= 540);
+}
+
 export const App: React.FC = () => {
     const initialDevice = useMemo(() => detectAutoQualityTier(), []);
     const sharedUrl = useMemo(() => parseSharedUrlState(), []);
@@ -281,8 +285,12 @@ export const App: React.FC = () => {
 
     const [isControlsOpen, setIsControlsOpen] = useState<boolean>(false);
     const [isInspectorOpen, setIsInspectorOpen] = useState<boolean>(false);
-    const [isDesktopControlsCollapsed, setIsDesktopControlsCollapsed] = useState<boolean>(() => initialDevice.formFactor !== 'desktop');
-    const [isDesktopInspectorCollapsed, setIsDesktopInspectorCollapsed] = useState<boolean>(() => initialDevice.formFactor !== 'desktop');
+    const [isDesktopControlsCollapsed, setIsDesktopControlsCollapsed] = useState<boolean>(() =>
+        initialDevice.formFactor !== 'desktop' || (typeof window !== 'undefined' && window.innerHeight <= 540)
+    );
+    const [isDesktopInspectorCollapsed, setIsDesktopInspectorCollapsed] = useState<boolean>(() =>
+        initialDevice.formFactor !== 'desktop' || (typeof window !== 'undefined' && window.innerHeight <= 540)
+    );
     const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(false);
 
     const showToast = useCallback((msg: string) => {
@@ -544,7 +552,7 @@ export const App: React.FC = () => {
                 setIsInspectorOpen(true);
             } else {
                 setIsDesktopInspectorCollapsed(false);
-                if (ff === 'tablet') setIsDesktopControlsCollapsed(true);
+                if (isSinglePanelViewport()) setIsDesktopControlsCollapsed(true);
             }
         }
     }, []);
@@ -578,7 +586,7 @@ export const App: React.FC = () => {
         } else {
             setIsDesktopControlsCollapsed(prev => {
                 const next = !prev;
-                if (!next && detectDeviceFormFactor() === 'tablet') {
+                if (!next && isSinglePanelViewport()) {
                     setIsDesktopInspectorCollapsed(true);
                 }
                 return next;
@@ -593,7 +601,7 @@ export const App: React.FC = () => {
         } else {
             setIsDesktopInspectorCollapsed(prev => {
                 const next = !prev;
-                if (!next && detectDeviceFormFactor() === 'tablet') {
+                if (!next && isSinglePanelViewport()) {
                     setIsDesktopControlsCollapsed(true);
                 }
                 return next;
@@ -677,6 +685,28 @@ export const App: React.FC = () => {
                     transitionUpdaterRef={transitionUpdaterRef}
                     bottomSheetFraction={isMobileViewport && !isVrModeActive ? mobileBottomFraction : 0}
                     sideOffsetActive={!isMobileViewport && !isVrModeActive && !showModeGate && appMode === 'study' && studyLeftPanelOpen && comparePreset === 'off'}
+                    sideOffsetDir={
+                        !isMobileViewport && !isVrModeActive && !showModeGate && appMode === 'lab' && comparePreset === 'off'
+                            ? !isDesktopControlsCollapsed && isDesktopInspectorCollapsed
+                                ? 1
+                                : isDesktopControlsCollapsed && !isDesktopInspectorCollapsed
+                                    ? -1
+                                    : 0
+                            : 0
+                    }
+                    annotationInsets={
+                        !isMobileViewport && !isVrModeActive && !showModeGate && appMode === 'lab'
+                            ? {
+                                  left: isDesktopControlsCollapsed ? 16 : 372,
+                                  right: isDesktopInspectorCollapsed ? 16 : 372
+                              }
+                            : !isMobileViewport && !isVrModeActive && !showModeGate && appMode === 'study'
+                                ? {
+                                      left: studyLeftPanelOpen ? 372 : 16,
+                                      right: 16
+                                  }
+                                : null
+                    }
                     resetCameraTrigger={resetCameraTrigger}
                     snapshotRequest={snapshotRequest}
                     onSnapshotCaptured={handleSnapshotCaptured}

@@ -220,6 +220,8 @@ export class DnaEngine {
     private smoothedFocusDist = 44.0;
     private bottomSheetFraction = 0;
     private sideOffsetActive = false;
+    private sideOffsetDir: -1 | 0 | 1 = 0;
+    private annotationInsets: { left: number; right: number } | null = null;
     private currentViewOffsetX = 0;
     private currentViewOffsetY = 0;
     private lastPerfEmit = 0;
@@ -529,6 +531,14 @@ export class DnaEngine {
 
     public setSideOffsetActive(active: boolean): void {
         this.sideOffsetActive = active;
+    }
+
+    public setSideOffsetDir(dir: -1 | 0 | 1): void {
+        this.sideOffsetDir = dir;
+    }
+
+    public setAnnotationInsets(insets: { left: number; right: number } | null): void {
+        this.annotationInsets = insets;
     }
 
     public hasFocusedAnchor(): boolean {
@@ -2146,14 +2156,15 @@ export class DnaEngine {
                 : isShortLandscape
                     ? -Math.round(h * 0.08)
                     : 0;
-        const sideFrac = isStereo || isSplit || !this.sideOffsetActive
+        const effectiveDir: -1 | 0 | 1 = this.sideOffsetDir !== 0 ? this.sideOffsetDir : this.sideOffsetActive ? 1 : 0;
+        const sideFrac = isStereo || isSplit || effectiveDir === 0
             ? 0
             : w <= 960
                 ? 0.21
                 : w <= 1180
                     ? 0.14
                     : 0;
-        const targetOffsetX = -w * sideFrac;
+        const targetOffsetX = -w * sideFrac * effectiveDir;
 
         if (Math.abs(targetOffsetY - this.currentViewOffsetY) > 0.35 || Math.abs(targetOffsetX - this.currentViewOffsetX) > 0.35) {
             const damp = 1 - Math.exp(-dt * 11);
@@ -2459,8 +2470,9 @@ export class DnaEngine {
         const out: Record<string, { x: number; y: number; visible: boolean }> = {};
         const targets = this.builtDna.annotationTargets;
         this.dnaContainer.updateMatrixWorld(false);
-        const minX = isMob ? 8 : 372;
-        const maxX = Math.max(minX, w - (isMob ? 120 : 210));
+        const minX = isMob ? 8 : this.annotationInsets ? Math.max(12, this.annotationInsets.left) : 372;
+        const rightReserve = isMob ? 120 : this.annotationInsets ? Math.max(210, this.annotationInsets.right + 195) : 210;
+        const maxX = Math.max(minX, w - rightReserve);
         const minY = isMob ? 62 : 84;
         const maxY = Math.max(minY, h - (isMob ? 74 : 68));
 

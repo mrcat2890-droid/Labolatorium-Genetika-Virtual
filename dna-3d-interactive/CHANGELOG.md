@@ -339,3 +339,20 @@ Format dokumentasi ini mengacu pada standar [Keep a Changelog](https://keepachan
 - **Kontrol Mode Lab Desktop & Mobile (`src/components/controls/OpticsTab.tsx`, `ControlsPanel.tsx`, `MobileShell.tsx`, `DnaCanvas.tsx`, `App.tsx`)**:
   - Seksi baru **`05. Potongan Penampang 3D`** di tab **Optik/VR** pada desktop maupun mobile Mode Lab.
   - Label anotasi statis (`AnnotationsOverlay`) otomatis disembunyikan selama irisan 3D aktif agar tidak ada label mengambang di area yang sudah terpotong.
+
+---
+
+## [2.14.1] - 2026-12-23 (Perbaikan Mode Lab di Flipbook / Viewport Pendek)
+
+### Diperbaiki (Fixed)
+- **Panel `Kontrol` & `Inspektor` Mode Lab Terkunci di Luar Layar (`app/src/index.css`, `app/src/App.tsx`)**:
+  - Di viewport *landscape* pendek dengan lebar `> 768px` dan tinggi `≤ 540px` (umum pada embed `<iframe>` flipbook seperti `800×480`, `900×500`, `960×540`, maupun ponsel *landscape* `844×390`), aturan CSS `@media (max-height: 540px) and (orientation: landscape)` sebelumnya memaksa `transform: translateX(±110%) !important` kecuali terdapat kelas `.drawer-open` — padahal tombol `Kontrol`, `Inspektor`, dan klik objek 3D pada lebar `> 768px` hanya mengubah kelas `.desktop-collapsed`.
+  - Memperbaiki aturan CSS agar state `.desktop-collapsed` berfungsi normal pada viewport desktop/tablet/flipbook, membatasi perilaku *side-drawer* khusus VR mobile ke `@media (max-width: 768px) and (max-height: 540px) and (orientation: landscape)`, serta mengaktifkan mode satu-panel otomatis (`isSinglePanelViewport()`) dan auto-collapse awal saat `height ≤ 540px`.
+- **Pergeseran Kamera & Batas Anotasi 3D Dinamis di Mode Lab (`app/src/three/DnaEngine.ts`, `app/src/components/DnaCanvas.tsx`, `app/src/App.tsx`)**:
+  - Menambahkan `sideOffsetDir` agar DNA otomatis bergeser ke sisi layar yang kosong ketika `Kontrol` (kiri) atau `Inspektor` (kanan) dibuka di viewport sempit/flipbook.
+  - Menambahkan `annotationInsets` dinamis agar label anotasi 3D tidak lagi terpotong atau tertutup di belakang panel `Inspektor` (seperti pada `1280×720` dan `1185×700`).
+- **Perapian Header Mode Lab & Grid Inspektor (`app/src/index.css`)**:
+  - Menambahkan `white-space: nowrap` & penyesuaian ukuran kompak (`≤ 440px`) pada `.mob-status-pill` agar badge `B-DNA · 16 pb` tetap rapi satu baris pada ponsel `390×844`.
+  - Menyembunyikan `.tier-chip` FPS di `≤ 980px` agar judul header tidak terpotong di tengah lencana.
+  - Menambahkan `minmax(0, 1fr)` dan `min-width: 0` pada `.inspector-directory-grid` / `.inspector-dir-btn` / `.dir-label` agar teks nama komponen panjang elipsis rapi di panel lebar `300px`.
+- **Bump Cache Service Worker (`app/public/sw.js`)**: Memperbarui `CACHE_NAME` ke `genos-dna3d-v2.14.1` dan membangun ulang bundle produksi statis.

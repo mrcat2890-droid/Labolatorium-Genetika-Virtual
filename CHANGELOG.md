@@ -6,6 +6,21 @@ Semua perubahan, perbaikan, dan revisi penting pada **Laboratorium Genetika Virt
 
 ## [Unreleased]
 
+### 🛠️ Perbaikan Mode Lab HELIX-3D di Embed Flipbook (`dna-3d-interactive` v2.14.1)
+- **Akar Masalah:** Pada viewport *landscape* pendek dengan lebar `> 768px` dan tinggi `≤ 540px` (seperti `<iframe>` flipbook `800×480`, `900×500`, `960×540`, dan ponsel *landscape* `844×390`), panel **`Kontrol`** dan **`Inspektor`** Mode Lab terkunci di luar layar karena CSS `@media (max-height: 540px) and (orientation: landscape)` memaksa `transform: translateX(±110%) !important` tanpa `.drawer-open`, sementara state React pada lebar `> 768px` hanya mengubah `.desktop-collapsed`.
+- **Perbaikan Utama:**
+  - Memperbaiki aturan CSS `@media (max-height: 540px) and (orientation: landscape)` agar `.desktop-collapsed` berfungsi normal, membatasi perilaku *drawer* mobile VR ke `max-width: 768px`, dan mengaktifkan mode satu-panel otomatis serta auto-collapse awal saat tinggi `≤ 540px`.
+  - Menambahkan `sideOffsetDir` dan `annotationInsets` dinamis pada `DnaEngine` agar DNA bergeser ke ruang kosong saat panel Mode Lab terbuka dan label anotasi 3D tidak tertutup `Inspektor` (terverifikasi pada `1280×720`, `960×540`, `900×500`, `844×390`, `800×480`, dan `<iframe>` `900×500`).
+  - Merapikan pill status header mobile (`390×844` satu baris), menyembunyikan chip FPS pada lebar `≤ 980px`, mencegah overflow kanan pada `.inspector-directory-grid` di panel `300px`, serta memperbarui cache Service Worker ke `genos-dna3d-v2.14.1` dan membangun ulang bundle statis `assets/`.
+- **Berkas yang Diperbarui:**
+  - `dna-3d-interactive/app/src/index.css`
+  - `dna-3d-interactive/app/src/App.tsx`
+  - `dna-3d-interactive/app/src/components/DnaCanvas.tsx`
+  - `dna-3d-interactive/app/src/three/DnaEngine.ts`
+  - `dna-3d-interactive/app/public/sw.js`
+  - `dna-3d-interactive/index.html`, `dna-3d-interactive/assets/*`, `dna-3d-interactive/sw.js`
+  - `dna-3d-interactive/CHANGELOG.md`, `CHANGELOG.md`
+
 ### 🧬 Penggantian & Integrasi Modul HELIX-3D v2.14.0 (`dna-3d-interactive`)
 - **Migrasi Penuh ke GEN-OS 3D Bio-Core v2.14.0 (React 18 + TypeScript + Three.js + Vite):**
   - Menghapus kode lama vanilla JS (`dna-3d-interactive/index.html`, `script.js`, `style.css`, `claude-create/`) dan menggantinya dengan proyek terbaru dari `dna-3d/` (tanpa folder duplikat).

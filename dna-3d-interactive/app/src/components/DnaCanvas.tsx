@@ -78,6 +78,8 @@ interface DnaCanvasProps {
     transitionUpdaterRef: React.MutableRefObject<TransitionDomUpdater | null>;
     bottomSheetFraction?: number;
     sideOffsetActive?: boolean;
+    sideOffsetDir?: -1 | 0 | 1;
+    annotationInsets?: { left: number; right: number } | null;
     resetCameraTrigger: number;
     customPdb: ParsedPdbStructure | null;
     onDropPdbFile: (file: File) => void;
@@ -247,6 +249,14 @@ export const DnaCanvas: React.FC<DnaCanvasProps> = (props) => {
     useEffect(() => {
         engineRef.current?.setSideOffsetActive(Boolean(props.sideOffsetActive));
     }, [props.sideOffsetActive]);
+
+    useEffect(() => {
+        engineRef.current?.setSideOffsetDir(props.sideOffsetDir ?? 0);
+    }, [props.sideOffsetDir]);
+
+    useEffect(() => {
+        engineRef.current?.setAnnotationInsets(props.annotationInsets ?? null);
+    }, [props.annotationInsets]);
 
     useEffect(() => {
         if (props.focusComponentTrigger > 0) {
