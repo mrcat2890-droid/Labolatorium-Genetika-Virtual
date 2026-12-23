@@ -6,6 +6,21 @@ Semua perubahan, perbaikan, dan revisi penting pada **Laboratorium Genetika Virt
 
 ## [Unreleased]
 
+### 🧬 Penggantian & Integrasi Modul HELIX-3D v2.14.0 (`dna-3d-interactive`)
+- **Migrasi Penuh ke GEN-OS 3D Bio-Core v2.14.0 (React 18 + TypeScript + Three.js + Vite):**
+  - Menghapus kode lama vanilla JS (`dna-3d-interactive/index.html`, `script.js`, `style.css`, `claude-create/`) dan menggantinya dengan proyek terbaru dari `dna-3d/` (tanpa folder duplikat).
+  - Kode sumber *editable* disimpan rapi di `dna-3d-interactive/app/`, sedangkan hasil build produksi statis (`base: './'`, `outDir: '..'`) ditempatkan langsung di `dna-3d-interactive/index.html` dan `dna-3d-interactive/assets/` agar kompatibel penuh dengan **GitHub Pages**, `<iframe>` E-Module Flipbook, dan tautan dashboard `index.html`.
+  - Menyesuaikan seluruh path PWA & service worker menjadi relatif (`./icon.svg`, `./manifest.webmanifest`, `./sw.js`, cache `genos-dna3d-v2.14`) agar tidak mengganggu modul lain di domain yang sama.
+  - Menambahkan tombol navigasi **`← Beranda`** (`../index.html`) di `ModeSelectModal`, `Header` / `MobileHeader` (Mode Lab), dan `StudyOverlay` / `MobileStudyShell` (Mode Belajar), serta menyelaraskan footer sertifikat PNG ke `Laboratorium Genetika Virtual (GEN-OS) · HELIX-3D`.
+- **Fitur Utama Baru di Modul HELIX-3D:**
+  - **Mode Belajar (SMA):** Layar pilih mode live-preview, tema terang *sky-mint* + *iOS frosted glass*, 6 misi, tab `Dogma` (64 kodon + sorot 3D & Lab Mutasi Titik sel sabit), tab `Rakit` 3D, perbaikan NER 3 tahap, kuis dinamis 18 soal + bukti belajar PNG, serta Akses Guru (`?guru=1` / `Shift+G`).
+  - **Mode Lab (Riset):** Kurva leleh **SantaLucia (1998) / Owczarzy (2004/2008)** + *heatmap* `ΔG°₃₇`, alat ukur jarak & sudut 3D (`Å / nm`), analisis **Pulau CpG (1987)** & **9 enzim restriksi REBASE** (`HpaII` vs `MspI`), bidang potong **`THREE.Plane`**, **Indeks Komponen 18/18** (`U` & `mRNA`), palet **`Okabe-Ito`**, **Dual Helix Split View**, ekspor `.PDB`/`.FASTA`/`.CSV`/`.JSON`/`.GLB`/`.STL`, dan **WebXR**.
+- **Berkas yang Diperbarui:**
+  - `dna-3d-interactive/` (build statis + sumber `app/` + `README.md`, `CHANGELOG.md`, `LICENSE`)
+  - `index.html` (deskripsi kartu `[07] HELIX-3D`)
+  - `README.md` (dokumentasi modul 7 `HELIX-3D`)
+  - `CHANGELOG.md`
+
 ### 🎨 Desain Minimalis Banner Logo GEN-OS & Penyederhanaan README (README.md)
 - **Penyederhanaan Banner Vektor SVG GEN-OS (`gen-os-banner.svg`):**
   - Mengeliminasi seluruh ornamen yang terlalu ramai (bingkai luar, sudut cyber, untai DNA samping, tombol indikator atas, dan telemetri bawah) agar tata letak banner fokus, elegan, dan bersih.

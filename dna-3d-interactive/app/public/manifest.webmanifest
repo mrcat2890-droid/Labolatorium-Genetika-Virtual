@@ -1,0 +1,20 @@
+{
+  "name": "HELIX-3D — GEN-OS Laboratorium Genetika Virtual",
+  "short_name": "HELIX-3D",
+  "description": "Modul DNA 3D interaktif GEN-OS: Mode Belajar (Dogma Sentral, Rakit Basa, Kuis) dan Mode Lab (SantaLucia/Owczarzy, Pengukuran Å/nm, Enzim Restriksi REBASE, Penampang 3D & WebXR).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0ea5e9",
+  "background_color": "#dff3f9",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

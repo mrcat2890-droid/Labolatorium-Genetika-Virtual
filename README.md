@@ -132,15 +132,13 @@ GEN-OS v8.2 DIRECTORY
   - Komparasi langsung ekspresi fenotipik (morfologi, pigmen, dan fisiologi).
   - Rangkuman glosarium terminologi genetika penting (lokus, alel, dominansi penuh, kodominansi).
 
-#### 7. 🧬 HELIX-3D — DNA Structure Mapper
-* **Berkas:** `dna-3d-interactive/index.html`
-* **Materi:** Struktur materi genetik (Model Heliks Ganda Watson & Crick 1953).
+#### 7. 🧬 HELIX-3D — GEN-OS 3D Bio-Core (`v2.14.0`)
+* **Berkas:** `dna-3d-interactive/index.html` (kode sumber React/TS/Three.js di `dna-3d-interactive/app/`)
+* **Materi:** Struktur heliks ganda DNA (Watson & Crick 1953), konformasi B/A/Z, dogma sentral, biofisika termodinamika, dan bioinformatika molekuler.
 * **Fitur Utama:**
-  - Visualisasi 3D interaktif heliks ganda DNA (B-DNA).
-  - Identifikasi pasangan basa nitrogen purin-pirimidin:
-    - Adenin (A) berpasangan dengan Timin (T) via 2 ikatan hidrogen.
-    - Guanin (G) berpasangan dengan Sitosin (C) via 3 ikatan hidrogen.
-  - Penandaan rantai tulang punggung gula deoksiribosa dan gugus fosfat yang bersifat antiparalel ($5' \rightarrow 3'$ dan $3' \rightarrow 5'$).
+  - **Mode Belajar (Siswa SMA):** Lingkungan terang *sky-mint* kaca *frosted*, 6 misi terpandu, **Tab `Dogma`** (transkripsi mRNA `T→U`, tabel 64 kodon + sorot 3D, Lab Mutasi Titik sel sabit `GAG → GUG`), **Tab `Rakit`** (*Base Builder* Chargaff 3D), perbaikan NER 3 tahap, kuis dinamis 18 soal + bukti belajar PNG, dan Akses Guru tersembunyi (`?guru=1` / `Shift+G`).
+  - **Mode Lab (Riset & Biofisika):** Kurva leleh **SantaLucia (1998) / Owczarzy (2004/2008)** + *heatmap* `ΔG°₃₇`, alat ukur jarak & sudut 3D (**`Å / nm`**), analisis **Pulau CpG (1987)** & **9 enzim restriksi REBASE** (`HpaII` vs `MspI` pada `5-mC`), bidang potong penampang **`THREE.Plane`**, impor/ekspor `.PDB`/`.FASTA`/`.CSV`/`.JSON`/`.GLB`/`.STL`, **Dual Helix Split View**, palet **`Okabe-Ito`**, serta **WebXR & game CRISPR**.
+  - **Integrasi GEN-OS:** Tombol **`← Beranda`** di semua mode (desktop & mobile) kembali ke `index.html`, aset relatif (`base: './'`) siap untuk GitHub Pages dan `<iframe>` E-Module Flipbook.
 
 #### 8. 🧪 CHROMA-3D — Chromosome Modeler
 * **Berkas:** `chromosome-3d-interactive/index.html`
