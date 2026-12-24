@@ -1,0 +1,282 @@
+{
+  "schema": "genos-dna-blender-assets/v1",
+  "blenderVersion": "5.2.3 LTS",
+  "package": "A-core",
+  "totalRawBytes": 647116,
+  "totalGzipBytes": 248328,
+  "assets": [
+    {
+      "file": "nucleotide_A.glb",
+      "bytes": 103096,
+      "tris": 3276,
+      "submeshes": [
+        "frame_C",
+        "atoms_N",
+        "atoms_O",
+        "atoms_H",
+        "ring_fill",
+        "badge_mount"
+      ],
+      "bboxThreeMin": [
+        -0.95,
+        -0.172,
+        1.0228
+      ],
+      "bboxThreeMax": [
+        1.372,
+        0.172,
+        3.97
+      ],
+      "sha256": "e561de33f468",
+      "aoRange": [
+        0.521,
+        1.0
+      ],
+      "badgeCenterThree": [
+        0.56,
+        0.0,
+        2.86
+      ],
+      "gzipBytes": 40478
+    },
+    {
+      "file": "nucleotide_T.glb",
+      "bytes": 89436,
+      "tris": 2800,
+      "submeshes": [
+        "frame_C",
+        "atoms_N",
+        "atoms_O",
+        "atoms_H",
+        "ring_fill",
+        "badge_mount"
+      ],
+      "bboxThreeMin": [
+        -1.312,
+        -0.172,
+        1.0228
+      ],
+      "bboxThreeMax": [
+        1.252,
+        0.172,
+        3.632
+      ],
+      "sha256": "2d9d5c4817ad",
+      "aoRange": [
+        0.522,
+        1.0
+      ],
+      "badgeCenterThree": [
+        0.0,
+        0.0,
+        2.21
+      ],
+      "gzipBytes": 32231
+    },
+    {
+      "file": "nucleotide_G.glb",
+      "bytes": 110652,
+      "tris": 3508,
+      "submeshes": [
+        "frame_C",
+        "atoms_N",
+        "atoms_O",
+        "atoms_H",
+        "ring_fill",
+        "badge_mount"
+      ],
+      "bboxThreeMin": [
+        -0.732,
+        -0.172,
+        1.0228
+      ],
+      "bboxThreeMax": [
+        1.692,
+        0.172,
+        4.25
+      ],
+      "sha256": "d17212d418ff",
+      "aoRange": [
+        0.521,
+        1.0
+      ],
+      "badgeCenterThree": [
+        0.56,
+        0.0,
+        2.86
+      ],
+      "gzipBytes": 42878
+    },
+    {
+      "file": "nucleotide_C.glb",
+      "bytes": 82804,
+      "tris": 2568,
+      "submeshes": [
+        "frame_C",
+        "atoms_N",
+        "atoms_O",
+        "atoms_H",
+        "ring_fill",
+        "badge_mount"
+      ],
+      "bboxThreeMin": [
+        -0.752,
+        -0.172,
+        1.0228
+      ],
+      "bboxThreeMax": [
+        1.252,
+        0.172,
+        3.87
+      ],
+      "sha256": "8c62cedf6c67",
+      "aoRange": [
+        0.521,
+        1.0
+      ],
+      "badgeCenterThree": [
+        0.0,
+        0.0,
+        2.21
+      ],
+      "gzipBytes": 29776
+    },
+    {
+      "file": "nucleotide_U.glb",
+      "bytes": 87160,
+      "tris": 2712,
+      "submeshes": [
+        "frame_C",
+        "atoms_N",
+        "atoms_O",
+        "atoms_H",
+        "ring_fill",
+        "badge_mount"
+      ],
+      "bboxThreeMin": [
+        -1.09,
+        -0.172,
+        1.0228
+      ],
+      "bboxThreeMax": [
+        1.252,
+        0.172,
+        3.632
+      ],
+      "sha256": "f92073f34de8",
+      "aoRange": [
+        0.522,
+        1.0
+      ],
+      "badgeCenterThree": [
+        0.0,
+        0.0,
+        2.21
+      ],
+      "gzipBytes": 31478
+    },
+    {
+      "file": "sugar_deoxyribose_c2endo.glb",
+      "bytes": 46460,
+      "tris": 1492,
+      "submeshes": [
+        "sugar_frame",
+        "sugar_O",
+        "sugar_fill"
+      ],
+      "bboxThreeMin": [
+        -0.368,
+        -0.238,
+        -0.0833
+      ],
+      "bboxThreeMax": [
+        0.708,
+        0.328,
+        1.198
+      ],
+      "sha256": "797d27ddbd4a",
+      "aoRange": [
+        0.553,
+        1.0
+      ],
+      "gzipBytes": 19283
+    },
+    {
+      "file": "sugar_deoxyribose_c3endo.glb",
+      "bytes": 46460,
+      "tris": 1492,
+      "submeshes": [
+        "sugar_frame",
+        "sugar_O",
+        "sugar_fill"
+      ],
+      "bboxThreeMin": [
+        -0.368,
+        -0.248,
+        -0.0833
+      ],
+      "bboxThreeMax": [
+        0.708,
+        0.338,
+        1.198
+      ],
+      "sha256": "66f3528b467a",
+      "aoRange": [
+        0.553,
+        1.0
+      ],
+      "gzipBytes": 19306
+    },
+    {
+      "file": "sugar_ribose_rna.glb",
+      "bytes": 53084,
+      "tris": 1724,
+      "submeshes": [
+        "sugar_frame",
+        "sugar_O",
+        "sugar_fill"
+      ],
+      "bboxThreeMin": [
+        -0.368,
+        -0.415,
+        -0.0833
+      ],
+      "bboxThreeMax": [
+        0.875,
+        0.338,
+        1.275
+      ],
+      "sha256": "b2f0783c30c0",
+      "aoRange": [
+        0.553,
+        1.0
+      ],
+      "gzipBytes": 21005
+    },
+    {
+      "file": "phosphate_group.glb",
+      "bytes": 27964,
+      "tris": 924,
+      "submeshes": [
+        "phosphate_center",
+        "phosphate_O"
+      ],
+      "bboxThreeMin": [
+        -0.565,
+        0.0391,
+        -0.765
+      ],
+      "bboxThreeMax": [
+        0.565,
+        0.765,
+        0.0079
+      ],
+      "sha256": "83bd497fa5fe",
+      "aoRange": [
+        0.571,
+        1.0
+      ],
+      "gzipBytes": 11893
+    }
+  ]
+}

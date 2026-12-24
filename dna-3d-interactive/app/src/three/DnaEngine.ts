@@ -25,6 +25,11 @@ import { triggerUniversalXrHaptics, vrSound } from '../utils/vrAudio';
 import { generatePbrTextureBundle } from './pbrTextures';
 import { createDnaMaterialBank, DnaMaterialBank } from './materials';
 import { createDnaGeometryKit, DnaGeometryKit } from './dnaGeometries';
+import {
+    BlenderCoreAssets,
+    createBlenderPatchedKit,
+    loadBlenderCoreAssets
+} from './blenderAssetLoader';
 import { buildPdbScene, buildProceduralDna } from './dnaBuilder';
 import { CameraController, createCameraController, getDefaultCameraPose } from './cameraController';
 import { createVrRigSystem, VrRigSystem } from './vrRig';
@@ -100,7 +105,11 @@ export class DnaEngine {
     private pbrTextures: PbrTextureBundle;
     private matBanks: [DnaMaterialBank, DnaMaterialBank];
     private activeBankIdx: 0 | 1 = 0;
+    private baseGeos: DnaGeometryKit;
     private geos: DnaGeometryKit;
+    private blenderAssets: BlenderCoreAssets | null = null;
+    private blenderLoading = false;
+    private activeGeomSource: 'procedural' | 'blender' = 'procedural';
     private camCtrl: CameraController;
     private dnaContainer: THREE.Group;
     private compareContainer: THREE.Group;
@@ -303,7 +312,9 @@ export class DnaEngine {
             createDnaMaterialBank(this.pbrTextures, bankCfg),
             createDnaMaterialBank(this.pbrTextures, bankCfg)
         ];
-        this.geos = createDnaGeometryKit(this.profile);
+        this.baseGeos = createDnaGeometryKit(this.profile);
+        this.geos = this.baseGeos;
+        dom.dataset.geomSource = 'procedural';
 
         // Lighting Rig (stored as fields for smooth Lab <-> Study daylight transition)
         this.ambientLight = new THREE.AmbientLight(0x0d2244, 0.52);
@@ -477,6 +488,7 @@ export class DnaEngine {
         this.bindEvents();
 
         this.callbacks.onQualityTierChanged(this.profile.tier);
+        this.syncGeometryKit();
         this.renderer.setAnimationLoop(this.renderFrame);
     }
 
@@ -811,6 +823,10 @@ export class DnaEngine {
             this.builtDna = this.state.customPdb
                 ? buildPdbScene(this.state.customPdb, this.state, bank, this.geos)
                 : buildProceduralDna(this.state, bank, this.geos, this.profile);
+            if (prevPose) {
+                this.builtDna.applyInitialPose(prevPose);
+            }
+            this.builtDna.applyFilter(this.state.filterComponent);
             this.builtDna.setCrossfadeAlpha(1.0, this.state.filterComponent);
             this.dnaContainer.add(this.builtDna.root);
             this.crossfadeProgress = 1.0;
@@ -1032,6 +1048,10 @@ export class DnaEngine {
 
         if (prev.qualitySetting !== next.qualitySetting) {
             this.applyQualitySetting(next.qualitySetting);
+            this.syncGeometryKit();
+        }
+        if (prev.sceneTheme !== next.sceneTheme) {
+            this.syncGeometryKit();
         }
 
         if (prev.envReflectionIntensity !== next.envReflectionIntensity) {
@@ -2552,7 +2572,32 @@ export class DnaEngine {
         }
     }
 
+    private syncGeometryKit(): void {
+        const wantsBlender = this.state.sceneTheme === 'lab' && this.profile.tier !== 'low';
+        if (wantsBlender && !this.blenderAssets && !this.blenderLoading) {
+            this.blenderLoading = true;
+            loadBlenderCoreAssets().then(assets => {
+                this.blenderLoading = false;
+                if (this.disposed || !assets) return;
+                this.blenderAssets = assets;
+                this.syncGeometryKit();
+            });
+            return;
+        }
+        const desiredSource: 'procedural' | 'blender' = wantsBlender && this.blenderAssets ? 'blender' : 'procedural';
+        if (desiredSource === this.activeGeomSource) return;
+
+        this.activeGeomSource = desiredSource;
+        this.geos = desiredSource === 'blender' && this.blenderAssets
+            ? createBlenderPatchedKit(this.baseGeos, this.blenderAssets, this.state.conformation === 'A' ? 'c3endo' : 'c2endo')
+            : this.baseGeos;
+        this.renderer.domElement.dataset.geomSource = desiredSource;
+        this.lastCompareKey = '';
+        this.rebuildDnaIfNeeded(true);
+    }
+
     public dispose(): void {
+        this.disposed = true;
         this.disposed = true;
         this.xrRequestToken++;
         this.renderer.setAnimationLoop(null);
@@ -2607,7 +2652,7 @@ export class DnaEngine {
         this.clipGuideBorder.geometry.dispose();
         (this.clipGuideBorder.material as THREE.Material).dispose();
         this.measurementTool.dispose();
-        this.geos.dispose();
+        this.baseGeos.dispose();
         this.matBanks[0].dispose();
         this.matBanks[1].dispose();
         this.pbrTextures.dispose();
