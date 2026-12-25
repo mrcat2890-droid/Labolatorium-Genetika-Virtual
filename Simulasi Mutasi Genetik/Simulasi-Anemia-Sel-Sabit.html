@@ -341,6 +341,101 @@
             box-shadow: 0 0 60px rgba(239, 68, 68, 0.25), 0 25px 50px rgba(0,0,0,0.7);
         }
 
+        /* Dual-Mode Choice Gate (Teori 7 Langkah vs Simulasi 3D Hemodinamika) */
+        .mode-choice-overlay {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at 50% 25%, rgba(127, 29, 29, 0.34), rgba(6, 3, 5, 0.96) 68%);
+            backdrop-filter: blur(12px);
+            z-index: 120;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            transition: opacity 0.35s ease;
+        }
+        .mode-choice-card {
+            max-width: 860px;
+            width: 100%;
+            max-height: 92vh;
+            overflow-y: auto;
+            background: linear-gradient(155deg, rgba(22, 9, 14, 0.96), rgba(14, 7, 12, 0.97));
+            border: 1px solid rgba(248, 113, 113, 0.32);
+            border-radius: 1.4rem;
+            padding: 1.65rem;
+            box-shadow: 0 0 70px rgba(220, 38, 38, 0.18), 0 28px 60px rgba(0, 0, 0, 0.72);
+        }
+        .mode-choice-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1rem;
+            margin-top: 1.25rem;
+        }
+        @media (max-width: 640px) {
+            .mode-choice-card { padding: 1.15rem; }
+            .mode-choice-grid { grid-template-columns: 1fr; }
+        }
+        .mode-choice-option {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            text-align: left;
+            gap: 0.65rem;
+            padding: 1.25rem;
+            border-radius: 1.05rem;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.03);
+            color: #e2e8f0;
+            text-decoration: none;
+            cursor: pointer;
+            transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+        }
+        .mode-choice-option:hover,
+        .mode-choice-option:focus-visible {
+            transform: translateY(-2px);
+            outline: none;
+        }
+        .mode-choice-option.is-theory:hover,
+        .mode-choice-option.is-theory:focus-visible {
+            border-color: rgba(52, 211, 153, 0.55);
+            background: rgba(16, 185, 129, 0.09);
+            box-shadow: 0 12px 32px rgba(16, 185, 129, 0.15);
+        }
+        .mode-choice-option.is-3d {
+            border-color: rgba(248, 113, 113, 0.30);
+            background: linear-gradient(160deg, rgba(220, 38, 38, 0.11), rgba(15, 10, 18, 0.45));
+        }
+        .mode-choice-option.is-3d:hover,
+        .mode-choice-option.is-3d:focus-visible {
+            border-color: rgba(248, 113, 113, 0.72);
+            background: linear-gradient(160deg, rgba(220, 38, 38, 0.20), rgba(15, 10, 18, 0.55));
+            box-shadow: 0 12px 34px rgba(220, 38, 38, 0.24);
+        }
+        .mode-choice-badge {
+            font-family: 'Fira Code', monospace;
+            font-size: 0.65rem;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            padding: 0.2rem 0.55rem;
+            border-radius: 999px;
+            border: 1px solid currentColor;
+        }
+        .mode-choice-list {
+            margin: 0.2rem 0 0;
+            padding-left: 1rem;
+            font-size: 0.78rem;
+            line-height: 1.5;
+            color: #cbd5e1;
+        }
+        .mode-choice-cta {
+            margin-top: auto;
+            padding-top: 0.55rem;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+        }
+
         /* Protein Chain Viz */
         .protein-chain {
             display: flex;
@@ -817,8 +912,64 @@
         </div>
     </div>
 
+    <!-- ========== MODE CHOICE GATE ========== -->
+    <div id="mode-choice-overlay" class="mode-choice-overlay" role="dialog" aria-modal="true" aria-labelledby="mode-choice-title">
+        <div class="mode-choice-card">
+            <div style="text-align:center;">
+                <p style="font-family:'Fira Code',monospace;font-size:0.65rem;letter-spacing:0.28em;color:#f87171;margin:0;">GEN-OS · MODUL 14 · SICKLE-MUT</p>
+                <h2 id="mode-choice-title" style="font-family:'Orbitron',sans-serif;font-size:clamp(1.15rem,2.6vw,1.6rem);font-weight:800;color:#fff;margin:0.45rem 0 0.35rem;letter-spacing:0.04em;">
+                    Pilih Mode Anemia Sel Sabit
+                </h2>
+                <p style="font-size:0.86rem;color:#cbd5e1;margin:0 auto;max-width:560px;line-height:1.45;">
+                    Pilih belajar konsep runtut <strong>7 langkah teori</strong> atau langsung menjelajahi <strong>Simulasi 3D Hemodinamika</strong> interaktif.
+                </p>
+            </div>
+
+            <div class="mode-choice-grid">
+                <button type="button" class="mode-choice-option is-theory" onclick="enterTheoryMode()">
+                    <div style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:0.5rem;">
+                        <span style="font-size:1.55rem;" aria-hidden="true">📘</span>
+                        <span class="mode-choice-badge" style="color:#6ee7b7;background:rgba(16,185,129,0.12);">7 Langkah Teori</span>
+                    </div>
+                    <strong style="font-family:'Orbitron',sans-serif;font-size:1rem;color:#fff;letter-spacing:0.03em;">Mode Belajar Teori</strong>
+                    <p style="font-size:0.82rem;color:#cbd5e1;margin:0;line-height:1.45;">
+                        Alur bertahap dari mutasi DNA gen <em>HBB</em> sampai pewarisan genetik &amp; resistensi malaria.
+                    </p>
+                    <ul class="mode-choice-list">
+                        <li>Overview, DNA HbA vs HbS, Transkripsi &amp; Translasi</li>
+                        <li>Polimerisasi Hemoglobin &amp; simulasi kanvas 2D</li>
+                        <li>Diagram Punnett &amp; keunggulan heterozigot</li>
+                    </ul>
+                    <span class="mode-choice-cta" style="color:#6ee7b7;">MASUK MODE TEORI →</span>
+                </button>
+
+                <a href="../simulasi-hemodinamika-anemia-sel-sabit/dist/index.html" class="mode-choice-option is-3d">
+                    <div style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:0.5rem;">
+                        <span style="font-size:1.55rem;" aria-hidden="true">🫀</span>
+                        <span class="mode-choice-badge" style="color:#fca5a5;background:rgba(220,38,38,0.16);">WebGL 3D · v2.0</span>
+                    </div>
+                    <strong style="font-family:'Orbitron',sans-serif;font-size:1rem;color:#fff;letter-spacing:0.03em;">Simulasi 3D Hemodinamika</strong>
+                    <p style="font-size:0.82rem;color:#cbd5e1;margin:0;line-height:1.45;">
+                        Eksplorasi pembuluh darah 3D real-time: deformasi sel sabit, oklusi mikrovaskular, &amp; Mode Belajar kaca iOS.
+                    </p>
+                    <ul class="mode-choice-list">
+                        <li>Pilihan Mode Belajar (SMA) &amp; Mode Lab lengkap</li>
+                        <li>Kontrol HbS, SpO₂, tekanan, Split View &amp; Okabe-Ito</li>
+                        <li>Kuis dinamis 18 soal, bukti belajar &amp; ekspor data</li>
+                    </ul>
+                    <span class="mode-choice-cta" style="color:#fca5a5;">BUKA SIMULASI 3D →</span>
+                </a>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.65rem;margin-top:1.15rem;padding-top:0.85rem;border-top:1px solid rgba(255,255,255,0.09);font-size:0.74rem;color:#94a3b8;">
+                <a href="../index.html" style="color:#cbd5e1;text-decoration:none;">← Kembali ke Beranda GEN-OS</a>
+                <span style="font-family:'Fira Code',monospace;font-size:0.65rem;">Bisa pindah mode kapan saja lewat tombol header</span>
+            </div>
+        </div>
+    </div>
+
     <!-- ========== TUTORIAL OVERLAY ========== -->
-    <div id="tutorial-overlay" class="tutorial-overlay">
+    <div id="tutorial-overlay" class="tutorial-overlay" style="display:none;">
         <div class="tutorial-card" id="tutorial-card">
             <!-- Tutorial content injected by JS -->
         </div>
@@ -841,11 +992,17 @@
                     <p class="text-[9px] font-mono text-slate-500 tracking-[0.3em]">POINT MUTATION ANALYZER v1.0</p>
                 </div>
             </div>
-            <div class="flex items-center gap-3">
-                <button onclick="showTutorial()" class="text-[10px] font-display font-bold tracking-widest px-3 py-1.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 transition-all" title="Buka Tutorial">
+            <div class="flex items-center gap-2 sm:gap-3">
+                <a href="../simulasi-hemodinamika-anemia-sel-sabit/dist/index.html" class="text-[10px] font-display font-bold tracking-widest px-2.5 sm:px-3 py-1.5 rounded-lg border border-rose-400/50 bg-red-500/15 text-rose-200 hover:bg-red-500/25 transition-all whitespace-nowrap" title="Buka Simulasi 3D Hemodinamika (Sickle-Mut 3D)">
+                    🫀 3D<span class="hidden sm:inline"> SIMULASI</span>
+                </a>
+                <button type="button" onclick="openModeChoice()" class="hidden sm:inline-flex text-[10px] font-display font-bold tracking-widest px-2.5 py-1.5 rounded-lg border border-white/15 text-slate-300 hover:text-white hover:bg-white/10 transition-all whitespace-nowrap" title="Kembali ke Pilihan Mode">
+                    MODE
+                </button>
+                <button onclick="showTutorial()" class="text-[10px] font-display font-bold tracking-widest px-2.5 sm:px-3 py-1.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 transition-all whitespace-nowrap" title="Buka Tutorial">
                     ? TUTORIAL
                 </button>
-                <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/10">
+                <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/10">
                     <span class="w-2 h-2 rounded-full bg-red-400 animate-pulse"></span>
                     <span class="text-[10px] font-mono text-red-300">MUTATION ACTIVE</span>
                 </div>
@@ -1102,6 +1259,28 @@
         overlay.style.opacity = '0';
         setTimeout(() => overlay.style.opacity = '1', 10);
         renderTutorial();
+    }
+
+    function openModeChoice() {
+        const mc = document.getElementById('mode-choice-overlay');
+        if (!mc) return;
+        mc.style.display = 'flex';
+        mc.style.opacity = '0';
+        setTimeout(() => { mc.style.opacity = '1'; }, 10);
+    }
+
+    function enterTheoryMode(skipTutorial = false) {
+        const mc = document.getElementById('mode-choice-overlay');
+        if (mc) {
+            mc.style.opacity = '0';
+            setTimeout(() => { mc.style.display = 'none'; }, 350);
+        }
+        if (skipTutorial) {
+            document.getElementById('tutorial-overlay').style.display = 'none';
+            document.getElementById('main-app').style.opacity = '1';
+        } else {
+            showTutorial();
+        }
     }
 
     // ====================================================================
@@ -2737,8 +2916,11 @@
     window.addEventListener('DOMContentLoaded', () => {
         renderTutorial();
         renderStep();
-        // Tutorial is shown first, main app fades in after close
         document.getElementById('tutorial-overlay').style.transition = 'opacity 0.4s ease';
+        const viewParam = new URLSearchParams(window.location.search).get('view');
+        if (viewParam === 'theory') {
+            enterTheoryMode(true);
+        }
     });
     </script>
 </body>

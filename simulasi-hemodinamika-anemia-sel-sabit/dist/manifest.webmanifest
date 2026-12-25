@@ -1,0 +1,21 @@
+{
+  "name": "Sickle-Mut 3D — Simulasi Hemodinamika Anemia Sel Sabit",
+  "short_name": "Sickle-Mut 3D",
+  "description": "Media pembelajaran & laboratorium 3D hemodinamika anemia sel sabit (HBB p.Glu7Val / Glu6Val) berbasis WebGL.",
+  "lang": "id",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0b0508",
+  "background_color": "#0b0508",
+  "categories": ["education", "medical", "science"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

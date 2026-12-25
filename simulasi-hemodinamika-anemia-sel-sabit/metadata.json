@@ -1,0 +1,8 @@
+{
+  "name": "Sickle-Mut 3D — Simulasi Hemodinamika Anemia Sel Sabit",
+  "description": "Simulasi 3D realistis berbasis Three.js untuk visualisasi dinamika sel darah merah, mekanika aliran darah (viskositas & deformasi sel sabit HbS), kontrol tekanan darah, grafik statistik real-time, dan analisis genetik mutasi gen HBB.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

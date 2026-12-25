@@ -1,0 +1,9 @@
+node_modules/
+build/
+coverage/
+.aistudio/
+.DS_Store
+*.log
+.env*
+!.env.example
+# Note: dist/ is intentionally tracked so GitHub Pages / static portal can load it directly
