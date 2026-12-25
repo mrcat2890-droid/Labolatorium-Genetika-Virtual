@@ -9,6 +9,7 @@ import {
     ConformationType,
     EffectiveQualityTier,
     FilterComponentType,
+    LabDetailMode,
     MeasureModeType,
     MeasurePresetType,
     MeasureUnitType,
@@ -42,6 +43,8 @@ interface DnaCanvasProps {
     saltNaMm: number;
     mgMm: number;
     qualitySetting: QualityTierSetting;
+    labDetailMode?: LabDetailMode;
+    showEnzymes?: boolean;
     bloomEnabled: boolean;
     bloomStrength: number;
     bloomThreshold: number;
@@ -129,6 +132,8 @@ export const DnaCanvas: React.FC<DnaCanvasProps> = (props) => {
                 saltNaMm: props.saltNaMm,
                 mgMm: props.mgMm,
                 qualitySetting: props.qualitySetting,
+                labDetailMode: props.labDetailMode ?? 'auto',
+                showEnzymes: props.showEnzymes ?? true,
                 bloomEnabled: props.bloomEnabled,
                 bloomStrength: props.bloomStrength,
                 bloomThreshold: props.bloomThreshold,
@@ -204,6 +209,8 @@ export const DnaCanvas: React.FC<DnaCanvasProps> = (props) => {
             saltNaMm: props.saltNaMm,
             mgMm: props.mgMm,
             qualitySetting: props.qualitySetting,
+            labDetailMode: props.labDetailMode ?? 'auto',
+            showEnzymes: props.showEnzymes ?? true,
             bloomEnabled: props.bloomEnabled,
             bloomStrength: props.bloomStrength,
             bloomThreshold: props.bloomThreshold,
@@ -233,7 +240,7 @@ export const DnaCanvas: React.FC<DnaCanvasProps> = (props) => {
         props.conformation, props.renderMode, props.condition, props.assemblyMode,
         props.sequence, props.filterComponent, props.autoRotate, props.thermalDynamics,
         props.showIons, props.metricScaleVisible, props.labelsVisible, props.temperatureC,
-        props.saltNaMm, props.mgMm, props.qualitySetting, props.bloomEnabled, props.bloomStrength,
+        props.saltNaMm, props.mgMm, props.qualitySetting, props.labDetailMode, props.showEnzymes, props.bloomEnabled, props.bloomStrength,
         props.bloomThreshold, props.dofEnabled, props.dofAperture, props.envReflectionIntensity,
         props.cameraControlMode, props.isVrModeActive, props.isStereoLensMode, props.vrLocomotionMode,
         props.isVrGameActive, props.isVrAudioMuted, props.selectedComponentKey, props.customPdb,

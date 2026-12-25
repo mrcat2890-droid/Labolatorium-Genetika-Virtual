@@ -10,6 +10,7 @@ import {
     ConformationType,
     ExportFormatType,
     FilterComponentType,
+    LabDetailMode,
     MeasureModeType,
     MeasurePresetType,
     MeasureUnitType,
@@ -68,8 +69,12 @@ interface MobileShellProps {
     onToggleRotate: () => void;
     onResetCamera: () => void;
     qualitySetting: QualityTierSetting;
+    labDetailMode?: LabDetailMode;
+    showEnzymes?: boolean;
     perfStats: PerformanceStats;
     onChangeQualitySetting: (q: QualityTierSetting) => void;
+    onChangeLabDetailMode?: (m: LabDetailMode) => void;
+    onToggleEnzymes?: () => void;
     bloomEnabled: boolean;
     bloomStrength: number;
     bloomThreshold: number;
@@ -490,8 +495,12 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                                 {sheetTab === 'optics' && (
                                     <OpticsTab
                                         qualitySetting={props.qualitySetting}
+                                        labDetailMode={props.labDetailMode}
+                                        showEnzymes={props.showEnzymes}
                                         perfStats={props.perfStats}
                                         onChangeQualitySetting={props.onChangeQualitySetting}
+                                        onChangeLabDetailMode={props.onChangeLabDetailMode}
+                                        onToggleEnzymes={props.onToggleEnzymes}
                                         bloomEnabled={props.bloomEnabled}
                                         bloomStrength={props.bloomStrength}
                                         bloomThreshold={props.bloomThreshold}

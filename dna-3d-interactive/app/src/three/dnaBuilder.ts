@@ -496,6 +496,8 @@ export function buildProceduralDna(
         isCG: boolean;
         s1Group: THREE.Group;
         s2Group: THREE.Group;
+        sugarC2Pair: THREE.Group[];
+        sugarC3Pair: THREE.Group[];
         baseHolder1: THREE.Group | null;
         baseHolder2: THREE.Group | null;
         bondGroup: THREE.Group;
@@ -624,7 +626,7 @@ export function buildProceduralDna(
         slab.position.set(0, 0, 1.48);
         slab.scale.set(0.92, 0.72, 0.92);
         g.add(slab);
-        const node = new THREE.Mesh(geos.sugarO, mats.rnaBackbone);
+        const node = new THREE.Mesh(geos.sugarRiboseRna ? geos.sugarRiboseRna.o : geos.sugarO, mats.rnaBackbone);
         g.add(node);
         raycastTargets.push(slab, node);
         meshMeta.set(slab, { type: rnaBaseType, pairIndex: pairIdx, strand: 0, pulseObj: g });
@@ -703,6 +705,8 @@ export function buildProceduralDna(
 
         const s1Group = new THREE.Group();
         const s2Group = new THREE.Group();
+        const sugarC2Pair: THREE.Group[] = [];
+        const sugarC3Pair: THREE.Group[] = [];
         let baseHolder1: THREE.Group | null = null;
         let baseHolder2: THREE.Group | null = null;
         root.add(s1Group, s2Group);
@@ -716,12 +720,38 @@ export function buildProceduralDna(
                 const sugarO = new THREE.Mesh(geos.sugarO, mats.baseElement.backbone.O);
                 const sugarFill = new THREE.Mesh(geos.sugarFill, mats.sugarFill);
                 sugarFill.renderOrder = 18;
-                [phos, phosO, sugar, sugarO, sugarFill].forEach(m => {
+                [phos, phosO].forEach(m => {
                     parent.add(m);
                     raycastTargets.push(m);
                     meshMeta.set(m, { type: 'backbone', pairIndex: i, strand, pulseObj: parent });
                     objectCount++;
                 });
+                const sgC2 = new THREE.Group();
+                [sugar, sugarO, sugarFill].forEach(m => {
+                    sgC2.add(m);
+                    raycastTargets.push(m);
+                    meshMeta.set(m, { type: 'backbone', pairIndex: i, strand, pulseObj: parent });
+                    objectCount++;
+                });
+                parent.add(sgC2);
+                sugarC2Pair.push(sgC2);
+
+                // Authentic A-DNA C3'-endo sugar puckering variant (Blender HD mode!)
+                if (geos.sugarFrameC3Endo && geos.sugarOC3Endo && geos.sugarFillC3Endo) {
+                    const sgC3 = new THREE.Group();
+                    const s3 = new THREE.Mesh(geos.sugarFrameC3Endo, mats.sugarNode);
+                    const s3O = new THREE.Mesh(geos.sugarOC3Endo, mats.baseElement.backbone.O);
+                    const s3F = new THREE.Mesh(geos.sugarFillC3Endo, mats.sugarFill);
+                    s3F.renderOrder = 18;
+                    [s3, s3O, s3F].forEach(m => {
+                        sgC3.add(m);
+                        raycastTargets.push(m);
+                        meshMeta.set(m, { type: 'backbone', pairIndex: i, strand, pulseObj: parent });
+                    });
+                    sgC3.visible = false;
+                    parent.add(sgC3);
+                    sugarC3Pair.push(sgC3);
+                }
                 const bh = new THREE.Group();
                 parent.add(bh);
                 const frameMesh = new THREE.Mesh(tpl.baseFrame, mats.base[bType]);
@@ -769,11 +799,16 @@ export function buildProceduralDna(
                 const mg = new THREE.Group();
                 const mC = new THREE.Mesh(geos.methylCarbonGeo, mats.methylCarbon);
                 mg.add(mC);
-                [new THREE.Vector3(0.22, 0.22, 0.16), new THREE.Vector3(-0.22, 0.22, 0.16), new THREE.Vector3(0, -0.25, 0.20)].forEach(hp => {
-                    const h = new THREE.Mesh(geos.methylHydrogenGeo, mats.methylHydrogen);
-                    h.position.copy(hp);
-                    mg.add(h);
-                });
+                if (geos.methylGroupHGeo) {
+                    const hCage = new THREE.Mesh(geos.methylGroupHGeo, mats.methylHydrogen);
+                    mg.add(hCage);
+                } else {
+                    [new THREE.Vector3(0.22, 0.22, 0.16), new THREE.Vector3(-0.22, 0.22, 0.16), new THREE.Vector3(0, -0.25, 0.20)].forEach(hp => {
+                        const h = new THREE.Mesh(geos.methylHydrogenGeo, mats.methylHydrogen);
+                        h.position.copy(hp);
+                        mg.add(h);
+                    });
+                }
                 mg.position.set(-1.14, 0.12, 2.58);
                 parent.add(mg);
                 raycastTargets.push(mC);
@@ -790,17 +825,26 @@ export function buildProceduralDna(
         let dimerGroup: THREE.Group | null = null;
         if (condition === 'thymine_dimer' && i === midIdx) {
             dimerGroup = new THREE.Group();
-            const br1 = new THREE.Mesh(geos.dimerCylGeo, mats.dimerBridge);
-            br1.position.set(-0.55, -0.74, 2.15);
-            const br2 = new THREE.Mesh(geos.dimerCylGeo, mats.dimerBridge);
-            br2.position.set(-0.55, -0.74, 2.55);
-            dimerGroup.add(br1, br2);
+            if (geos.dimerCageGeo) {
+                const cage = new THREE.Mesh(geos.dimerCageGeo, mats.dimerBridge);
+                cage.position.set(-0.55, -0.74, 2.35);
+                dimerGroup.add(cage);
+                raycastTargets.push(cage);
+                meshMeta.set(cage, { type: 'thymine_dimer', pairIndex: i, strand: 1, pulseObj: dimerGroup });
+                objectCount++;
+            } else {
+                const br1 = new THREE.Mesh(geos.dimerCylGeo, mats.dimerBridge);
+                br1.position.set(-0.55, -0.74, 2.15);
+                const br2 = new THREE.Mesh(geos.dimerCylGeo, mats.dimerBridge);
+                br2.position.set(-0.55, -0.74, 2.55);
+                dimerGroup.add(br1, br2);
+                [br1, br2].forEach(m => {
+                    raycastTargets.push(m);
+                    meshMeta.set(m, { type: 'thymine_dimer', pairIndex: i, strand: 1, pulseObj: dimerGroup! });
+                });
+                objectCount += 2;
+            }
             s1Group.add(dimerGroup);
-            [br1, br2].forEach(m => {
-                raycastTargets.push(m);
-                meshMeta.set(m, { type: 'thymine_dimer', pairIndex: i, strand: 1, pulseObj: dimerGroup! });
-            });
-            objectCount += 2;
         }
 
         let intercalatorMesh: THREE.Mesh | null = null;
@@ -846,7 +890,7 @@ export function buildProceduralDna(
 
         pairRecords.push({
             index: i, b1, b2, isPurine1, isPurine2, isCG,
-            s1Group, s2Group, baseHolder1, baseHolder2, bondGroup,
+            s1Group, s2Group, sugarC2Pair, sugarC3Pair, baseHolder1, baseHolder2, bondGroup,
             nascent1Group, nascent2Group, nascentBond1, nascentBond2,
             rnaBaseType, rnaGroup, rnaBondGroup,
             methylGroups, dimerGroup, intercalatorMesh, s1Pos, s2Pos
@@ -894,6 +938,24 @@ export function buildProceduralDna(
         objectCount += 3;
     }
     ionGroup.visible = state.showIons;
+
+    // Paket C: Schematic translucent enzyme complexes (Blender HD mode only; non-blocking raycast!)
+    const helicaseMesh = geos.enzymeHelicaseGeo
+        ? new THREE.Mesh(geos.enzymeHelicaseGeo, mats.enzymeHelicase)
+        : null;
+    const dnaPolMesh = geos.enzymeDnaPolGeo
+        ? new THREE.Mesh(geos.enzymeDnaPolGeo, mats.enzymeDnaPol)
+        : null;
+    const rnaPolMesh = geos.enzymeRnaPolGeo
+        ? new THREE.Mesh(geos.enzymeRnaPolGeo, mats.enzymeRnaPol)
+        : null;
+    [helicaseMesh, dnaPolMesh, rnaPolMesh].forEach(em => {
+        if (!em) return;
+        em.visible = false;
+        em.renderOrder = 26;
+        root.add(em);
+        objectCount++;
+    });
 
     const annotationTargets: Record<string, THREE.Vector3> = {
         majorGroove: new THREE.Vector3(), minorGroove: new THREE.Vector3(), backbone: new THREE.Vector3(),
@@ -1163,6 +1225,18 @@ export function buildProceduralDna(
                 rec.baseHolder2.rotation.x = -pTilt;
                 rec.baseHolder2.rotation.z = -pPropeller;
             }
+            // Live C2'-endo (B/Z) <-> C3'-endo (A-DNA) furanose sugar puckering behind conformation wave!
+            if (rec.sugarC3Pair.length > 0) {
+                const isAForm = pose.fromConf.id === 'A'
+                    ? pairConfBlend < 0.5
+                    : pose.toConf.id === 'A' && pairConfBlend >= 0.5;
+                for (let k = 0; k < rec.sugarC2Pair.length; k++) {
+                    rec.sugarC2Pair[k].visible = !isAForm;
+                }
+                for (let k = 0; k < rec.sugarC3Pair.length; k++) {
+                    rec.sugarC3Pair[k].visible = isAForm;
+                }
+            }
 
             // Hydrogen bonds stretch realistically up to rupture distance, then dissolve cleanly (NO sparks!)
             const breakRatio = Math.max(pairUnzip * 1.4, pairRepSplit * 1.45, pairBubble * 1.42, mp * 1.15, terminalBreath * 0.3);
@@ -1397,15 +1471,75 @@ export function buildProceduralDna(
                 const wz = (p1.z + p2.z) * 0.22;
                 TEMP_MAT4.makeTranslation(wx, wy, wz);
                 wOInst.setMatrixAt(k, TEMP_MAT4);
-                TEMP_MAT4.makeTranslation(wx + 0.14, wy + 0.12, wz);
+                // H-O-H bond angle calibrated to ~104.5° (±52.25° from +Y)
+                TEMP_MAT4.makeTranslation(wx + 0.19, wy + 0.145, wz);
                 wHInst.setMatrixAt(k * 2, TEMP_MAT4);
-                TEMP_MAT4.makeTranslation(wx - 0.14, wy + 0.12, wz);
+                TEMP_MAT4.makeTranslation(wx - 0.19, wy + 0.145, wz);
                 wHInst.setMatrixAt(k * 2 + 1, TEMP_MAT4);
                 registerAnchor(focusAnchors, 'water_hydration', TEMP_VEC.set(wx, wy, wz), pIdx, 0);
             });
             mgInst.instanceMatrix.needsUpdate = true;
             wOInst.instanceMatrix.needsUpdate = true;
             wHInst.instanceMatrix.needsUpdate = true;
+        }
+
+        // Update schematic Blender enzyme positions smoothly along active fork / bubble
+        const enzymesEnabled = Boolean(curState.showEnzymes) && curState.builderFilledCount === null;
+        if (helicaseMesh) {
+            const activeFork = isRep && repForkSweep > 0.01 && repForkSweep < 0.99;
+            const activeUnzip = !isRep && pose.unzipProgress > 0.12 && pose.unzipProgress < 0.96;
+            if (enzymesEnabled && (activeFork || activeUnzip)) {
+                const sweep = activeFork ? repForkSweep : unzipSweep;
+                const forkF = THREE.MathUtils.clamp(sweep * (NUM_PAIRS - 1), 0, NUM_PAIRS - 1);
+                const fIdx = Math.floor(forkF);
+                const nIdx = Math.min(NUM_PAIRS - 1, fIdx + 1);
+                const frac = forkF - fIdx;
+                const fy = THREE.MathUtils.lerp(pairCenters[fIdx].y, pairCenters[nIdx].y, frac);
+                const fx = THREE.MathUtils.lerp(pairCenters[fIdx].x, pairCenters[nIdx].x, frac);
+                const fz = THREE.MathUtils.lerp(pairCenters[fIdx].z, pairCenters[nIdx].z, frac);
+                const fadeIn = easeInOutSine(Math.min(1, sweep / 0.10));
+                const fadeOut = easeInOutSine(Math.min(1, (1 - sweep) / 0.12));
+                helicaseMesh.visible = true;
+                helicaseMesh.position.set(fx, fy + 0.4, fz);
+                helicaseMesh.rotation.y = pose.thermalPhase * 0.55;
+                helicaseMesh.scale.setScalar(Math.max(0.15, Math.min(fadeIn, fadeOut) * 1.15));
+            } else {
+                helicaseMesh.visible = false;
+            }
+        }
+        if (dnaPolMesh) {
+            if (enzymesEnabled && isRep && repForkSweep > 0.10 && repForkSweep < 0.97) {
+                const leadF = THREE.MathUtils.clamp(repForkSweep * (NUM_PAIRS + 1.0) - 2.4, 0, NUM_PAIRS - 1);
+                const pIdx = Math.floor(leadF);
+                const nIdx = Math.min(NUM_PAIRS - 1, pIdx + 1);
+                const frac = leadF - pIdx;
+                const pt = TEMP_VEC.lerpVectors(nascentPts1[pIdx], nascentPts1[nIdx], frac);
+                const fadeIn = easeInOutSine(Math.min(1, (repForkSweep - 0.10) / 0.12));
+                dnaPolMesh.visible = true;
+                dnaPolMesh.position.set(pt.x, pt.y, pt.z);
+                dnaPolMesh.rotation.set(0.18, pose.thermalPhase * 0.35 + Math.PI * 0.5, 0);
+                dnaPolMesh.scale.setScalar(THREE.MathUtils.lerp(0.2, 0.72, fadeIn));
+            } else {
+                dnaPolMesh.visible = false;
+            }
+        }
+        if (rnaPolMesh) {
+            if (enzymesEnabled && isTrans && bubbleFade > 0.05 && bubbleCenter > -0.8 && bubbleCenter < NUM_PAIRS + 1.2) {
+                const bc = THREE.MathUtils.clamp(bubbleCenter, 0, NUM_PAIRS - 1);
+                const bIdx = Math.floor(bc);
+                const nIdx = Math.min(NUM_PAIRS - 1, bIdx + 1);
+                const frac = bc - bIdx;
+                const bx = THREE.MathUtils.lerp(pairCenters[bIdx].x, pairCenters[nIdx].x, frac);
+                const by = THREE.MathUtils.lerp(pairCenters[bIdx].y, pairCenters[nIdx].y, frac);
+                const bz = THREE.MathUtils.lerp(pairCenters[bIdx].z, pairCenters[nIdx].z, frac);
+                const endFade = easeInOutSine(THREE.MathUtils.clamp((NUM_PAIRS + 1.2 - bubbleCenter) / 1.8, 0, 1));
+                rnaPolMesh.visible = true;
+                rnaPolMesh.position.set(bx, by, bz);
+                rnaPolMesh.rotation.y = Math.sin(pose.thermalPhase * 0.25) * 0.15;
+                rnaPolMesh.scale.setScalar(Math.max(0.2, bubbleFade * endFade * 1.18));
+            } else {
+                rnaPolMesh.visible = false;
+            }
         }
     };
 

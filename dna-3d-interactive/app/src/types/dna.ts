@@ -38,6 +38,7 @@ export interface MeasurementResult {
 }
 
 export type QualityTierSetting = 'auto' | 'high' | 'medium' | 'low';
+export type LabDetailMode = 'auto' | 'standard' | 'blender';
 export type EffectiveQualityTier = 'high' | 'medium' | 'low';
 export type DeviceFormFactor = 'desktop' | 'tablet' | 'mobile';
 

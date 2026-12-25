@@ -360,7 +360,7 @@ export function createVrRigSystem(scene: THREE.Scene, maxAniso: number): VrRigSy
             ctx.fillText(
                 hoveredKey && hoveredKey !== compKey
                     ? `MEMINDAI TARGET XR · DWELL ${Math.round(dwellPct * 100)}%`
-                    : 'INSPEKTOR HOLOGRAFIK 3D · GEN-OS BIO-CORE v2',
+                    : 'INSPEKTOR HOLOGRAFIK 3D · GEN-OS BIO-CORE v3',
                 52,
                 44
             );

@@ -1,0 +1,49 @@
+{
+  "schema": "genos-dna-lab-textures/v1",
+  "hdrResolution": [
+    384,
+    192
+  ],
+  "pbrNormalResolution": [
+    384,
+    384
+  ],
+  "pbrRoughnessResolution": [
+    256,
+    256
+  ],
+  "totalRawBytes": 455523,
+  "totalGzipBytes": 246762,
+  "files": [
+    {
+      "file": "lab_studio_env.hdr",
+      "bytes": 294961,
+      "gzipBytes": 86073,
+      "sha256": "c6cab03c796d"
+    },
+    {
+      "file": "dna_atom_normal.png",
+      "bytes": 55014,
+      "gzipBytes": 55052,
+      "sha256": "589c85d3ff19"
+    },
+    {
+      "file": "dna_atom_roughness.png",
+      "bytes": 12955,
+      "gzipBytes": 12978,
+      "sha256": "84f0f2e7d174"
+    },
+    {
+      "file": "dna_backbone_normal.png",
+      "bytes": 79793,
+      "gzipBytes": 79836,
+      "sha256": "b32bad598cc6"
+    },
+    {
+      "file": "dna_backbone_roughness.png",
+      "bytes": 12800,
+      "gzipBytes": 12823,
+      "sha256": "309a41bab992"
+    }
+  ]
+}

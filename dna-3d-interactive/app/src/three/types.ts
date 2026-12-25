@@ -8,6 +8,7 @@ import {
     ConformationType,
     EffectiveQualityTier,
     FilterComponentType,
+    LabDetailMode,
     MeasureModeType,
     MeasureUnitType,
     MeasurementResult,
@@ -38,6 +39,8 @@ export interface EngineState {
     saltNaMm: number;
     mgMm: number;
     qualitySetting: QualityTierSetting;
+    labDetailMode: LabDetailMode;
+    showEnzymes: boolean;
     bloomEnabled: boolean;
     bloomStrength: number;
     bloomThreshold: number;

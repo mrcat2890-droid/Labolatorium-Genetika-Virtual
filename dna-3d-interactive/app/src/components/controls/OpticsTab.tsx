@@ -4,6 +4,7 @@ import {
     CameraControlMode,
     CameraStepAction,
     ClipPlaneState,
+    LabDetailMode,
     PerformanceStats,
     QualityTierSetting,
     VrGameTelemetry,
@@ -19,8 +20,12 @@ export const BLOOM_PRESETS: Record<Exclude<BloomPresetType, 'custom'>, { label: 
 
 interface OpticsTabProps {
     qualitySetting: QualityTierSetting;
+    labDetailMode?: LabDetailMode;
+    showEnzymes?: boolean;
     perfStats: PerformanceStats;
     onChangeQualitySetting: (q: QualityTierSetting) => void;
+    onChangeLabDetailMode?: (m: LabDetailMode) => void;
+    onToggleEnzymes?: () => void;
     bloomEnabled: boolean;
     bloomStrength: number;
     bloomThreshold: number;
@@ -59,7 +64,7 @@ interface OpticsTabProps {
 
 export const OpticsTab: React.FC<OpticsTabProps> = (props) => {
     const {
-        qualitySetting, perfStats, onChangeQualitySetting,
+        qualitySetting, labDetailMode = 'auto', showEnzymes = true, perfStats, onChangeQualitySetting, onChangeLabDetailMode, onToggleEnzymes,
         bloomEnabled, bloomStrength, bloomThreshold, onToggleBloom, onChangeBloomStrength, onChangeBloomThreshold,
         dofEnabled, dofAperture, envReflectionIntensity, onToggleDof, onChangeDofAperture, onChangeEnvReflectionIntensity,
         autoRotate, onToggleRotate, cameraControlMode, onSelectCameraMode, onCameraStep, onResetCamera,
@@ -81,8 +86,8 @@ export const OpticsTab: React.FC<OpticsTabProps> = (props) => {
         <div className="panel-module">
             {/* 01. Cross-Device Quality & Performance Tier */}
             <div className="panel-section-header">
-                <span className="panel-section-title">01. Kualitas &amp; Optimalisasi Perangkat</span>
-                <span className="panel-section-meta">{perfStats.deviceFormFactor.toUpperCase()} · {perfStats.effectiveTier.toUpperCase()}</span>
+                <span className="panel-section-title">01. Kualitas Perangkat</span>
+                <span className="panel-section-meta" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{perfStats.deviceFormFactor.toUpperCase()} · {perfStats.effectiveTier.toUpperCase()}</span>
             </div>
             <div className="conformation-segmented quality-segmented">
                 {[
@@ -108,6 +113,46 @@ export const OpticsTab: React.FC<OpticsTabProps> = (props) => {
                 <div className="seq-stat-item"><span>Draw Call</span><b>{perfStats.drawCalls}</b></div>
                 <div className="seq-stat-item"><span>GPU Frame</span><b>{perfStats.frameMs} ms</b></div>
             </div>
+
+            {onChangeLabDetailMode && (
+                <div style={{ marginTop: '8px' }}>
+                    <div className="panel-section-header" style={{ marginBottom: '5px' }}>
+                        <span className="panel-section-title" style={{ fontSize: '0.62rem' }}>Detail Geometri Mode Lab</span>
+                        <span className="panel-section-meta">
+                            {(labDetailMode === 'blender' || (labDetailMode === 'auto' && perfStats.effectiveTier !== 'low'))
+                                ? 'BLENDER HD · HDR'
+                                : 'PROSEDURAL'}
+                        </span>
+                    </div>
+                    <div className="camera-mode-tabs" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+                        {([
+                            { key: 'auto', label: 'Auto' },
+                            { key: 'standard', label: 'Standar' },
+                            { key: 'blender', label: 'Blender HD' }
+                        ] as const).map(opt => (
+                            <button
+                                key={opt.key}
+                                type="button"
+                                className={`cam-seg-btn ${labDetailMode === opt.key ? 'active' : ''}`}
+                                onClick={() => onChangeLabDetailMode(opt.key)}
+                            >
+                                {opt.label}
+                            </button>
+                        ))}
+                    </div>
+                    {onToggleEnzymes && (labDetailMode === 'blender' || (labDetailMode === 'auto' && perfStats.effectiveTier !== 'low')) && (
+                        <div style={{ marginTop: '6px' }}>
+                            <button type="button" className={`ctrl-btn ${showEnzymes ? 'active' : ''}`} onClick={onToggleEnzymes}>
+                                <span className="ctrl-btn-label">Enzim Skematis (Helikase / Polimerase)</span>
+                                <span className={`status-pill ${showEnzymes ? 'on' : 'off'}`}>{showEnzymes ? 'ON' : 'OFF'}</span>
+                            </button>
+                            <div style={{ fontSize: '0.56rem', color: '#94a3b8', marginTop: '3px', lineHeight: 1.28 }}>
+                                Representasi skematis enzim pada replikasi/transkripsi — bukan peta kerapatan cryo-EM eksperimental.
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
 
             <div className="divider" />
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PbrTextureBundle } from './types';
+import { LabPbrMaps } from './blenderAssetLoader';
 
 export interface MaterialConfig {
     envIntensity: number;
@@ -41,11 +42,15 @@ export interface DnaMaterialBank {
     rnaBackbone: THREE.MeshStandardMaterial;
     rnaBase: Record<'A' | 'U' | 'G' | 'C', THREE.MeshStandardMaterial>;
     rnaBond: THREE.MeshStandardMaterial;
+    enzymeHelicase: THREE.MeshStandardMaterial;
+    enzymeDnaPol: THREE.MeshStandardMaterial;
+    enzymeRnaPol: THREE.MeshStandardMaterial;
     setEnvIntensity: (intensity: number) => void;
     setGlobalFade: (alpha: number) => void;
     setClipPlane: (plane: THREE.Plane | null) => void;
     setStudyThemeBlend: (blend: number) => void;
     setColorblindPalette: (enabled: boolean) => void;
+    setBlenderShading: (enabled: boolean, maps?: LabPbrMaps | null) => void;
     registerAll: (list: THREE.Material[]) => void;
     dispose: () => void;
 }
@@ -509,6 +514,50 @@ export function createDnaMaterialBank(tex: PbrTextureBundle, cfg: MaterialConfig
         })
     );
 
+    // Schematic translucent enzyme complex materials (clearly differentiated, low-glare studio glass)
+    const enzymeHelicase = track(
+        new THREE.MeshStandardMaterial({
+            color: 0x2dd4bf,
+            emissive: 0x0f766e,
+            emissiveIntensity: 0.26,
+            roughness: 0.34,
+            metalness: 0.18,
+            transparent: true,
+            opacity: 0.44,
+            depthWrite: false,
+            vertexColors: true,
+            envMapIntensity: cfg.envIntensity * 0.9
+        })
+    );
+    const enzymeDnaPol = track(
+        new THREE.MeshStandardMaterial({
+            color: 0xf59e0b,
+            emissive: 0x92400e,
+            emissiveIntensity: 0.24,
+            roughness: 0.34,
+            metalness: 0.20,
+            transparent: true,
+            opacity: 0.46,
+            depthWrite: false,
+            vertexColors: true,
+            envMapIntensity: cfg.envIntensity * 0.9
+        })
+    );
+    const enzymeRnaPol = track(
+        new THREE.MeshStandardMaterial({
+            color: 0xa855f7,
+            emissive: 0x6b21a8,
+            emissiveIntensity: 0.24,
+            roughness: 0.36,
+            metalness: 0.16,
+            transparent: true,
+            opacity: 0.38,
+            depthWrite: false,
+            vertexColors: true,
+            envMapIntensity: cfg.envIntensity * 0.85
+        })
+    );
+
     const setGlobalFade = (alpha: number) => {
         const clamped = THREE.MathUtils.clamp(alpha, 0, 1);
         const fading = clamped < 0.992;
@@ -654,6 +703,143 @@ export function createDnaMaterialBank(tex: PbrTextureBundle, cfg: MaterialConfig
         rnaBase.U.emissive.setHex(enabled ? 0x8f4e73 : 0xbe185d);
     };
 
+    const setBlenderShading = (enabled: boolean, maps: LabPbrMaps | null = null) => {
+        const aoTargets: THREE.Material[] = [
+            sugarNode,
+            sugarFill,
+            phosphateNode,
+            base.A, base.T, base.G, base.C,
+            ringFill.A, ringFill.T, ringFill.G, ringFill.C,
+            baseElement.backbone.O,
+            baseElement.A.N, baseElement.A.O, baseElement.A.H,
+            baseElement.T.N, baseElement.T.O, baseElement.T.H,
+            baseElement.G.N, baseElement.G.O, baseElement.G.H,
+            baseElement.C.N, baseElement.C.O, baseElement.C.H,
+            methylCarbon, methylHydrogen, dimerBridge, intercalatorPlate, waterO, waterH
+        ];
+        const atomMapTargets = new Set<THREE.Material>([
+            sugarNode,
+            phosphateNode,
+            base.A, base.T, base.G, base.C,
+            baseElement.backbone.O,
+            baseElement.A.N, baseElement.A.O,
+            baseElement.T.N, baseElement.T.O,
+            baseElement.G.N, baseElement.G.O,
+            baseElement.C.N, baseElement.C.O
+        ]);
+        const ringFillSet = new Set<THREE.Material>([ringFill.A, ringFill.T, ringFill.G, ringFill.C]);
+        const backboneMapTargets: THREE.Material[] = [backbone, backboneRail];
+
+        const snapshotOrig = (m: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial) => {
+            if (!m.userData.blenderOrig) {
+                const phys = m as THREE.MeshPhysicalMaterial;
+                m.userData.blenderOrig = {
+                    vertexColors: m.vertexColors,
+                    roughness: m.roughness,
+                    metalness: m.metalness,
+                    emissiveIntensity: m.emissiveIntensity,
+                    normalMap: m.normalMap,
+                    roughnessMap: m.roughnessMap,
+                    normalScaleX: m.normalScale?.x ?? 1,
+                    normalScaleY: m.normalScale?.y ?? 1,
+                    clearcoat: phys.clearcoat,
+                    clearcoatRoughness: phys.clearcoatRoughness,
+                    iridescence: phys.iridescence,
+                    opacity: m.opacity
+                };
+            }
+            return m.userData.blenderOrig;
+        };
+
+        for (const raw of aoTargets) {
+            const m = raw as THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+            const orig = snapshotOrig(m);
+            const prevVc = m.vertexColors;
+            const prevHasRoughMap = Boolean(m.roughnessMap);
+            const prevHasNormMap = Boolean(m.normalMap);
+
+            if (enabled) {
+                m.vertexColors = true;
+                if (ringFillSet.has(raw)) {
+                    // Calm aromatic plate specular glare so internal bevels & cavity AO read cleanly
+                    m.roughness = 0.38;
+                    m.metalness = 0.14;
+                    m.emissiveIntensity = 0.14;
+                    if ('clearcoat' in m) {
+                        (m as THREE.MeshPhysicalMaterial).clearcoat = 0.30;
+                        (m as THREE.MeshPhysicalMaterial).clearcoatRoughness = 0.34;
+                        (m as THREE.MeshPhysicalMaterial).iridescence = 0.18;
+                    }
+                    const curTargetOp = typeof m.userData.targetOpacity === 'number' ? m.userData.targetOpacity : orig.opacity;
+                    if (curTargetOp >= 0.35) {
+                        m.userData.targetOpacity = 0.46;
+                        m.opacity = 0.46;
+                    }
+                } else {
+                    // Slightly dial back emissive so baked BVHTree AO crevices pop with studio depth
+                    m.emissiveIntensity = orig.emissiveIntensity * 0.58;
+                    if (atomMapTargets.has(raw) && maps) {
+                        m.normalMap = maps.atomNormal;
+                        m.roughnessMap = maps.atomRoughness;
+                        m.roughness = 1.0; // Effective roughness comes directly from calibrated map [0.18..0.40]
+                        m.normalScale.set(0.26, 0.26);
+                    }
+                    if ('clearcoat' in m && typeof orig.clearcoat === 'number') {
+                        (m as THREE.MeshPhysicalMaterial).clearcoat = Math.min(0.92, orig.clearcoat + 0.04);
+                        (m as THREE.MeshPhysicalMaterial).clearcoatRoughness = 0.14;
+                    }
+                }
+            } else {
+                m.vertexColors = orig.vertexColors;
+                m.roughness = orig.roughness;
+                m.metalness = orig.metalness;
+                m.emissiveIntensity = orig.emissiveIntensity;
+                m.normalMap = orig.normalMap;
+                m.roughnessMap = orig.roughnessMap;
+                m.normalScale.set(orig.normalScaleX, orig.normalScaleY);
+                if ('clearcoat' in m && typeof orig.clearcoat === 'number') {
+                    (m as THREE.MeshPhysicalMaterial).clearcoat = orig.clearcoat;
+                    (m as THREE.MeshPhysicalMaterial).clearcoatRoughness = orig.clearcoatRoughness;
+                    (m as THREE.MeshPhysicalMaterial).iridescence = orig.iridescence;
+                }
+                const curTargetOp = typeof m.userData.targetOpacity === 'number' ? m.userData.targetOpacity : orig.opacity;
+                if (ringFillSet.has(raw) && curTargetOp >= 0.35) {
+                    m.userData.targetOpacity = orig.opacity;
+                    m.opacity = orig.opacity;
+                }
+            }
+
+            if (
+                prevVc !== m.vertexColors ||
+                prevHasRoughMap !== Boolean(m.roughnessMap) ||
+                prevHasNormMap !== Boolean(m.normalMap)
+            ) {
+                m.needsUpdate = true;
+            }
+        }
+
+        for (const raw of backboneMapTargets) {
+            const m = raw as THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+            const orig = snapshotOrig(m);
+            const prevHasRoughMap = Boolean(m.roughnessMap);
+            const prevHasNormMap = Boolean(m.normalMap);
+            if (enabled && maps) {
+                m.normalMap = maps.backboneNormal;
+                m.roughnessMap = maps.backboneRoughness;
+                m.roughness = 1.0; // Map encodes [0.20..0.46] directly
+                m.normalScale.set(0.36, 0.36);
+            } else {
+                m.normalMap = orig.normalMap;
+                m.roughnessMap = orig.roughnessMap;
+                m.roughness = orig.roughness;
+                m.normalScale.set(orig.normalScaleX, orig.normalScaleY);
+            }
+            if (prevHasRoughMap !== Boolean(m.roughnessMap) || prevHasNormMap !== Boolean(m.normalMap)) {
+                m.needsUpdate = true;
+            }
+        }
+    };
+
     return {
         backbone,
         backboneRail,
@@ -701,6 +887,9 @@ export function createDnaMaterialBank(tex: PbrTextureBundle, cfg: MaterialConfig
         rnaBackbone,
         rnaBase,
         rnaBond,
+        enzymeHelicase,
+        enzymeDnaPol,
+        enzymeRnaPol,
         setEnvIntensity: (intensity: number) => {
             allMats.forEach(m => {
                 if ('envMapIntensity' in m) {
@@ -712,6 +901,7 @@ export function createDnaMaterialBank(tex: PbrTextureBundle, cfg: MaterialConfig
         setClipPlane,
         setStudyThemeBlend,
         setColorblindPalette,
+        setBlenderShading,
         registerAll: (list: THREE.Material[]) => {
             list.push(...allMats);
         },

@@ -42,7 +42,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ isOpen, onClose })
                     <div className="tutorial-badge-row">
                         <span className="tutorial-step-counter">MODUL 0{currentSlide} / 05</span>
                         <span className="tutorial-badge" id="tutorial-modal-title">
-                            Panduan Ilmiah GEN-OS 3D Bio-Core v2
+                            Panduan Ilmiah GEN-OS 3D Bio-Core v3
                         </span>
                     </div>
                     <button id="btn-close-tutorial" type="button" className="btn-icon-close" title="Tutup (Esc)" onClick={onClose}>

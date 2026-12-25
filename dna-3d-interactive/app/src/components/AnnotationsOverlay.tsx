@@ -55,16 +55,23 @@ export const AnnotationsOverlay: React.FC<AnnotationsOverlayProps> = ({
         willChange: 'transform, opacity'
     };
 
+    const grooveLabels: Record<ConformationType, { major: string; minor: string }> = {
+        B: { major: '(Lebar · ~2.2 nm P–P)', minor: '(Sempit · ~1.2 nm P–P)' },
+        A: { major: '(Sempit & Sangat Dalam)', minor: '(Lebar & Dangkal)' },
+        Z: { major: '(Datar / Cembung)', minor: '(Sangat Sempit & Dalam)' }
+    };
+    const grooves = grooveLabels[conformation] ?? grooveLabels.B;
+
     return (
         <div id="annotations-overlay">
             <div ref={bind('majorGroove')} className="annotation-callout callout-major-1" style={hiddenInit}>
                 <div className="bracket-bracket" />
-                <div className="callout-text">Major Groove<br /><b>(Lekukan Mayor ~2.2 nm)</b></div>
+                <div className="callout-text">Major Groove<br /><b>{grooves.major}</b></div>
             </div>
 
             <div ref={bind('minorGroove')} className="annotation-callout callout-minor-1" style={hiddenInit}>
                 <div className="bracket-bracket" />
-                <div className="callout-text">Minor Groove<br /><b>(Lekukan Minor ~1.2 nm)</b></div>
+                <div className="callout-text">Minor Groove<br /><b>{grooves.minor}</b></div>
             </div>
 
             <div ref={bind('backbone')} className="annotation-callout callout-backbone" style={hiddenInit}>

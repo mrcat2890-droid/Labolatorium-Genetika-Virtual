@@ -1,9 +1,13 @@
 {
   "schema": "genos-dna-blender-assets/v1",
   "blenderVersion": "5.2.3 LTS",
-  "package": "A-core",
-  "totalRawBytes": 647116,
-  "totalGzipBytes": 248328,
+  "packages": [
+    "A-core",
+    "B-conditions",
+    "C-enzymes-schematic"
+  ],
+  "totalRawBytes": 975668,
+  "totalGzipBytes": 363502,
   "assets": [
     {
       "file": "nucleotide_A.glb",
@@ -277,6 +281,176 @@
         1.0
       ],
       "gzipBytes": 11893
+    },
+    {
+      "file": "intercalator_ligand.glb",
+      "bytes": 116816,
+      "tris": 3908,
+      "submeshes": [
+        "intercalator_ligand"
+      ],
+      "bboxThreeMin": [
+        -2.4522,
+        -0.7535,
+        -0.16
+      ],
+      "bboxThreeMax": [
+        2.4522,
+        0.7535,
+        0.16
+      ],
+      "sha256": "dfa5f0979d98",
+      "aoRange": [
+        0.561,
+        1.0
+      ],
+      "gzipBytes": 30477
+    },
+    {
+      "file": "thymine_dimer_cpd.glb",
+      "bytes": 41952,
+      "tris": 1436,
+      "submeshes": [
+        "cpd_cage"
+      ],
+      "bboxThreeMin": [
+        -0.1379,
+        -0.865,
+        -0.345
+      ],
+      "bboxThreeMax": [
+        0.1379,
+        0.865,
+        0.345
+      ],
+      "sha256": "eb882b459c79",
+      "aoRange": [
+        0.581,
+        1.0
+      ],
+      "gzipBytes": 13401
+    },
+    {
+      "file": "methyl_group_5mc.glb",
+      "bytes": 23492,
+      "tris": 756,
+      "submeshes": [
+        "methyl_C",
+        "methyl_H"
+      ],
+      "bboxThreeMin": [
+        -0.4027,
+        -0.4555,
+        -0.25
+      ],
+      "bboxThreeMax": [
+        0.4027,
+        0.2952,
+        0.25
+      ],
+      "sha256": "e247e2f98e3c",
+      "aoRange": [
+        0.581,
+        1.0
+      ],
+      "gzipBytes": 9075
+    },
+    {
+      "file": "hydration_water.glb",
+      "bytes": 13212,
+      "tris": 384,
+      "submeshes": [
+        "water_O",
+        "water_H"
+      ],
+      "bboxThreeMin": [
+        -0.2297,
+        -0.2,
+        -0.2
+      ],
+      "bboxThreeMax": [
+        0.2297,
+        0.2026,
+        0.2
+      ],
+      "sha256": "6f01658ac26d",
+      "aoRange": [
+        0.636,
+        1.0
+      ],
+      "gzipBytes": 5112
+    },
+    {
+      "file": "enzyme_helicase_ring.glb",
+      "bytes": 49524,
+      "tris": 1536,
+      "submeshes": [
+        "enzyme_helicase"
+      ],
+      "bboxThreeMin": [
+        -6.62,
+        -1.4358,
+        -6.2785
+      ],
+      "bboxThreeMax": [
+        6.62,
+        1.4358,
+        6.2785
+      ],
+      "sha256": "5d54ff1b1043",
+      "aoRange": [
+        0.876,
+        1.0
+      ],
+      "gzipBytes": 18121
+    },
+    {
+      "file": "enzyme_dnapol_clamp.glb",
+      "bytes": 42164,
+      "tris": 1400,
+      "submeshes": [
+        "enzyme_dnapol"
+      ],
+      "bboxThreeMin": [
+        -3.1261,
+        -2.0,
+        -3.3534
+      ],
+      "bboxThreeMax": [
+        5.1,
+        1.85,
+        3.3534
+      ],
+      "sha256": "c9a57bead8c8",
+      "aoRange": [
+        0.595,
+        1.0
+      ],
+      "gzipBytes": 18079
+    },
+    {
+      "file": "enzyme_rnap_shell.glb",
+      "bytes": 41392,
+      "tris": 1396,
+      "submeshes": [
+        "enzyme_rnap"
+      ],
+      "bboxThreeMin": [
+        -8.6595,
+        -3.1668,
+        -8.037
+      ],
+      "bboxThreeMax": [
+        8.6735,
+        3.7442,
+        8.1887
+      ],
+      "sha256": "38d21a56fc18",
+      "aoRange": [
+        0.612,
+        1.0
+      ],
+      "gzipBytes": 20909
     }
   ]
 }

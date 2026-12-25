@@ -11,6 +11,7 @@ import {
     EffectiveQualityTier,
     ExportFormatType,
     FilterComponentType,
+    LabDetailMode,
     MeasureModeType,
     MeasurePresetType,
     MeasureUnitType,
@@ -226,6 +227,33 @@ export const App: React.FC = () => {
 
     // Performance & optics
     const [qualitySetting, setQualitySetting] = useState<QualityTierSetting>('auto');
+    const [labDetailMode, setLabDetailMode] = useState<LabDetailMode>(() => {
+        try {
+            const saved = localStorage.getItem('genos_lab_detail_mode');
+            if (saved === 'auto' || saved === 'standard' || saved === 'blender') return saved;
+        } catch {
+            // ignore storage errors
+        }
+        return 'auto';
+    });
+    const handleChangeLabDetailMode = useCallback((m: LabDetailMode) => {
+        setLabDetailMode(m);
+        try { localStorage.setItem('genos_lab_detail_mode', m); } catch { /* ignore */ }
+    }, []);
+    const [showEnzymes, setShowEnzymes] = useState<boolean>(() => {
+        try {
+            const saved = localStorage.getItem('genos_show_enzymes');
+            if (saved === '0') return false;
+        } catch { /* ignore */ }
+        return true;
+    });
+    const handleToggleEnzymes = useCallback(() => {
+        setShowEnzymes(prev => {
+            const next = !prev;
+            try { localStorage.setItem('genos_show_enzymes', next ? '1' : '0'); } catch { /* ignore */ }
+            return next;
+        });
+    }, []);
     const [effectiveTier, setEffectiveTier] = useState<EffectiveQualityTier>(initialDevice.tier);
     const [bloomEnabled, setBloomEnabled] = useState<boolean>(() => initialDevice.tier !== 'low');
     const [bloomStrength, setBloomStrength] = useState<number>(0.36);
@@ -657,6 +685,8 @@ export const App: React.FC = () => {
                     saltNaMm={saltNaMm}
                     mgMm={mgMm}
                     qualitySetting={qualitySetting}
+                    labDetailMode={labDetailMode}
+                    showEnzymes={showEnzymes}
                     bloomEnabled={bloomEnabled}
                     bloomStrength={bloomStrength}
                     bloomThreshold={bloomThreshold}
@@ -887,8 +917,12 @@ export const App: React.FC = () => {
                         onToggleRotate={() => setAutoRotate(p => !p)}
                         onResetCamera={handleResetCamera}
                         qualitySetting={qualitySetting}
+                        labDetailMode={labDetailMode}
+                        showEnzymes={showEnzymes}
                         perfStats={perfStats}
                         onChangeQualitySetting={setQualitySetting}
+                        onChangeLabDetailMode={handleChangeLabDetailMode}
+                        onToggleEnzymes={handleToggleEnzymes}
                         bloomEnabled={bloomEnabled}
                         bloomStrength={bloomStrength}
                         bloomThreshold={bloomThreshold}
@@ -1004,8 +1038,12 @@ export const App: React.FC = () => {
                             metricScaleVisible={metricScaleVisible}
                             onToggleMetrics={() => setMetricScaleVisible(p => !p)}
                             qualitySetting={qualitySetting}
+                            labDetailMode={labDetailMode}
+                            showEnzymes={showEnzymes}
                             perfStats={perfStats}
                             onChangeQualitySetting={setQualitySetting}
+                            onChangeLabDetailMode={handleChangeLabDetailMode}
+                            onToggleEnzymes={handleToggleEnzymes}
                             bloomEnabled={bloomEnabled}
                             bloomStrength={bloomStrength}
                             bloomThreshold={bloomThreshold}

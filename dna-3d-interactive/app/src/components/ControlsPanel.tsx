@@ -8,6 +8,7 @@ import {
     ConformationType,
     ExportFormatType,
     FilterComponentType,
+    LabDetailMode,
     MeasureModeType,
     MeasurePresetType,
     MeasureUnitType,
@@ -55,8 +56,12 @@ interface ControlsPanelProps {
     metricScaleVisible: boolean;
     onToggleMetrics: () => void;
     qualitySetting: QualityTierSetting;
+    labDetailMode?: LabDetailMode;
+    showEnzymes?: boolean;
     perfStats: PerformanceStats;
     onChangeQualitySetting: (q: QualityTierSetting) => void;
+    onChangeLabDetailMode?: (m: LabDetailMode) => void;
+    onToggleEnzymes?: () => void;
     bloomEnabled: boolean;
     bloomStrength: number;
     bloomThreshold: number;
@@ -146,7 +151,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
             <div className="panel-top-header">
                 <div className="panel-header-flex">
                     <div className="panel-title-wrap">
-                        <span className="panel-kicker">GEN-OS BIO-CORE v2</span>
+                        <span className="panel-kicker">GEN-OS BIO-CORE v3</span>
                         <h2 className="panel-main-title">Kontrol Molekuler</h2>
                     </div>
                     <button id="btn-close-controls" type="button" className="btn-icon-close" title="Tutup Panel" onClick={props.onClose}>
@@ -240,8 +245,12 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
                 {activeTab === 'optics' && (
                     <OpticsTab
                         qualitySetting={props.qualitySetting}
+                        labDetailMode={props.labDetailMode}
+                        showEnzymes={props.showEnzymes}
                         perfStats={props.perfStats}
                         onChangeQualitySetting={props.onChangeQualitySetting}
+                        onChangeLabDetailMode={props.onChangeLabDetailMode}
+                        onToggleEnzymes={props.onToggleEnzymes}
                         bloomEnabled={props.bloomEnabled}
                         bloomStrength={props.bloomStrength}
                         bloomThreshold={props.bloomThreshold}

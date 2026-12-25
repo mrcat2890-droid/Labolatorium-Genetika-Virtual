@@ -28,7 +28,9 @@ import { createDnaGeometryKit, DnaGeometryKit } from './dnaGeometries';
 import {
     BlenderCoreAssets,
     createBlenderPatchedKit,
-    loadBlenderCoreAssets
+    LabVisualBundle,
+    loadBlenderCoreAssets,
+    loadLabVisualBundle
 } from './blenderAssetLoader';
 import { buildPdbScene, buildProceduralDna } from './dnaBuilder';
 import { CameraController, createCameraController, getDefaultCameraPose } from './cameraController';
@@ -95,6 +97,9 @@ export class DnaEngine {
     private bokehPass: BokehPass | null = null;
     private outputPass: OutputPass | null = null;
     private envTexture: THREE.Texture | null = null;
+    private labVisualBundle: LabVisualBundle | null = null;
+    private labVisualsLoading = false;
+    private activeEnvSource: 'room' | 'lab_hdr' = 'room';
 
     private autoTierInfo: ReturnType<typeof detectAutoQualityTier>;
     private profile: QualityProfile;
@@ -315,6 +320,7 @@ export class DnaEngine {
         this.baseGeos = createDnaGeometryKit(this.profile);
         this.geos = this.baseGeos;
         dom.dataset.geomSource = 'procedural';
+        dom.dataset.envSource = 'room';
 
         // Lighting Rig (stored as fields for smooth Lab <-> Study daylight transition)
         this.ambientLight = new THREE.AmbientLight(0x0d2244, 0.52);
@@ -931,6 +937,10 @@ export class DnaEngine {
         });
         this.compareMatBank.setStudyThemeBlend(this.themeBlend);
         this.compareMatBank.setColorblindPalette(this.state.colorblindMode);
+        this.compareMatBank.setBlenderShading(
+            this.activeGeomSource === 'blender',
+            this.labVisualBundle?.maps ?? null
+        );
 
         const cmpState: EngineState = {
             ...this.state,
@@ -1050,7 +1060,7 @@ export class DnaEngine {
             this.applyQualitySetting(next.qualitySetting);
             this.syncGeometryKit();
         }
-        if (prev.sceneTheme !== next.sceneTheme) {
+        if (prev.sceneTheme !== next.sceneTheme || prev.labDetailMode !== next.labDetailMode || prev.isVrModeActive !== next.isVrModeActive) {
             this.syncGeometryKit();
         }
 
@@ -2573,7 +2583,12 @@ export class DnaEngine {
     }
 
     private syncGeometryKit(): void {
-        const wantsBlender = this.state.sceneTheme === 'lab' && this.profile.tier !== 'low';
+        const inLabDesktop = this.state.sceneTheme === 'lab' && !this.state.isVrModeActive;
+        const wantsBlender = inLabDesktop && (
+            this.state.labDetailMode === 'blender' ||
+            (this.state.labDetailMode === 'auto' && this.profile.tier !== 'low')
+        );
+
         if (wantsBlender && !this.blenderAssets && !this.blenderLoading) {
             this.blenderLoading = true;
             loadBlenderCoreAssets().then(assets => {
@@ -2582,9 +2597,33 @@ export class DnaEngine {
                 this.blenderAssets = assets;
                 this.syncGeometryKit();
             });
-            return;
         }
+        if (wantsBlender && !this.labVisualBundle && !this.labVisualsLoading) {
+            this.labVisualsLoading = true;
+            loadLabVisualBundle(this.renderer).then(bundle => {
+                this.labVisualsLoading = false;
+                if (this.disposed || !bundle) return;
+                this.labVisualBundle = bundle;
+                this.syncGeometryKit();
+            });
+        }
+
         const desiredSource: 'procedural' | 'blender' = wantsBlender && this.blenderAssets ? 'blender' : 'procedural';
+        const desiredEnv: 'room' | 'lab_hdr' = desiredSource === 'blender' && this.labVisualBundle ? 'lab_hdr' : 'room';
+        const useMaps = desiredSource === 'blender' ? (this.labVisualBundle?.maps ?? null) : null;
+
+        if (desiredEnv !== this.activeEnvSource) {
+            this.activeEnvSource = desiredEnv;
+            this.scene.environment = desiredEnv === 'lab_hdr' && this.labVisualBundle
+                ? this.labVisualBundle.envTexture
+                : this.envTexture;
+            this.renderer.domElement.dataset.envSource = desiredEnv;
+            // Re-apply blender shading whenever lab maps arrive after GLBs
+            this.matBanks[0].setBlenderShading(desiredSource === 'blender', useMaps);
+            this.matBanks[1].setBlenderShading(desiredSource === 'blender', useMaps);
+            this.compareMatBank?.setBlenderShading(desiredSource === 'blender', useMaps);
+        }
+
         if (desiredSource === this.activeGeomSource) return;
 
         this.activeGeomSource = desiredSource;
@@ -2592,6 +2631,9 @@ export class DnaEngine {
             ? createBlenderPatchedKit(this.baseGeos, this.blenderAssets, this.state.conformation === 'A' ? 'c3endo' : 'c2endo')
             : this.baseGeos;
         this.renderer.domElement.dataset.geomSource = desiredSource;
+        this.matBanks[0].setBlenderShading(desiredSource === 'blender', useMaps);
+        this.matBanks[1].setBlenderShading(desiredSource === 'blender', useMaps);
+        this.compareMatBank?.setBlenderShading(desiredSource === 'blender', useMaps);
         this.lastCompareKey = '';
         this.rebuildDnaIfNeeded(true);
     }

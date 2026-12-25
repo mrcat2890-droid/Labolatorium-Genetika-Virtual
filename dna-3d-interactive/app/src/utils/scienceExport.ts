@@ -150,7 +150,7 @@ export function generatePdbFileContent(
     lines.push(
         `HEADER    DNA DOUBLE HELIX                        ${pdbDate}   ${idCode}           `
     );
-    lines.push(`TITLE     GEN-OS 3D BIO-CORE v2.0 CRYSTALLOGRAPHIC MODEL (${conformation}-DNA)`);
+    lines.push(`TITLE     GEN-OS 3D BIO-CORE v3.0 CRYSTALLOGRAPHIC MODEL (${conformation}-DNA)`);
     lines.push('COMPND    MOL_ID: 1;');
     lines.push(`COMPND   2 MOLECULE: DNA DUPLEX (${cleanSeq.length} BASE PAIRS);`);
     lines.push('COMPND   3 CHAIN: A, B;');
@@ -501,7 +501,7 @@ export function generateMetricsJsonContent(
 
     const payload = {
         metadata: {
-            generator: 'GEN-OS 3D BIO-CORE v2.0 Crystallographic Suite',
+            generator: 'GEN-OS 3D BIO-CORE v3.0 Crystallographic Suite',
             exportedAt: new Date().toISOString()
         },
         structure: {

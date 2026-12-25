@@ -1,6 +1,19 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { DnaGeometryKit, NucleotideTemplateGeos } from './dnaGeometries';
+
+export interface LabPbrMaps {
+    atomNormal: THREE.Texture;
+    atomRoughness: THREE.Texture;
+    backboneNormal: THREE.Texture;
+    backboneRoughness: THREE.Texture;
+}
+
+export interface LabVisualBundle {
+    envTexture: THREE.Texture;
+    maps: LabPbrMaps;
+}
 
 export interface BlenderSugarGeos {
     sugarFrame: THREE.BufferGeometry;
@@ -15,10 +28,22 @@ export interface BlenderCoreAssets {
     sugarRiboseRna: BlenderSugarGeos;
     phosphateCenter: THREE.BufferGeometry;
     phosphateO: THREE.BufferGeometry;
+    // Paket B: condition & solvation assets
+    intercalatorGeo: THREE.BufferGeometry;
+    dimerCageGeo: THREE.BufferGeometry;
+    methylCarbonGeo: THREE.BufferGeometry;
+    methylGroupHGeo: THREE.BufferGeometry;
+    waterOGeo: THREE.BufferGeometry;
+    waterHGeo: THREE.BufferGeometry;
+    // Paket C: schematic enzyme silhouettes
+    enzymeHelicaseGeo: THREE.BufferGeometry;
+    enzymeDnaPolGeo: THREE.BufferGeometry;
+    enzymeRnaPolGeo: THREE.BufferGeometry;
     isBlenderAsset: true;
 }
 
 const MODEL_BASE = './models/lab';
+const TEXTURE_BASE = './textures/lab';
 
 const BADGE_CENTERS: Record<'A' | 'T' | 'G' | 'C' | 'U', THREE.Vector3> = {
     A: new THREE.Vector3(0.56, 0.0, 2.86),
@@ -30,6 +55,8 @@ const BADGE_CENTERS: Record<'A' | 'T' | 'G' | 'C' | 'U', THREE.Vector3> = {
 
 let cachedAssets: BlenderCoreAssets | null = null;
 let inflightPromise: Promise<BlenderCoreAssets | null> | null = null;
+let cachedVisuals: LabVisualBundle | null = null;
+let inflightVisualsPromise: Promise<LabVisualBundle | null> | null = null;
 
 function extractMeshMap(scene: THREE.Group): Map<string, THREE.BufferGeometry> {
     const map = new Map<string, THREE.BufferGeometry>();
@@ -115,13 +142,41 @@ export function loadBlenderCoreAssets(): Promise<BlenderCoreAssets | null> {
         loadGlb(loader, 'sugar_deoxyribose_c2endo.glb'),
         loadGlb(loader, 'sugar_deoxyribose_c3endo.glb'),
         loadGlb(loader, 'sugar_ribose_rna.glb'),
-        loadGlb(loader, 'phosphate_group.glb')
+        loadGlb(loader, 'phosphate_group.glb'),
+        // Paket B
+        loadGlb(loader, 'intercalator_ligand.glb'),
+        loadGlb(loader, 'thymine_dimer_cpd.glb'),
+        loadGlb(loader, 'methyl_group_5mc.glb'),
+        loadGlb(loader, 'hydration_water.glb'),
+        // Paket C
+        loadGlb(loader, 'enzyme_helicase_ring.glb'),
+        loadGlb(loader, 'enzyme_dnapol_clamp.glb'),
+        loadGlb(loader, 'enzyme_rnap_shell.glb')
     ])
-        .then(([mapA, mapT, mapG, mapC, mapU, mapC2, mapC3, mapRib, mapP]) => {
+        .then(([
+            mapA, mapT, mapG, mapC, mapU, mapC2, mapC3, mapRib, mapP,
+            mapInter, mapCpd, mapMet, mapWat,
+            mapHel, mapPol, mapRnap
+        ]) => {
             const phosphateCenter = mapP.get('phosphate_center');
             const phosphateO = mapP.get('phosphate_O');
-            if (!phosphateCenter || !phosphateO) {
-                throw new Error('Incomplete Blender phosphate_group.glb');
+            const intercalatorGeo = mapInter.get('intercalator_ligand');
+            const dimerCageGeo = mapCpd.get('cpd_cage');
+            const methylCarbonGeo = mapMet.get('methyl_C');
+            const methylGroupHGeo = mapMet.get('methyl_H');
+            const waterOGeo = mapWat.get('water_O');
+            const waterHGeo = mapWat.get('water_H');
+            const enzymeHelicaseGeo = mapHel.get('enzyme_helicase');
+            const enzymeDnaPolGeo = mapPol.get('enzyme_dnapol');
+            const enzymeRnaPolGeo = mapRnap.get('enzyme_rnap');
+            if (
+                !phosphateCenter || !phosphateO ||
+                !intercalatorGeo || !dimerCageGeo ||
+                !methylCarbonGeo || !methylGroupHGeo ||
+                !waterOGeo || !waterHGeo ||
+                !enzymeHelicaseGeo || !enzymeDnaPolGeo || !enzymeRnaPolGeo
+            ) {
+                throw new Error('Incomplete Blender GLB bundle (Paket A/B/C)');
             }
             const loaded: BlenderCoreAssets = {
                 bases: {
@@ -136,6 +191,15 @@ export function loadBlenderCoreAssets(): Promise<BlenderCoreAssets | null> {
                 sugarRiboseRna: buildSugarFromMap(mapRib, 'ribose_rna'),
                 phosphateCenter,
                 phosphateO,
+                intercalatorGeo,
+                dimerCageGeo,
+                methylCarbonGeo,
+                methylGroupHGeo,
+                waterOGeo,
+                waterHGeo,
+                enzymeHelicaseGeo,
+                enzymeDnaPolGeo,
+                enzymeRnaPolGeo,
                 isBlenderAsset: true
             };
             cachedAssets = loaded;
@@ -162,11 +226,30 @@ export function createBlenderPatchedKit(
     const sugar = sugarVariant === 'c3endo' ? assets.sugarC3Endo : assets.sugarC2Endo;
     return {
         ...baseKit,
+        isBlenderKit: true,
         sugarFrame: sugar.sugarFrame,
         sugarO: sugar.sugarO,
         sugarFill: sugar.sugarFill,
+        sugarFrameC3Endo: assets.sugarC3Endo.sugarFrame,
+        sugarOC3Endo: assets.sugarC3Endo.sugarO,
+        sugarFillC3Endo: assets.sugarC3Endo.sugarFill,
+        sugarRiboseRna: {
+            frame: assets.sugarRiboseRna.sugarFrame,
+            o: assets.sugarRiboseRna.sugarO,
+            fill: assets.sugarRiboseRna.sugarFill
+        },
+        baseU: assets.bases.U,
         phosphateCenter: assets.phosphateCenter,
         phosphateO: assets.phosphateO,
+        intercalatorGeo: assets.intercalatorGeo,
+        dimerCageGeo: assets.dimerCageGeo,
+        methylCarbonGeo: assets.methylCarbonGeo,
+        methylGroupHGeo: assets.methylGroupHGeo,
+        waterOGeo: assets.waterOGeo,
+        waterHGeo: assets.waterHGeo,
+        enzymeHelicaseGeo: assets.enzymeHelicaseGeo,
+        enzymeDnaPolGeo: assets.enzymeDnaPolGeo,
+        enzymeRnaPolGeo: assets.enzymeRnaPolGeo,
         bases: {
             A: assets.bases.A,
             T: assets.bases.T,
@@ -177,4 +260,78 @@ export function createBlenderPatchedKit(
             // Owned by baseKit and module cache respectively
         }
     };
+}
+
+function loadTexture(loader: THREE.TextureLoader, filename: string, rx: number, ry: number, maxAniso: number): Promise<THREE.Texture> {
+    return new Promise((resolve, reject) => {
+        loader.load(
+            `${TEXTURE_BASE}/${filename}`,
+            (tex) => {
+                tex.wrapS = THREE.RepeatWrapping;
+                tex.wrapT = THREE.RepeatWrapping;
+                tex.repeat.set(rx, ry);
+                tex.colorSpace = THREE.NoColorSpace;
+                tex.anisotropy = maxAniso;
+                tex.generateMipmaps = true;
+                tex.minFilter = THREE.LinearMipmapLinearFilter;
+                tex.magFilter = THREE.LinearFilter;
+                tex.needsUpdate = true;
+                resolve(tex);
+            },
+            undefined,
+            (err) => reject(err)
+        );
+    });
+}
+
+/**
+ * Lazy-loads the Mode Lab HDR darkfield studio environment (PMREM) and seamless 512px PBR maps.
+ * Cached across mode switches; returns null gracefully if offline/missing so RoomEnvironment stays active.
+ */
+export function loadLabVisualBundle(renderer: THREE.WebGLRenderer): Promise<LabVisualBundle | null> {
+    if (cachedVisuals) return Promise.resolve(cachedVisuals);
+    if (inflightVisualsPromise) return inflightVisualsPromise;
+
+    const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+    const rgbeLoader = new RGBELoader();
+    const texLoader = new THREE.TextureLoader();
+
+    const envPromise = new Promise<THREE.Texture>((resolve, reject) => {
+        rgbeLoader.load(
+            `${TEXTURE_BASE}/lab_studio_env.hdr`,
+            (equirect) => {
+                const pmrem = new THREE.PMREMGenerator(renderer);
+                pmrem.compileEquirectangularShader();
+                const rt = pmrem.fromEquirectangular(equirect);
+                equirect.dispose();
+                pmrem.dispose();
+                resolve(rt.texture);
+            },
+            undefined,
+            (err) => reject(err)
+        );
+    });
+
+    inflightVisualsPromise = Promise.all([
+        envPromise,
+        loadTexture(texLoader, 'dna_atom_normal.png', 2, 2, maxAniso),
+        loadTexture(texLoader, 'dna_atom_roughness.png', 2, 2, maxAniso),
+        loadTexture(texLoader, 'dna_backbone_normal.png', 10, 2, maxAniso),
+        loadTexture(texLoader, 'dna_backbone_roughness.png', 10, 2, maxAniso)
+    ])
+        .then(([envTexture, atomNormal, atomRoughness, backboneNormal, backboneRoughness]) => {
+            const bundle: LabVisualBundle = {
+                envTexture,
+                maps: { atomNormal, atomRoughness, backboneNormal, backboneRoughness }
+            };
+            cachedVisuals = bundle;
+            return bundle;
+        })
+        .catch((err) => {
+            console.warn('[GEN-OS Blender] Fallback to RoomEnvironment PBR:', err);
+            inflightVisualsPromise = null;
+            return null;
+        });
+
+    return inflightVisualsPromise;
 }

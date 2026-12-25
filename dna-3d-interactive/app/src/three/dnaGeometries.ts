@@ -33,6 +33,18 @@ export interface DnaGeometryKit {
     purineSlabGeo: THREE.BufferGeometry;
     pyrimidineSlabGeo: THREE.BufferGeometry;
     bases: Record<'A' | 'T' | 'G' | 'C', NucleotideTemplateGeos>;
+    // Optional Blender HD overlay slots (Fase B1/B3/B4)
+    isBlenderKit?: boolean;
+    sugarFrameC3Endo?: THREE.BufferGeometry;
+    sugarOC3Endo?: THREE.BufferGeometry;
+    sugarFillC3Endo?: THREE.BufferGeometry;
+    sugarRiboseRna?: { frame: THREE.BufferGeometry; o: THREE.BufferGeometry; fill: THREE.BufferGeometry };
+    baseU?: NucleotideTemplateGeos;
+    dimerCageGeo?: THREE.BufferGeometry;
+    methylGroupHGeo?: THREE.BufferGeometry;
+    enzymeHelicaseGeo?: THREE.BufferGeometry;
+    enzymeDnaPolGeo?: THREE.BufferGeometry;
+    enzymeRnaPolGeo?: THREE.BufferGeometry;
     dispose: () => void;
 }
 

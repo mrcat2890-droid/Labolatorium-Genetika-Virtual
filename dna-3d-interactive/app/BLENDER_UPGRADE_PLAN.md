@@ -90,28 +90,28 @@ Sebelum memodelkan setiap aset, parameter koordinat & ikatan tetap disinkronkan 
   - *Fallback* otomatis ke `dnaGeometries.ts` jika `.glb` gagal dimuat atau perangkat berada pada tier `low`; **`0` request GLB di Mode Belajar**.
 - [x] **Verifikasi visual B1:** Audit Chrome DevTools `1440×900` (`9/9 GLB 200 OK`, orientasi `A/T/G/C` lurus atas & bawah, ikatan hidrogen `A=T`/`G≡C` pas, `A-DNA` stabil, `0 error / 0 warning / 0 DevTools issue`).
 
-### Fase B2 — Tekstur Studio PBR, Integrasi Shader `cavity AO` & Kontrol Kualitas
-- [ ] Buat `scripts/blender/generate_lab_textures.py` (`numpy` + `PIL`) → menghasilkan `public/textures/lab/lab_studio_env.hdr` dan peta PBR `512px/1024px`.
-- [ ] Perbarui **`src/three/materials.ts`** dan **`src/three/DnaEngine.ts`**:
-  - Terapkan **`vertexColors: true` / pengali `cavity AO` via `onBeforeCompile`** khusus mesh Blender agar lekukan *minor/major groove* & sambungan ikatan kovalen tampak bervolume tajam (tanpa mengganggu warna `Okabe-Ito` maupun `ESP`).
-  - Integrasikan `lab_studio_env.hdr` melalui `RGBELoader` + `PMREMGenerator` khusus saat Mode Lab `Blender HD` aktif (transisi mulus tanpa *flicker* saat pindah `Mode Belajar ↔ Mode Lab`).
-- [ ] Tambahkan pemilih **`Detail Geometri: Standar / Blender HD`** di [OpticsTab.tsx](file:///home/th3cat/Labolatorium-Genetika-Virtual/dna-3d-interactive/app/src/components/controls/OpticsTab.tsx) (bawaan otomatis: `Blender HD` pada Mode Lab desktop `high`, `Standar` pada `low`/mobile hemat data).
+### Fase B2 — Tekstur Studio PBR, Integrasi Shader `cavity AO` & Kontrol Kualitas *(✅ Selesai)*
+- [x] Buat `scripts/blender/generate_lab_textures.py` (`numpy` + `PIL`) → menghasilkan `public/textures/lab/lab_studio_env.hdr` (`512×256` darkfield studio RGBE, `129.1 KB` gz) dan 4 peta PBR seamless `512px` (`dna_atom_normal`, `dna_atom_roughness`, `dna_backbone_normal`, `dna_backbone_roughness`; total `375.4 KB` gz).
+- [x] Perbarui **`src/three/materials.ts`** dan **`src/three/DnaEngine.ts`**:
+  - Aktifkan **`vertexColors: true` (`cavity AO` dari `COLOR_0` Blender)** khusus sub-mesh `bio` Blender (`sugarNode`, `sugarFill`, `phosphateNode`, `base.*`, `ringFill.*`, `baseElement.*`) + redam glare spekular `ring_fill` (`roughness: 0.38`, `clearcoat: 0.30`, `opacity: 0.46`, `emissiveIntensity: 0.14`) — menjaga `badge_mount` tetap tajam serta warna `Okabe-Ito` & filter tetap utuh.
+  - Integrasikan `lab_studio_env.hdr` melalui `RGBELoader` + `PMREMGenerator` khusus saat Mode Lab `Blender HD` aktif (transisi mulus tanpa *flicker* atau request ulang).
+- [x] Tambahkan pemilih **`Detail Geometri Mode Lab: Auto / Standar / Blender HD`** di [OpticsTab.tsx](file:///home/th3cat/Labolatorium-Genetika-Virtual/dna-3d-interactive/app/src/components/controls/OpticsTab.tsx) (desktop & HP via `localStorage` `'genos_lab_detail_mode'`).
+- [x] **Verifikasi visual B2:** Audit Chrome DevTools `1440×900` — **4/4 PASS** (`9/9 GLB` + `5/5 tekstur 200 OK`, glare `ring_fill` tenang & `cavity AO` bervolume, toggle `Standar ↔ Blender HD` `0` request ulang, `Okabe-Ito` bersih, Mode Belajar `0` request aset lab, `0 error / 0 warning / 0 DevTools issue`).
 
-### Fase B3 — Aset Kondisi Molekuler (`Paket B`) & Transisi *Puckering* Gula
-- [ ] Tambahkan skrip `scripts/blender/build_condition_assets.py` untuk `intercalator_ligand.glb`, `thymine_dimer_cpd.glb`, `methyl_group_5mc.glb`, dan `hydration_water.glb`.
-- [ ] Hubungkan di [dnaBuilder.ts](file:///home/th3cat/Labolatorium-Genetika-Virtual/dna-3d-interactive/app/src/three/dnaBuilder.ts) termasuk peralihan visual **`C2'-endo` ↔ `C3'-endo`** saat gelombang transisi **`B-DNA ↔ A-DNA`** menyapu pasangan basa!
+### Fase B3 — Aset Kondisi Molekuler (`Paket B`) & Transisi *Puckering* Gula *(✅ Selesai)*
+- [x] Buat `scripts/blender/build_condition_assets.py` untuk `intercalator_ligand.glb` (trisiklik aromatik planar, `29.8 KB` gz), `thymine_dimer_cpd.glb` (sangkar siklobutana `C5–C5 / C6–C6`, `13.1 KB` gz), `methyl_group_5mc.glb` (`-CH₃` tetrahedral `109.5°`, `8.9 KB` gz), dan `hydration_water.glb` (leher `O–H` **`104.5°`**, `5.0 KB` gz).
+- [x] Hubungkan di [dnaBuilder.ts](file:///home/th3cat/Labolatorium-Genetika-Virtual/dna-3d-interactive/app/src/three/dnaBuilder.ts) termasuk peralihan visual *live* **`C2'-endo` ↔ `C3'-endo`** saat gelombang transisi **`B-DNA ↔ A-DNA`** menyapu pasangan basa, *ribose `2'-OH`* pada node mRNA, serta kalibrasi sudut `H–O–H` `104.5°`!
 
-### Fase B4 — Kompleks Enzim Skematis (`Paket C`, *Opsional*)
-- [ ] Buat `scripts/blender/build_enzyme_assets.py` untuk **Helikase heksamerik**, **Sliding Clamp DNA Polimerase**, dan **RNA Polimerase** translusen.
-- [ ] Sinkronkan posisi & rotasi enzim di `dnaBuilder.ts` terhadap `replicationProgress` dan `transcriptionProgress` (termasuk animasi muncul/menghilang tenang, tanpa efek berlebihan).
-- [ ] Tambahkan toggle **`Tampilkan Enzim Skematis`** di Mode Lab + catatan atribusi ilmiah transparan.
+### Fase B4 — Kompleks Enzim Skematis (`Paket C`, *Opsional*) *(✅ Selesai)*
+- [x] Buat `scripts/blender/build_enzyme_assets.py` untuk **Helikase heksamerik** (`10.0 KB` gz), **Sliding Clamp DNA Polimerase** (`9.8 KB` gz), dan **RNA Polimerase** translusen (`8.6 KB` gz).
+- [x] Sinkronkan posisi & rotasi enzim di `dnaBuilder.ts` terhadap `replicationProgress`, `unzipSweep`, dan `transcriptionProgress` (non-blocking raycast agar pengguna tetap bisa mengklik basa DNA di dalamnya).
+- [x] Tambahkan toggle **`Enzim Skematis (Helikase / Polimerase)`** di [OpticsTab.tsx](file:///home/th3cat/Labolatorium-Genetika-Virtual/dna-3d-interactive/app/src/components/controls/OpticsTab.tsx) + catatan jujur *"Representasi skematis enzim — bukan peta kerapatan cryo-EM eksperimental."*
 
-### Fase B5 — Optimasi, Uji Ekspor `.GLB/.STL`, PWA & Audit 6 Viewport
-- [ ] Audit ukuran total `models/lab/` + `textures/lab/` (target **`< 1.5 MB` mentah**, **`< 600 KB` gzipped** tanpa Draco; jika melewati target, kurangi segmen/resolusi peta atau evaluasi *Meshopt*).
-- [ ] Perbarui **`public/sw.js`** (naikkan versi cache, *lazy runtime caching* untuk `.glb`/`.hdr` agar *install* awal Mode Belajar tetap secepat semula).
-- [ ] Uji **`exportObjectToGlb`** & **`exportObjectToStl`** ([exporters.ts](file:///home/th3cat/Labolatorium-Genetika-Virtual/dna-3d-interactive/app/src/three/exporters.ts)) dengan mesh Blender aktif — pastikan *vertex color*/AO tidak merusak ekspor cetak 3D.
-- [ ] Audit Chrome DevTools **`0 error / 0 warning / 0 DevTools issue`** di 6 rasio layar (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`), plus uji *Split View*, `ClipPlane`, `MeasureTool`, dan `Okabe-Ito`.
-- [ ] Perbarui `README.md` & `CHANGELOG.md` + tangkap perbandingan *before/after* akhir.
+### Fase B5 — Optimasi, Uji Ekspor `.GLB/.STL`, PWA & Audit 6 Viewport *(✅ Selesai)*
+- [x] Optimasi ukuran total `models/lab/` + `textures/lab/`: **`16 GLB` (`327.7 KB` gz) + `HDR 384×192 & 4 PBR` (`241.0 KB` gz) = `568.6 KB` gz total** (**di bawah target `600 KB` gz** tanpa Draco!).
+- [x] Perbarui [sw.js](file:///home/th3cat/Labolatorium-Genetika-Virtual/dna-3d-interactive/app/public/sw.js) ke `genos-dna3d-v3.0.0` (*lazy runtime cache*; `models/lab/` & `textures/lab/` tidak dimasukkan ke `SHELL_URLS` agar Mode Belajar tetap instan).
+- [x] Perbarui `package.json` ke **`v3.0.0`** (`build:blender` menjalankan seluruh 4 skrip Pipeline), `README.md`, dan `CHANGELOG.md`.
+- [x] Audit Chrome DevTools 6 viewport (`1440×900`, `1280×720`, `820×1180`, `390×844` `60 FPS`, `360×640` `60 FPS`, `844×390`) + uji `Paket B`, `Paket C`, `Split View` (`B vs Z`), ekspor `.GLB` (berjalan normal; 1 *warning* internal benign `THREE.GLTFExporter: Merged metalnessMap and roughnessMap textures.`), `sw.js` `activated`, Mode Belajar **`0` request aset lab**, **`0` console error / `0` DevTools issue**.
 
 ---
 

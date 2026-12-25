@@ -6,6 +6,23 @@ Format dokumentasi ini mengacu pada standar [Keep a Changelog](https://keepachan
 
 ---
 
+## [3.0.0] - 2026-12-25
+
+### Ditambahkan (Added)
+- **Pipeline Realisme 3D `Blender 5.2.3 LTS` (`Blender HD · HDR`) Khusus Mode Lab (`Fase B1–B5`)**:
+  - **Skrip *Headless* Reproducible (`app/scripts/blender/`)**: `common_bmesh.py`, `build_dna_core_assets.py`, `build_condition_assets.py`, `build_enzyme_assets.py`, dan `generate_lab_textures.py` (memakai `bmesh`, `BVHTree` hemisphere AO ke `COLOR_0`, dan `numpy` + `PIL` tanpa ketergantungan Cycles/GPU; satu perintah `npm run build:blender`).
+  - **Paket A — 9 Aset Inti (`models/lab/`)**: nukleotida `A`, `T`, `G`, `C`, `U` dengan ikatan kovalen *filleted* & *twin rods* ikatan rangkap, pelat aromatik `ring_fill` ter-*bevel*, medali `badge_mount` ber-UV planar (selaras `CanvasTexture` `flipY = true`), gula deoksiribosa **`C2'-endo` / `C3'-endo`** (*live puckering* per pasangan basa di balik gelombang transisi **`B ↔ A`**), gula ribosa **`2'-OH`** untuk mRNA, dan fosfat tetrahedral `PO₄⁻`.
+  - **Paket B — 4 Aset Kondisi & Solvasi**: ligan **interkalator aromatik trisiklik**, sangkar **dimer timin siklobutana (`CPD`, `C5–C5/C6–C6`)**, gugus metil **`5-mC` tetrahedral (`109.5°`)**, serta leher hidrasi **`H₂O` (`104.5°`)**.
+  - **Paket C — 3 Kompleks Enzim Skematis Translusen**: **Helikase heksamerik**, **Sliding Clamp DNA Polimerase**, dan **RNA Polimerase** yang mengikuti `replicationProgress`, `unzipSweep`, dan `transcriptionProgress` (non-blocking *raycast* + label transparan *"bukan peta kerapatan cryo-EM"*).
+  - **Studio HDR `PMREM` & Peta PBR Seamless (`textures/lab/`)**: `lab_studio_env.hdr` (`384×192` darkfield studio RGBE) + 4 peta normal/roughness seamless (`384px` / `256px`).
+  - **Loader *Lazy-Load* & Kontrol UI (`blenderAssetLoader.ts`, `OpticsTab.tsx`)**: Mode Belajar tetap **`0 KB` tambahan**; Mode Lab otomatis memakai `Blender HD · HDR` pada tier `high`/`medium` dengan *fallback* prosedural aman serta toggle **`Detail Geometri Mode Lab` (`Auto / Standar / Blender HD`)** dan **`Enzim Skematis`**.
+
+### Diubah (Changed)
+- **Kalibrasi Shader `cavity AO` & Peredam Glare `ring_fill` (`materials.ts`)**: `vertexColors` diaktifkan khusus sub-mesh `bio` Blender sehingga kedalaman sambungan atom/cincin tampil tegas; pantulan spekular tengah `ring_fill` ditenangkan agar warna basa jenuh (termasuk palet `Okabe-Ito`).
+- **Anggaran Aset & PWA Offline (`sw.js`)**: Total gabungan **16 GLB (`327.7 KB` gz) + HDR & 4 PBR (`241.0 KB` gz) = `568.6 KB` gzip** (tanpa Draco WASM). Versi Service Worker dinaikkan ke `genos-dna3d-v3.0.0` dengan *lazy runtime caching* agar instalasi awal Mode Belajar tetap instan.
+
+---
+
 ## [1.6.0] - 2026-10-27
 
 ### Ditambahkan (Added)
