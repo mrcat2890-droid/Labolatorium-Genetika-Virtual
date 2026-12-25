@@ -105,16 +105,17 @@ Sebelum memodelkan, seluruh dimensi & anatomi diselaraskan dengan [hemodynamics.
 - [x] Pasang `reticle_ring_hd.glb` saat sel dipilih (swap otomatis ke `RingGeometry` di jalur `THREE.JS`) dan pratinjau 3D **serat deoxy-HbS 14-untai** horizontal `1:1` (`360×104`, `1` `WebGLRenderer` via `setScissor`) di [LabInspectorTab.tsx](file:///home/th3cat/Labolatorium-Genetika-Virtual/simulasi-hemodinamika-anemia-sel-sabit/src/components/dock/LabInspectorTab.tsx) dengan label jujur *"Skema Dykes 1978 / Wishner 1975 — bukan peta kerapatan cryo-EM."*
 - [x] Verifikasi Chrome DevTools `1440×900`: **`7/7` GLB + `7/7` tekstur `200 OK`** di Mode Lab (`39–44 FPS`), **`0` GLB / `0` tekstur** di Mode Belajar, `0` request ulang saat toggle `Three.js ↔ Blender HD`, `Split View` `HbAA` bersih vs `HbSS` berfibrin, dan **`0` error / `0` warning / `0` issue**.
 
-### Fase B4 — Referensi Kuaterner `HbA` vs `HbS` *(Opsional — `Paket D`)*
-- [ ] Buat `scripts/blender/build_hbb_tetramer.py` → `hbb_tetramer_schematic.glb` (4 subunit `α₂β₂` + kantong heme + *Val-6 hydrophobic patch* di rantai β).
-- [ ] Tambahkan pratinjau interaktif ringkas atau kartu perbandingan `HbAA` vs `HbSS` pada `GeneticsReferenceView` / inspektor Mode Lab saat `BLENDER HD` aktif (dengan *fallback* statis ringan di jalur `THREE.JS`).
+### Fase B4 — Referensi Kuaterner `HbA` vs `HbS` *(Paket D — ✅ Selesai)*
+- [x] Buat `scripts/blender/build_hbb_tetramer.py` → `hbb_tetramer_schematic.glb` (`3.424 tris`, `153.9 KB` raw / **`59.0 KB` gz**, `AO=[0.58, 1.0]`, `5` submesh: `hb_alpha_subunits`, `hb_beta_subunits`, `hb_heme_groups`, `hb_beta6_patch`, `hb_acceptor_pocket` **Phe85/Leu88/Ala70**). Total seluruh aset A+B+D+tekstur = **`496.7 KB` gzip / `600 KB`** (sisa `103.3 KB` gz).
+- [x] Integrasikan pratinjau 3D interaktif *drag 360°* (`HbAA Glu6−` ↔ `HbSS Val6`, `1` `WebGLRenderer` via `setScissor`, *lazy on-demand* saat membuka **`Analisis Genetik HBB`** di jalur `BLENDER HD`) pada [GeneticsReferenceView.tsx](file:///home/th3cat/Labolatorium-Genetika-Virtual/simulasi-hemodinamika-anemia-sel-sabit/src/components/GeneticsReferenceView.tsx) dengan *fallback* bersih tanpa `<canvas>` di jalur `THREE.JS` / Mode Belajar dan label jujur *"bukan model atomik PDB"*.
+- [x] Verifikasi Chrome DevTools `1440×900`: Mode Belajar **`0` GLB / `0` tekstur**, Mode Lab `7/7` di Simulasi 3D → **`8/8` GLB `200 OK`** setelah buka `Analisis Genetik HBB`, drag rotasi aktif, `HbSS ↔ HbAA` bersih, kembali ke Simulasi 3D **`51 FPS`**, dan **`0` error / `0` warning / `0` issue**.
 
-### Fase B5 — Optimasi Budget, PWA `sw.js`, Audit 6 Viewport & Rilis `v3.0.0`
-- [ ] Audit ukuran total `public/models/lab/` + `public/textures/lab/` — target **`≤ 600 KB` gzipped** (tanpa Draco WASM).
-- [ ] Naikkan versi cache **`public/sw.js`** ke `sickle-mut-3d-v3.0.0` (jangan masukkan `models/lab/` maupun `textures/lab/` ke `CORE_ASSETS` agar instalasi Mode Belajar tetap instan).
-- [ ] Uji menyeluruh: `npm run lint`, `npm test` (`71+` unit test + test `renderTierConfig`), `npm run build` (`dist/` tersalin rapi), **Dual Vessel Split View (`HbAA vs HbSS` & `O₂ 98% vs 68%`)**, **`Okabe-Ito`**, **`Mikroskop 2×–5×`**, dan **Ekspor `PNG 1×/2×`**.
-- [ ] Audit Chrome DevTools **`0 error / 0 warning / 0 DevTools issue`** di 6 rasio layar (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`).
-- [ ] Perbarui `README.md` & `CHANGELOG.md` ke **`v3.0.0`**, lalu *commit lokal* di repo portal.
+### Fase B5 — Optimasi Budget, PWA `sw.js`, Audit 6 Viewport & Rilis `v3.0.0` *(✅ Selesai)*
+- [x] Audit ukuran total di disk `public/models/lab/` (`8` GLB: `529.4 KB` raw / **`208.0 KB` gz**) + `public/textures/lab/` (`7` file: `480.7 KB` raw / **`288.7 KB` gz**) = **`1.010,1 KB` raw / `496.7 KB` gzip** (**≤ `600 KB` gzip**, sisa ruang `103.3 KB` gz, tanpa Draco WASM).
+- [x] Naikkan versi cache **`public/sw.js`** ke **`sickle-mut-3d-v3.0.0`** (terverifikasi aktif & `models/lab/` + `textures/lab/` di luar `CORE_ASSETS`).
+- [x] Uji menyeluruh: `npm run lint` (`0` error), `npm test` (**`76/76` PASS**), `npm run build` (`823ms`, `dist/assets/index-qZT-VqI2.js`), **`Okabe-Ito`**, **`Split View` (`HbAA vs HbSS` & `O₂ 98% vs 68%`)**, **`Mikroskop 2×–5×`**, **Ekspor `PNG 1×/2×`**, dan **`Analisis Genetik HBB` (`8/8` GLB + jarak label SVG kartu 03 bersih)**.
+- [x] Audit Chrome DevTools **`0 error / 0 warning / 0 DevTools issue`** di seluruh **6 rasio layar** (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`) — termasuk perbaikan breakpoint label penuh `<header>` ke `lg:` (`1024px`) dan `md:max-h-[440px]` dock tablet.
+- [x] Perbarui `package.json`, `README.md`, & `CHANGELOG.md` ke **`v3.0.0`**. Siap di-*commit lokal* di repo portal.
 
 ---
 

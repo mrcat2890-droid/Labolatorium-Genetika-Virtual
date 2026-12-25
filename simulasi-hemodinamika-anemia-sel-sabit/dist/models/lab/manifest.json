@@ -3,10 +3,11 @@
   "blenderVersion": "5.2.3 LTS",
   "packages": [
     "A-lumen-agents",
-    "B-pathology-optical"
+    "B-pathology-optical",
+    "D-hbb-tetramer"
   ],
-  "totalRawBytes": 384532,
-  "totalGzipBytes": 152502,
+  "totalRawBytes": 542152,
+  "totalGzipBytes": 212960,
   "assets": [
     {
       "file": "rbc_evans_fung_hd.glb",
@@ -182,6 +183,36 @@
         "schematic": true
       },
       "gzipBytes": 58710
+    },
+    {
+      "file": "hbb_tetramer_schematic.glb",
+      "bytes": 157620,
+      "tris": 3424,
+      "submeshes": [
+        "hb_alpha_subunits",
+        "hb_beta_subunits",
+        "hb_heme_groups",
+        "hb_beta6_patch",
+        "hb_acceptor_pocket"
+      ],
+      "bboxThreeMin": [
+        -1.0956,
+        -0.9116,
+        -0.8433
+      ],
+      "bboxThreeMax": [
+        1.0956,
+        0.9272,
+        0.8779
+      ],
+      "sha256": "d016997d411b",
+      "aoRange": [
+        0.58,
+        1.0
+      ],
+      "schematic": true,
+      "subunits": "alpha2_beta2",
+      "gzipBytes": 60458
     }
   ]
 }

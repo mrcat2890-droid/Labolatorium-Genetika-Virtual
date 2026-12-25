@@ -177,7 +177,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
       } flex flex-col ${
         isLearnMode
           ? 'max-h-[min(48dvh,365px)] sm:max-h-[340px] md:max-h-[330px]'
-          : 'max-h-[min(36dvh,244px)] sm:max-h-[318px] md:max-h-[322px]'
+          : 'max-h-[min(36dvh,244px)] sm:max-h-[318px] md:max-h-[440px]'
       } lg:max-h-[278px] xl:max-h-none pointer-events-none`}
     >
       {/* Sculpted Frosted Glass Collapse Handle + Optional Zen Trigger */}

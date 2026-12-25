@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Dna, Play, XCircle } from 'lucide-react';
+import { BloodRenderPipelineTier } from '../scene/renderTierConfig';
 import {
   ValidationComparisonRow,
   buildScientificValidationReport,
@@ -7,6 +8,12 @@ import {
 
 interface GeneticsReferenceViewProps {
   mode: 'genetics' | 'inheritance';
+  activePipeline?: BloodRenderPipelineTier;
+  onTetramerCanvasReady?: (
+    canvas: HTMLCanvasElement | null,
+    variant: 'HbAA' | 'HbSS',
+  ) => void;
+  onRotateTetramer?: (deltaX: number, deltaY: number) => void;
   onBackTo3D: () => void;
 }
 
@@ -106,12 +113,31 @@ function getGenotypeMeta(code: string) {
 
 export const GeneticsReferenceView: React.FC<GeneticsReferenceViewProps> = ({
   mode,
+  activePipeline = 'three_procedural',
+  onTetramerCanvasReady,
+  onRotateTetramer,
   onBackTo3D,
 }) => {
   const [selectedCodonIdx, setSelectedCodonIdx] = useState<number>(
     GENE_DATA.mutationIndex,
   );
   const [polymerActive, setPolymerActive] = useState<boolean>(true);
+  const [tetramerVariant, setTetramerVariant] = useState<'HbAA' | 'HbSS'>('HbSS');
+  const tetramerCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const tetramerDragRef = useRef<{ x: number; y: number } | null>(null);
+  const isBlenderHd = activePipeline === 'blender_hd';
+
+  useEffect(() => {
+    if (!onTetramerCanvasReady) return;
+    if (mode === 'genetics' && isBlenderHd) {
+      onTetramerCanvasReady(tetramerCanvasRef.current, tetramerVariant);
+    } else {
+      onTetramerCanvasReady(null, tetramerVariant);
+    }
+    return () => {
+      onTetramerCanvasReady(null, tetramerVariant);
+    };
+  }, [mode, isBlenderHd, tetramerVariant, onTetramerCanvasReady]);
   const [parents, setParents] = useState<{ p1: ParentGenotype; p2: ParentGenotype }>({
     p1: 'HbAS',
     p2: 'HbAS',
@@ -347,15 +373,130 @@ export const GeneticsReferenceView: React.FC<GeneticsReferenceViewProps> = ({
             {/* 02. Hemoglobin Tetramer & 03. Wishner-Love Polymerization SVG */}
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <div className="bg-[#13090e] border border-rose-500/20 rounded-xl p-5 space-y-3">
-                <h3 className="text-base font-display font-semibold text-white">
-                  02. Struktur Kuartener Hemoglobin (α₂β₂ vs α₂βS₂)
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-display font-semibold text-white">
+                    02. Struktur Kuartener Hemoglobin (α₂β₂ vs α₂βS₂)
+                  </h3>
+                  <div
+                    role="group"
+                    aria-label="Pilih varian tetramer hemoglobin"
+                    className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0b0508] border border-white/15"
+                  >
+                    <button
+                      type="button"
+                      data-testid="tetramer-btn-hbaa"
+                      aria-pressed={tetramerVariant === 'HbAA'}
+                      onClick={() => setTetramerVariant('HbAA')}
+                      className={`px-2.5 py-1 text-[11px] font-mono rounded-md transition-colors ${
+                        tetramerVariant === 'HbAA'
+                          ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/45'
+                          : 'text-slate-300 hover:text-white border border-transparent'
+                      }`}
+                    >
+                      HbAA (Glu6−)
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="tetramer-btn-hbss"
+                      aria-pressed={tetramerVariant === 'HbSS'}
+                      onClick={() => setTetramerVariant('HbSS')}
+                      className={`px-2.5 py-1 text-[11px] font-mono rounded-md transition-colors ${
+                        tetramerVariant === 'HbSS'
+                          ? 'bg-rose-500/25 text-rose-200 border border-rose-400/45'
+                          : 'text-slate-300 hover:text-white border border-transparent'
+                      }`}
+                    >
+                      HbSS (Val6)
+                    </button>
+                  </div>
+                </div>
+
+                {/* Interactive Blender HD alpha2-beta2 tetramer canvas (1 shared WebGLRenderer) */}
+                <div
+                  data-testid="hbb-tetramer-card"
+                  className="bg-[#0b0508] border border-white/10 rounded-lg p-2.5 space-y-2"
+                >
+                  <div className="relative h-[168px] rounded-md overflow-hidden border border-white/10 bg-[#0b0508] flex items-center justify-center">
+                    {isBlenderHd ? (
+                      <>
+                        <canvas
+                          ref={tetramerCanvasRef}
+                          width={460}
+                          height={178}
+                          data-testid="hbb-tetramer-canvas"
+                          aria-label={`Pratinjau 3D interaktif skematis tetramer hemoglobin ${tetramerVariant}`}
+                          className="w-full h-full block cursor-grab active:cursor-grabbing touch-none"
+                          onPointerDown={(e) => {
+                            tetramerDragRef.current = { x: e.clientX, y: e.clientY };
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          }}
+                          onPointerMove={(e) => {
+                            if (!tetramerDragRef.current || !onRotateTetramer) return;
+                            const dx = e.clientX - tetramerDragRef.current.x;
+                            const dy = e.clientY - tetramerDragRef.current.y;
+                            tetramerDragRef.current = { x: e.clientX, y: e.clientY };
+                            onRotateTetramer(dx, dy);
+                          }}
+                          onPointerUp={() => {
+                            tetramerDragRef.current = null;
+                          }}
+                          onPointerCancel={() => {
+                            tetramerDragRef.current = null;
+                          }}
+                        />
+                        <span className="pointer-events-none absolute top-1.5 right-2 px-1.5 py-0.5 rounded font-mono text-[9px] font-semibold bg-amber-500/15 border border-amber-400/35 text-amber-200">
+                          SKEMATIS · Seret 360°
+                        </span>
+                      </>
+                    ) : (
+                      <p className="text-xs text-slate-400 text-center px-4 leading-relaxed">
+                        Aktifkan <span className="font-mono text-sky-300">Mode Lab (BLENDER HD)</span> untuk pratinjau 3D interaktif tetramer kuartener α₂β₂ (HbAA vs HbSS).
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-mono text-slate-300">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-[#4e83a6]" aria-hidden="true" />
+                      α₁/α₂
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          tetramerVariant === 'HbSS' ? 'bg-[#a13347]' : 'bg-[#24806b]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      β₁/β₂
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-red-600" aria-hidden="true" />
+                      4 Heme Fe²⁺
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          tetramerVariant === 'HbSS' ? 'bg-amber-400' : 'bg-sky-400'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {tetramerVariant === 'HbSS' ? 'β6 Val (hidrofobik)' : 'β6 Glu− (hidrofilik)'}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full border border-amber-400" aria-hidden="true" />
+                      Kantong EF (Phe85/Leu88)
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-400 leading-snug">
+                    Skema kuartener α₂β₂ (Wishner et al. 1975 / Perutz) — bukan model atomik PDB.
+                  </p>
+                </div>
+
                 <p className="text-sm text-slate-300 leading-relaxed">
                   Hemoglobin dewasa tersusun dari 2 rantai α-globin dan 2 rantai β-globin dengan 4
                   gugus heme Fe²⁺. Pada konformasi T (deoxy-HbS), residu Valin β6 menempel kuat pada
-                  cekungan hidrofobik (heliks EF) molekul HbS tetangga.
+                  cekungan hidrofobik (heliks EF: <strong>Phe85 / Leu88 / Ala70</strong>) molekul HbS tetangga.
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div className="bg-[#0b0508] border border-emerald-500/25 rounded-lg p-3.5">
                     <div className="font-mono text-xs text-emerald-300 mb-1">HbA Normal</div>
                     <div className="text-xs text-slate-300 space-y-1">
@@ -404,7 +545,7 @@ export const GeneticsReferenceView: React.FC<GeneticsReferenceViewProps> = ({
                   className="bg-[#0b0508] border border-white/10 rounded-lg p-3 overflow-hidden"
                 >
                   <svg
-                    viewBox="0 0 460 176"
+                    viewBox="0 0 460 192"
                     className="w-full h-auto block"
                     role="img"
                     aria-label={
@@ -486,13 +627,13 @@ export const GeneticsReferenceView: React.FC<GeneticsReferenceViewProps> = ({
                         </text>
 
                         {/* Bottom row: 14-Strand Helical Wishner-Love Fiber */}
-                        <text x="12" y="118" fill="#fde68a" fontSize="10" fontFamily="IBM Plex Mono, monospace">
+                        <text x="12" y="116" fill="#fde68a" fontSize="10" fontFamily="IBM Plex Mono, monospace">
                           Perakitan Serat Heliks 14-Untai (Wishner-Love Fiber)
                         </text>
                         {[0, 1, 2, 3, 4].map((strand) => (
                           <path
                             key={strand}
-                            d={`M 16 ${132 + strand * 8} Q 130 ${126 + (strand % 2) * 14}, 235 ${134 + strand * 7} T 444 ${132 + strand * 8}`}
+                            d={`M 16 ${128 + strand * 7.5} Q 130 ${122 + (strand % 2) * 12}, 235 ${130 + strand * 6.5} T 444 ${128 + strand * 7.5}`}
                             fill="none"
                             stroke="url(#fiberCoreGrad)"
                             strokeWidth="3.2"
@@ -500,7 +641,7 @@ export const GeneticsReferenceView: React.FC<GeneticsReferenceViewProps> = ({
                             opacity={0.75 + (strand % 2) * 0.2}
                           />
                         ))}
-                        <text x="444" y="170" textAnchor="end" fill="#94a3b8" fontSize="8.5" fontFamily="IBM Plex Mono, monospace">
+                        <text x="444" y="183" textAnchor="end" fill="#94a3b8" fontSize="8.5" fontFamily="IBM Plex Mono, monospace">
                           Membran eritrosit terdistorsi menjadi sabit kaku
                         </text>
                       </>

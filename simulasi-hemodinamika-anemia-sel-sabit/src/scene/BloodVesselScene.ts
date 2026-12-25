@@ -41,9 +41,11 @@ import { SPLIT_VIEW_PRESETS, SplitViewMode } from '../utils/splitView';
 import {
   BloodBlenderCoreAssets,
   BloodBlenderPathologyAssets,
+  BloodBlenderTetramerAssets,
   BloodLabVisualBundle,
   loadBloodBlenderCoreAssets,
   loadBloodBlenderPathologyAssets,
+  loadBloodBlenderTetramerAssets,
   loadBloodLabVisualBundle,
 } from './blenderAssetLoader';
 import {
@@ -565,6 +567,24 @@ export class BloodVesselScene {
   private hbsPreviewCtx: CanvasRenderingContext2D | null = null;
   private hbsPreviewBuilt = false;
   private hbsPreviewDirty = true;
+
+  // Isolated single-renderer mini stage for schematic alpha2-beta2 HBB tetramer (Paket D)
+  private tetramerAssets: BloodBlenderTetramerAssets | null = null;
+  private tetramerLoading = false;
+  private tetramerScene!: THREE.Scene;
+  private tetramerCamera!: THREE.PerspectiveCamera;
+  private tetramerGroup!: THREE.Group;
+  private tetramerAlphaMat!: THREE.MeshStandardMaterial;
+  private tetramerBetaMat!: THREE.MeshStandardMaterial;
+  private tetramerHemeMat!: THREE.MeshStandardMaterial;
+  private tetramerPatchMat!: THREE.MeshStandardMaterial;
+  private tetramerPocketMat!: THREE.MeshStandardMaterial;
+  private tetramerPatchMesh: THREE.Mesh | null = null;
+  private tetramerCanvas: HTMLCanvasElement | null = null;
+  private tetramerCtx: CanvasRenderingContext2D | null = null;
+  private tetramerVariant: 'HbAA' | 'HbSS' = 'HbSS';
+  private tetramerBuilt = false;
+  private tetramerDirty = true;
 
   private stenosisLight!: THREE.PointLight;
   private hemiFill!: THREE.HemisphereLight;
@@ -1277,6 +1297,66 @@ export class BloodVesselScene {
     });
     this.materialsToDispose.push(this.hbsCoreMat, this.hbsOuterMat);
 
+    // 10c. Isolated single-renderer mini stage for schematic alpha2-beta2 hemoglobin tetramer (Paket D)
+    this.tetramerScene = new THREE.Scene();
+    this.tetramerScene.background = new THREE.Color('#0b0508');
+    this.tetramerScene.environment = this.envTexture;
+    this.tetramerCamera = new THREE.PerspectiveCamera(34, 2.56, 0.1, 20);
+    this.tetramerCamera.position.set(0, 0.14, 3.25);
+    this.tetramerCamera.lookAt(0, 0, 0);
+    const tKey = new THREE.DirectionalLight('#fff8ef', 2.25);
+    tKey.position.set(2.5, 3.2, 3.4);
+    const tRim = new THREE.DirectionalLight('#7dd3fc', 1.15);
+    tRim.position.set(-2.6, -1.0, -2.5);
+    const tFill = new THREE.HemisphereLight('#e2e8f0', '#1e0a14', 0.72);
+    this.tetramerScene.add(tKey, tRim, tFill);
+    this.tetramerGroup = new THREE.Group();
+    this.tetramerGroup.rotation.set(0.18, -0.35, 0.04);
+    this.tetramerScene.add(this.tetramerGroup);
+    this.tetramerAlphaMat = new THREE.MeshStandardMaterial({
+      color: '#4e83a6',
+      roughness: 0.44,
+      metalness: 0.06,
+      vertexColors: true,
+    });
+    this.tetramerBetaMat = new THREE.MeshStandardMaterial({
+      color: '#9f3548',
+      roughness: 0.44,
+      metalness: 0.06,
+      vertexColors: true,
+    });
+    this.tetramerHemeMat = new THREE.MeshStandardMaterial({
+      color: '#dc2626',
+      emissive: '#450a0a',
+      emissiveIntensity: 0.25,
+      roughness: 0.28,
+      metalness: 0.42,
+      vertexColors: true,
+    });
+    this.tetramerPatchMat = new THREE.MeshStandardMaterial({
+      color: '#fbbf24',
+      emissive: '#b45309',
+      emissiveIntensity: 0.35,
+      roughness: 0.32,
+      metalness: 0.1,
+      vertexColors: true,
+    });
+    this.tetramerPocketMat = new THREE.MeshStandardMaterial({
+      color: '#f59e0b',
+      emissive: '#78350f',
+      emissiveIntensity: 0.22,
+      roughness: 0.38,
+      metalness: 0.12,
+      vertexColors: true,
+    });
+    this.materialsToDispose.push(
+      this.tetramerAlphaMat,
+      this.tetramerBetaMat,
+      this.tetramerHemeMat,
+      this.tetramerPatchMat,
+      this.tetramerPocketMat,
+    );
+
     // Warm up simulation with a few ticks so initial scene & charts have rich live data immediately
     let initMetrics = this.engine.step(0.03, this.params);
     for (let k = 0; k < 22; k++) {
@@ -1532,6 +1612,9 @@ export class BloodVesselScene {
       if (this.hbsPreviewScene) {
         this.hbsPreviewScene.environment = envTex;
       }
+      if (this.tetramerScene) {
+        this.tetramerScene.environment = envTex;
+      }
       this.renderer.domElement.dataset.envSource = desiredEnv;
     }
 
@@ -1666,6 +1749,97 @@ export class BloodVesselScene {
     if (this.paused) {
       this.renderSceneAndLens();
       this.needsRender = false;
+    }
+  }
+
+  /**
+   * Attaches/detaches the GeneticsReferenceView canvas for the interactive schematic alpha2-beta2
+   * hemoglobin tetramer (`hbb_tetramer_schematic.glb`), reusing the single WebGLRenderer.
+   */
+  public setTetramerPreview(
+    canvas: HTMLCanvasElement | null,
+    variant: 'HbAA' | 'HbSS' = this.tetramerVariant,
+  ): void {
+    this.tetramerCanvas = canvas;
+    this.tetramerCtx = canvas ? canvas.getContext('2d') : null;
+    this.tetramerVariant = variant;
+    this.applyTetramerVariantColors();
+    this.tetramerDirty = true;
+    this.needsRender = true;
+
+    if (
+      canvas &&
+      this.activePipeline === 'blender_hd' &&
+      !this.tetramerAssets &&
+      !this.tetramerLoading
+    ) {
+      this.tetramerLoading = true;
+      loadBloodBlenderTetramerAssets().then((assets) => {
+        this.tetramerLoading = false;
+        if (this.disposed || !assets) return;
+        this.tetramerAssets = assets;
+        if (!this.tetramerBuilt) {
+          const alphaMesh = new THREE.Mesh(assets.alphaGeo, this.tetramerAlphaMat);
+          const betaMesh = new THREE.Mesh(assets.betaGeo, this.tetramerBetaMat);
+          const hemeMesh = new THREE.Mesh(assets.hemeGeo, this.tetramerHemeMat);
+          const patchMesh = new THREE.Mesh(assets.patchGeo, this.tetramerPatchMat);
+          const pocketMesh = new THREE.Mesh(assets.pocketGeo, this.tetramerPocketMat);
+          this.tetramerPatchMesh = patchMesh;
+          this.tetramerGroup.add(alphaMesh, betaMesh, hemeMesh, patchMesh, pocketMesh);
+          this.tetramerBuilt = true;
+          this.applyTetramerVariantColors();
+        }
+        this.tetramerDirty = true;
+        this.needsRender = true;
+        if (this.paused) {
+          this.renderSceneAndLens();
+          this.needsRender = false;
+        }
+      });
+      return;
+    }
+
+    if (
+      this.initialized &&
+      !this.disposed &&
+      this.tetramerCanvas &&
+      this.tetramerCtx &&
+      this.activePipeline === 'blender_hd' &&
+      this.tetramerBuilt
+    ) {
+      this.renderSceneAndLens();
+    }
+  }
+
+  public rotateTetramerBy(deltaX: number, deltaY: number): void {
+    if (!this.initialized || this.disposed || !this.tetramerGroup) return;
+    this.tetramerGroup.rotation.y += deltaX * 0.012;
+    this.tetramerGroup.rotation.x = THREE.MathUtils.clamp(
+      this.tetramerGroup.rotation.x + deltaY * 0.008,
+      -0.95,
+      0.95,
+    );
+    this.tetramerDirty = true;
+    this.needsRender = true;
+    if (this.paused) {
+      this.renderSceneAndLens();
+      this.needsRender = false;
+    }
+  }
+
+  private applyTetramerVariantColors(): void {
+    if (!this.tetramerBetaMat) return;
+    const isHbs = this.tetramerVariant === 'HbSS';
+    this.tetramerBetaMat.color.set(isHbs ? '#a13347' : '#24806b');
+    this.tetramerPatchMat.color.set(isHbs ? '#fbbf24' : '#38bdf8');
+    this.tetramerPatchMat.emissive.set(isHbs ? '#b45309' : '#0284c7');
+    this.tetramerPatchMat.emissiveIntensity = isHbs ? 0.36 : 0.28;
+    this.tetramerPocketMat.color.set(isHbs ? '#f59e0b' : '#475569');
+    this.tetramerPocketMat.emissive.set(isHbs ? '#78350f' : '#0f172a');
+    this.tetramerPocketMat.emissiveIntensity = isHbs ? 0.24 : 0.05;
+    if (this.tetramerPatchMesh) {
+      // Visually emphasize the protruding hydrophobic Val6 patch in HbSS vs flush Glu6(-) in HbAA
+      this.tetramerPatchMesh.scale.setScalar(isHbs ? 1.06 : 0.88);
     }
   }
 
@@ -2246,6 +2420,55 @@ export class BloodVesselScene {
     const cssH = this.container.clientHeight || window.innerHeight;
     if (cssW <= 0 || cssH <= 0) return;
 
+    // When GeneticsReferenceView covers the screen with the interactive Hb tetramer viewer,
+    // render ONLY the tetramer scene into its canvas via scissor (saves GPU & avoids hidden vessel churn).
+    if (
+      this.tetramerCanvas &&
+      this.tetramerCtx &&
+      this.activePipeline === 'blender_hd' &&
+      this.tetramerAssets &&
+      this.tetramerBuilt
+    ) {
+      const destW = this.tetramerCanvas.width || 460;
+      const destH = this.tetramerCanvas.height || 178;
+      const rawW = Math.round(this.tetramerCanvas.clientWidth || destW);
+      const rawH = Math.round(this.tetramerCanvas.clientHeight || destH);
+      const fitScale = Math.min(1, Math.min(cssW, 520) / Math.max(1, rawW), Math.min(cssH, 260) / Math.max(1, rawH));
+      const clampedW = Math.max(120, Math.round(rawW * fitScale));
+      const clampedH = Math.max(80, Math.round(rawH * fitScale));
+      this.tetramerCamera.aspect = clampedW / Math.max(1, clampedH);
+      this.tetramerCamera.updateProjectionMatrix();
+
+      if (this.renderer.shadowMap.enabled) {
+        this.renderer.shadowMap.needsUpdate = false;
+      }
+      this.renderer.setScissorTest(true);
+      this.renderer.setScissor(0, 0, clampedW, clampedH);
+      this.renderer.setViewport(0, 0, clampedW, clampedH);
+      this.renderer.render(this.tetramerScene, this.tetramerCamera);
+
+      const dpr = this.renderer.getPixelRatio();
+      const srcW = Math.max(1, Math.min(this.renderer.domElement.width, Math.floor(clampedW * dpr)));
+      const srcH = Math.max(1, Math.min(this.renderer.domElement.height, Math.floor(clampedH * dpr)));
+      const srcY = Math.max(0, this.renderer.domElement.height - srcH);
+      this.tetramerCtx.clearRect(0, 0, destW, destH);
+      this.tetramerCtx.drawImage(
+        this.renderer.domElement,
+        0,
+        srcY,
+        srcW,
+        srcH,
+        0,
+        0,
+        destW,
+        destH,
+      );
+      this.renderer.setScissorTest(false);
+      this.renderer.setViewport(0, 0, cssW, cssH);
+      this.tetramerDirty = false;
+      return;
+    }
+
     // 1-Renderer Dual Vessel Split View via setViewport + setScissor
     if (this.splitMode !== 'off') {
       const isSideBySide = cssW >= cssH;
@@ -2635,7 +2858,10 @@ export class BloodVesselScene {
       this.needsRender = true;
     }
     if (!this.paused) {
-      if (this.splitMode !== 'off') {
+      if (this.tetramerCanvas && this.activePipeline === 'blender_hd' && this.tetramerBuilt) {
+        this.tetramerGroup.rotation.y += rawDt * 0.38;
+        this.tetramerDirty = true;
+      } else if (this.splitMode !== 'off') {
         this.latestMetrics = this.engine.step(rawDt, this.splitLeftParams);
         this.splitMetrics = this.splitEngine.step(rawDt, this.splitRightParams);
       } else {

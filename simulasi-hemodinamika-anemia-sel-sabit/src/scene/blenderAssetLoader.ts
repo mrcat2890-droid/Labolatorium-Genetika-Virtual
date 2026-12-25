@@ -16,6 +16,14 @@ export interface BloodBlenderPathologyAssets {
   hbsOuterGeo: THREE.BufferGeometry;
 }
 
+export interface BloodBlenderTetramerAssets {
+  alphaGeo: THREE.BufferGeometry;
+  betaGeo: THREE.BufferGeometry;
+  hemeGeo: THREE.BufferGeometry;
+  patchGeo: THREE.BufferGeometry;
+  pocketGeo: THREE.BufferGeometry;
+}
+
 export interface BloodLabPbrMaps {
   rbcNormal: THREE.Texture;
   rbcRoughness: THREE.Texture;
@@ -37,6 +45,8 @@ let cachedCore: BloodBlenderCoreAssets | null = null;
 let inflightCore: Promise<BloodBlenderCoreAssets | null> | null = null;
 let cachedPathology: BloodBlenderPathologyAssets | null = null;
 let inflightPathology: Promise<BloodBlenderPathologyAssets | null> | null = null;
+let cachedTetramer: BloodBlenderTetramerAssets | null = null;
+let inflightTetramer: Promise<BloodBlenderTetramerAssets | null> | null = null;
 let cachedVisuals: BloodLabVisualBundle | null = null;
 let inflightVisuals: Promise<BloodLabVisualBundle | null> | null = null;
 
@@ -144,6 +154,44 @@ export function loadBloodBlenderPathologyAssets(): Promise<BloodBlenderPathology
     });
 
   return inflightPathology;
+}
+
+/**
+ * Lazy-loads Sickle-Mut 3D Paket D (`hbb_tetramer_schematic.glb`) on demand when the user opens
+ * `Analisis Genetik HBB` under `BLENDER HD` (+0 KB on initial Mode Belajar & Mode Lab startup).
+ */
+export function loadBloodBlenderTetramerAssets(): Promise<BloodBlenderTetramerAssets | null> {
+  if (cachedTetramer) return Promise.resolve(cachedTetramer);
+  if (inflightTetramer) return inflightTetramer;
+
+  const loader = new GLTFLoader();
+  inflightTetramer = loadGlbNamedGeometries(loader, 'hbb_tetramer_schematic.glb')
+    .then((map) => {
+      const alphaGeo = map.hb_alpha_subunits;
+      const betaGeo = map.hb_beta_subunits;
+      const hemeGeo = map.hb_heme_groups;
+      const patchGeo = map.hb_beta6_patch;
+      const pocketGeo = map.hb_acceptor_pocket;
+      if (!alphaGeo || !betaGeo || !hemeGeo || !patchGeo || !pocketGeo) {
+        throw new Error('Missing expected submeshes in hbb_tetramer_schematic.glb');
+      }
+      const assets: BloodBlenderTetramerAssets = {
+        alphaGeo,
+        betaGeo,
+        hemeGeo,
+        patchGeo,
+        pocketGeo,
+      };
+      cachedTetramer = assets;
+      return assets;
+    })
+    .catch((err) => {
+      console.warn('[Sickle-Mut Blender] Tetramer GLB unavailable, keeping fallback:', err);
+      inflightTetramer = null;
+      return null;
+    });
+
+  return inflightTetramer;
 }
 
 /**

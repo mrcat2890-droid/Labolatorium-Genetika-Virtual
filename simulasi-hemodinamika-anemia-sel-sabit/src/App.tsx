@@ -820,6 +820,17 @@ export default function App() {
     sceneRef.current?.setHbsPreviewCanvas(canvas);
   }, []);
 
+  const handleTetramerCanvasReady = useCallback(
+    (canvas: HTMLCanvasElement | null, variant: 'HbAA' | 'HbSS') => {
+      sceneRef.current?.setTetramerPreview(canvas, variant);
+    },
+    [],
+  );
+
+  const handleRotateTetramer = useCallback((deltaX: number, deltaY: number) => {
+    sceneRef.current?.rotateTetramerBy(deltaX, deltaY);
+  }, []);
+
   const isLearnMode = experienceMode === 'learn';
   const isStudyTheme = activeVisualTheme === 'learn';
   const statusInfo = getStatusDisplay(metrics.status);
@@ -928,7 +939,7 @@ export default function App() {
 
       {/* Clean 3-Zone Frosted Glass Top Navigation Bar */}
       {!showModeGate && !zenMode && !presentationMode && (
-      <header className="glass-topbar fixed top-0 left-0 right-0 z-40 min-h-[calc(3rem+env(safe-area-inset-top))] sm:min-h-[calc(3.5rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] px-2.5 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-8">
+      <header className="glass-topbar fixed top-0 left-0 right-0 z-40 min-h-[calc(3rem+env(safe-area-inset-top))] sm:min-h-[calc(3.5rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] px-2.5 sm:px-4 lg:px-6 flex items-center justify-between gap-1.5 sm:gap-4 lg:gap-8">
         {/* Zone 1: Brand Wordmark + Back link to 7-step Theory */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <a
@@ -965,46 +976,46 @@ export default function App() {
         {/* Zone 2: Clean Single-Line Navigation Links */}
         <nav
           aria-label="Navigasi utama"
-          className="flex items-center gap-1.5 sm:gap-7 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0"
+          className="flex items-center gap-1.5 sm:gap-3 lg:gap-7 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0"
         >
           <button
             type="button"
             aria-current={activeView === 'simulation' ? 'page' : undefined}
             onClick={() => setActiveView('simulation')}
-            className={`min-h-[38px] sm:min-h-[44px] lg:min-h-0 px-1 sm:px-1.5 text-[11px] sm:text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60 ${
+            className={`min-h-[38px] sm:min-h-[44px] lg:min-h-0 px-1 sm:px-1.5 text-[11px] sm:text-xs lg:text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60 ${
               activeView === 'simulation'
                 ? 'border-rose-500 text-white'
                 : 'border-transparent text-slate-300/90 hover:text-white'
             }`}
           >
-            <span className="sm:hidden">3D</span>
-            <span className="hidden sm:inline">Simulasi 3D</span>
+            <span className="lg:hidden">3D</span>
+            <span className="hidden lg:inline">Simulasi 3D</span>
           </button>
           <button
             type="button"
             aria-current={activeView === 'genetics' ? 'page' : undefined}
             onClick={() => setActiveView('genetics')}
-            className={`min-h-[38px] sm:min-h-[44px] lg:min-h-0 px-1 sm:px-1.5 text-[11px] sm:text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60 ${
+            className={`min-h-[38px] sm:min-h-[44px] lg:min-h-0 px-1 sm:px-1.5 text-[11px] sm:text-xs lg:text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60 ${
               activeView === 'genetics'
                 ? 'border-rose-500 text-white'
                 : 'border-transparent text-slate-300/90 hover:text-white'
             }`}
           >
-            <span className="sm:hidden">Genetik</span>
-            <span className="hidden sm:inline">Analisis Genetik HBB</span>
+            <span className="lg:hidden">Genetik</span>
+            <span className="hidden lg:inline">Analisis Genetik HBB</span>
           </button>
           <button
             type="button"
             aria-current={activeView === 'inheritance' ? 'page' : undefined}
             onClick={() => setActiveView('inheritance')}
-            className={`min-h-[38px] sm:min-h-[44px] lg:min-h-0 px-1 sm:px-1.5 text-[11px] sm:text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60 ${
+            className={`min-h-[38px] sm:min-h-[44px] lg:min-h-0 px-1 sm:px-1.5 text-[11px] sm:text-xs lg:text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60 ${
               activeView === 'inheritance'
                 ? 'border-rose-500 text-white'
                 : 'border-transparent text-slate-300/90 hover:text-white'
             }`}
           >
-            <span className="sm:hidden">Pewarisan</span>
-            <span className="hidden sm:inline">Pewarisan &amp; Malaria</span>
+            <span className="lg:hidden">Pewarisan</span>
+            <span className="hidden lg:inline">Pewarisan &amp; Malaria</span>
           </button>
         </nav>
 
@@ -1343,6 +1354,9 @@ export default function App() {
       {!showModeGate && activeView !== 'simulation' && (
         <GeneticsReferenceView
           mode={activeView}
+          activePipeline={activePipeline}
+          onTetramerCanvasReady={handleTetramerCanvasReady}
+          onRotateTetramer={handleRotateTetramer}
           onBackTo3D={() => setActiveView('simulation')}
         />
       )}

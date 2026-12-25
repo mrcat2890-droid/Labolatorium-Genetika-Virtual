@@ -2,7 +2,7 @@
 
 Media pembelajaran interaktif dan laboratorium virtual 3D berbasis **React 19 + TypeScript + Three.js + Tailwind CSS v4** untuk memvisualisasikan dinamika aliran darah, polimerisasi deoxy-HbS, reologi non-Newtonian, analisis genetik gen **`HBB`**, dan efek intervensi klinis pada **Anemia Sel Sabit**.
 
-Versi rilis saat ini: **`v2.0.0`** (seluruh Fase 1–7 pada [ROADMAP.md](./ROADMAP.md) selesai).
+Versi rilis saat ini: **`v3.0.0`** — Dual-Pipeline **`THREE.JS` vs `BLENDER HD · HDR`** ([BLENDER_UPGRADE_PLAN.md](./BLENDER_UPGRADE_PLAN.md), selaras dengan seluruh Fase 1–7 di [ROADMAP.md](./ROADMAP.md)).
 
 ---
 
@@ -20,7 +20,15 @@ Versi rilis saat ini: **`v2.0.0`** (seluruh Fase 1–7 pada [ROADMAP.md](./ROADM
 - **Kuis Dinamis (18 soal)** (`5 / 10 soal`): 12 soal konseptual + 6 generator dinamis (Punnett `HbAA/HbAS/HbSS`, transkripsi DNA→mRNA, komplemen template, interpretasi aliran, & Hagen-Poiseuille).
 - **Kartu Bukti Belajar PNG (`1200×675`)** bergaya *pearl–sky glass* dengan nama siswa opsional, predikat otomatis, misi selesai, dan skor terbaik.
 
-### 3. Mode Lab (Analisis Mendalam)
+### 3. Mode Lab (Analisis Mendalam & Dual-Pipeline `BLENDER HD · HDR`)
+- **Pemisahan Jalur Aset 3D (`src/scene/renderTierConfig.ts`):**
+  - **`THREE.JS`** (`+0 KB` unduhan): aktif otomatis di **Mode Belajar**, tier **`Ringan`**, *software WebGL*, & *fallback* offline.
+  - **`BLENDER HD · HDR`** (*lazy-load* **496.7 KB gzip** total tanpa Draco WASM, di luar `sw.js` `CORE_ASSETS`): aktif otomatis di **Mode Lab** pada GPU *hardware* (`Auto / Three.js / Blender HD` + lencana header `BLENDER HD` / `THREE.JS`).
+- **8 Aset `.glb` Blender `5.2.3 LTS` (`public/models/lab/`) + `cavity AO` (`BVHTree` → `COLOR_0`):**
+  - *Paket A (Lumen):* `rbc_evans_fung_hd.glb` (*Evans & Fung 1972*), `leukocyte_neutrophil_hd.glb`, `platelet_discoid_hd.glb`, `adhesion_vcam1_tuft.glb` (`7` domain *Ig-like*).
+  - *Paket B (Patologi & Optik):* `fibrin_clot_web.glb` (muncul di zona stenosis saat `occlusionPercent > 30%`, juga akurat per sisi di `Split View`), `reticle_ring_hd.glb` (cincin mikroskop ber-*bevel*), `hbs_polymer_bundle.glb` (pratinjau 3D **skematis** serat deoxy-HbS 14-untai — `4 inti + 10 luar`, *Dykes 1978 / Wishner 1975*, bukan peta kerapatan cryo-EM).
+  - *Paket D (Molekuler, lazy on-demand di tab `Analisis Genetik HBB`):* `hbb_tetramer_schematic.glb` (**`α₂β₂`** `HbAA Glu6−` vs `HbSS Val6` + kantong EF `Phe85/Leu88`, rotasi *drag 360°*, bukan model atomik PDB).
+- **Studio HDR & PBR Seamless (`public/textures/lab/`):** `blood_lab_studio.hdr` (`384×192`, dimuat lewat `HDRLoader` + `PMREMGenerator`) serta `6` peta normal/roughness seamless untuk membran eritrosit, *endothelium*, dan *tunica media*.
 - Kontrol lengkap **Tekanan Darah (`60–180 mmHg`)**, **Deformasi HbS (`0–100%`)**, **SpO₂ (`55–100%`)**, **Hematokrit (`25–60%`)**, dan **Kecepatan Simulasi (`0.25×–2×`)**.
 - **Grafik Real-Time** (`Aliran & Gelombang Tekanan`, `Viskositas & Oklusi Kapiler`) dengan skala sumbu dinamis dan `Δt` aktual.
 - **Inspeksi Sel Mikroskopis & Analisis Morfologi** berbasis viewport frustum aktif + **Lensa Perbesaran Optik (`2×–5×`)** + **Audio Doppler Hemodinamika** opsional (Web Audio API, otomatis nonaktif di Mode Belajar).
@@ -61,9 +69,10 @@ Versi rilis saat ini: **`v2.0.0`** (seluruh Fase 1–7 pada [ROADMAP.md](./ROADM
 ```bash
 npm install        # pasang dependensi
 npm run dev        # jalankan server dev (http://localhost:3000)
-npm run lint       # pemeriksaan TypeScript strict (tsc --noEmit)
-npm test           # jalankan unit test (71 test)
-npm run build      # build produksi relatif (dist/)
+npm run lint          # pemeriksaan TypeScript strict (tsc --noEmit)
+npm test              # jalankan unit test (76 test)
+npm run build:blender # regenerasi 8 GLB Blender 5.2.3 LTS + HDR/PBR
+npm run build         # build produksi relatif (dist/)
 npm run preview    # pratinjau hasil build produksi
 ```
 

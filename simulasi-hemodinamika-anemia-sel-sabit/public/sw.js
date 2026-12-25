@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sickle-mut-3d-v2.0.0';
+const CACHE_NAME = 'sickle-mut-3d-v3.0.0';
 const CORE_ASSETS = [
   './',
   './index.html',

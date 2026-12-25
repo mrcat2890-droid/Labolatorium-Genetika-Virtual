@@ -1,6 +1,26 @@
 # Changelog — Sickle-Mut 3D
 
-Seluruh perubahan besar proyek dicatat di sini mengikuti [ROADMAP.md](./ROADMAP.md).
+Seluruh perubahan besar proyek dicatat di sini mengikuti [ROADMAP.md](./ROADMAP.md) dan [BLENDER_UPGRADE_PLAN.md](./BLENDER_UPGRADE_PLAN.md).
+
+## [3.0.0] — 2026-12-25
+
+### Ditambahkan — Upgrade Realisme 3D Blender `5.2.3 LTS` (`Dual-Pipeline`)
+- **Fase B1 — Fondasi Dual-Pipeline & Paket A (`4` GLB inti, `47.9 KB` gz):**
+  - `src/scene/renderTierConfig.ts` memisahkan bersih **`THREE.JS`** (`+0 KB` di Mode Belajar, tier `Ringan`, *software WebGL*) vs **`BLENDER HD · HDR`** (Mode Lab di GPU *hardware*), lengkap dengan lencana header `BLENDER HD`/`THREE.JS` dan bar pemilih **`Jalur Aset 3D: Auto / Three.js / Blender HD`**.
+  - `scripts/blender/common_bmesh.py` & `build_blood_core_assets.py` (*BVHTree* `cavity AO` → `COLOR_0`): `rbc_evans_fung_hd.glb` (*Evans & Fung 1972*, morphing GPU `deformRBC` tetap mulus), `leukocyte_neutrophil_hd.glb`, `platelet_discoid_hd.glb`, dan `adhesion_vcam1_tuft.glb` (`7` domain *Ig-like*).
+  - Migrasi bayangan Three.js `0.187` ke `PCFShadowMap` & *guard* `setThemeMode` saat WebGL nonaktif.
+- **Fase B2 — Studio HDR Endoskopik & PBR Seamless (`288.7 KB` gz):**
+  - `scripts/blender/generate_blood_textures.py`: `blood_lab_studio.hdr` (`384×192`) + `6` peta normal/roughness seamless (`rbc_lipid`, `endothelium_hd` halus bebas faset, `media_hd`).
+  - Migrasi `RGBELoader` → **`HDRLoader`** (`three/addons/loaders/HDRLoader.js`), perbaikan urutan `setThemeMode` sebelum `setLabDetailMode` (`0` request di Mode Belajar).
+- **Fase B3 — Aset Patofisiologi & Optik (`Paket B`, `101.0 KB` gz):**
+  - `scripts/blender/build_pathology_assets.py`: `fibrin_clot_web.glb` (aktif saat `occlusionPercent > 30%`, terjangkar di leher stenosis & akurat per sisi di `Split View`), `reticle_ring_hd.glb` (cincin mikroskop ber-*bevel*), dan `hbs_polymer_bundle.glb` (`4 inti + 10 luar` **14-untai** *Dykes 1978 / Wishner 1975*, pratinjau horizontal `1:1` di tab `Sel` dengan label jujur *"bukan peta kerapatan cryo-EM"*).
+- **Fase B4 — Referensi Kuartener `α₂β₂` (`Paket D`, `59.0 KB` gz):**
+  - `scripts/blender/build_hbb_tetramer.py`: `hbb_tetramer_schematic.glb` (`5` submesh: `α₁/α₂`, `β₁/β₂`, `4 heme`, `β6 Glu−/Val`, dan kantong EF `Phe85/Leu88`).
+  - Pratinjau 3D interaktif *drag 360°* (`HbAA ↔ HbSS`, *lazy on-demand* di tab `Analisis Genetik HBB`, `1` `WebGLRenderer`, label jujur *"bukan model atomik PDB"*).
+- **Fase B5 — Rilis & PWA `v3.0.0`:**
+  - Total seluruh aset *lazy-load* Mode Lab (A+B+D+HDR/PBR) = **`496.7 KB` gzip / `600 KB`** (tanpa Draco WASM).
+  - Cache `public/sw.js` dinaikkan ke **`sickle-mut-3d-v3.0.0`** (`models/lab/` & `textures/lab/` tetap di luar `CORE_ASSETS`).
+  - Polesan jarak keterangan bawah SVG kartu `03. Polimerisasi Serat Deoxy-HbS` di `GeneticsReferenceView.tsx`.
 
 ## [2.0.0] — 2026-12-24
 

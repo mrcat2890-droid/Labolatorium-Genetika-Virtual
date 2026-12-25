@@ -903,3 +903,30 @@ test('Fase B3: LabInspectorTab renders schematic 14-strand deoxy-HbS fiber previ
   assert.doesNotMatch(procHtml, /data-testid="hbs-fiber-canvas"/);
   assert.match(procHtml, /BLENDER HD/);
 });
+
+test('Fase B4: GeneticsReferenceView renders interactive alpha2-beta2 HbAA vs HbSS tetramer viewer honestly in blender_hd and fallback in three_procedural', () => {
+  const hdHtml = renderToStaticMarkup(
+    React.createElement(GeneticsReferenceView, {
+      mode: 'genetics',
+      activePipeline: 'blender_hd',
+      onBackTo3D: () => {},
+    }),
+  );
+  assert.match(hdHtml, /data-testid="hbb-tetramer-card"/);
+  assert.match(hdHtml, /data-testid="hbb-tetramer-canvas"/);
+  assert.match(hdHtml, /data-testid="tetramer-btn-hbaa"/);
+  assert.match(hdHtml, /data-testid="tetramer-btn-hbss"/);
+  assert.match(hdHtml, /Phe85/);
+  assert.match(hdHtml, /Leu88/);
+  assert.match(hdHtml, /bukan model atomik PDB/i);
+
+  const procHtml = renderToStaticMarkup(
+    React.createElement(GeneticsReferenceView, {
+      mode: 'genetics',
+      activePipeline: 'three_procedural',
+      onBackTo3D: () => {},
+    }),
+  );
+  assert.doesNotMatch(procHtml, /data-testid="hbb-tetramer-canvas"/);
+  assert.match(procHtml, /Mode Lab \(BLENDER HD\)/);
+});
