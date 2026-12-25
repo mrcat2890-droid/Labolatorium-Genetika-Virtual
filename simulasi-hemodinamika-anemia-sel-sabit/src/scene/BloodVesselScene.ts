@@ -38,6 +38,15 @@ import {
   resolveQualityConfig,
 } from '../utils/qualityTier';
 import { SPLIT_VIEW_PRESETS, SplitViewMode } from '../utils/splitView';
+import {
+  BloodBlenderCoreAssets,
+  loadBloodBlenderCoreAssets,
+} from './blenderAssetLoader';
+import {
+  BloodRenderPipelineTier,
+  LabDetailMode,
+  resolveBloodRenderPipeline,
+} from './renderTierConfig';
 
 export type CameraPresetId = 'perspective' | 'stenosis' | 'microscopic' | 'axial';
 
@@ -82,6 +91,8 @@ export interface BloodVesselSceneCallbacks {
   ) => void;
   /** Optional WebGL initialization / context error callback */
   onWebGLError?: (message: string) => void;
+  /** Emitted when the active render pipeline switches between Three.js procedural & Blender HD */
+  onPipelineChange?: (pipeline: BloodRenderPipelineTier) => void;
 }
 
 const CAMERA_PRESETS: Record<
@@ -509,6 +520,19 @@ export class BloodVesselScene {
   private readonly plasmaParticles: PlasmaParticle[] = [];
   private leukocyteMesh!: THREE.InstancedMesh;
   private readonly leukocytes: LeukocyteAgent[] = [];
+  private receptorMesh!: THREE.InstancedMesh;
+
+  // Dual-pipeline geometry isolation (Three.js procedural vs Blender 5.2.3 LTS GLB)
+  private procRbcGeo!: THREE.BufferGeometry;
+  private procLeukocyteGeo!: THREE.BufferGeometry;
+  private procPlasmaGeo!: THREE.BufferGeometry;
+  private procReceptorGeo!: THREE.BufferGeometry;
+  private blenderCoreAssets: BloodBlenderCoreAssets | null = null;
+  private blenderRbcGeo: THREE.BufferGeometry | null = null;
+  private blenderCoreLoading = false;
+  private labDetailMode: LabDetailMode = 'auto';
+  private activeThemeMode: 'learn' | 'lab' = 'lab';
+  private activePipeline: BloodRenderPipelineTier = 'three_procedural';
 
   private selectionReticle!: THREE.Group;
   private selectedCellId: number | null = null;
@@ -645,10 +669,10 @@ export class BloodVesselScene {
       : Math.min(window.devicePixelRatio || 1, this.maxAllowedDpr);
     this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = this.isLowPowerGpu
-      ? THREE.PCFShadowMap
-      : THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.domElement.dataset.pipeline = 'three_procedural';
+    this.renderer.domElement.dataset.geomSource = 'procedural';
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
@@ -914,6 +938,8 @@ export class BloodVesselScene {
     });
     applyVesselPulseToMaterial(receptorMat, pulseUniforms);
     const receptorInst = new THREE.InstancedMesh(receptorGeo, receptorMat, receptorCount);
+    this.procReceptorGeo = receptorGeo;
+    this.receptorMesh = receptorInst;
     for (let i = 0; i < receptorCount; i++) {
       const frac = i / receptorCount;
       const rx = STENOSIS_CENTER_X + (frac - 0.5) * STENOSIS_WIDTH * 1.45;
@@ -1012,6 +1038,7 @@ export class BloodVesselScene {
       this.isLowPowerGpu ? 18 : 22,
       this.isLowPowerGpu ? 8 : 9,
     );
+    this.procRbcGeo = rbcGeo;
     this.rbcDeformAttr = new THREE.InstancedBufferAttribute(new Float32Array(rbcCount), 1);
     this.rbcOxygenAttr = new THREE.InstancedBufferAttribute(new Float32Array(rbcCount), 1);
     this.rbcStuckAttr = new THREE.InstancedBufferAttribute(new Float32Array(rbcCount), 1);
@@ -1042,6 +1069,7 @@ export class BloodVesselScene {
     this.currentPlasmaCount = plasmaCount;
     const plasmaGeo = new THREE.IcosahedronGeometry(0.062, 1);
     plasmaGeo.scale(1.35, 0.55, 1.15); // Flattened discoid platelet silhouette
+    this.procPlasmaGeo = plasmaGeo;
     const plasmaMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       emissive: '#38131d',
@@ -1079,6 +1107,7 @@ export class BloodVesselScene {
     // 9b. Instanced Rolling Leukocytes (Neutrophils / Monocytes marginating slowly along inner endothelium)
     const leukocyteCount = 7;
     const leukocyteGeo = createLeukocyteGeometry();
+    this.procLeukocyteGeo = leukocyteGeo;
     const leukocyteMat = this.isLowPowerGpu
       ? new THREE.MeshStandardMaterial({
           color: '#9b838d',
@@ -1258,12 +1287,83 @@ export class BloodVesselScene {
   }
 
   public setThemeMode(mode: 'learn' | 'lab', instant = false): void {
+    this.activeThemeMode = mode;
     this.targetThemeBlend = mode === 'learn' ? 1 : 0;
+    if (!this.initialized || this.disposed) return;
     if (instant) {
       this.themeBlend = this.targetThemeBlend;
       this.applyThemeBlend(this.themeBlend);
     }
+    this.syncAssetPipeline();
     this.needsRender = true;
+  }
+
+  public setLabDetailMode(mode: LabDetailMode): void {
+    this.labDetailMode = mode;
+    if (!this.initialized || this.disposed) return;
+    this.syncAssetPipeline();
+  }
+
+  private syncAssetPipeline(): void {
+    if (!this.initialized || this.disposed) return;
+    const res = resolveBloodRenderPipeline(
+      this.activeThemeMode,
+      this.labDetailMode,
+      this.qualityTier,
+      {
+        isSoftwareGl: this.isSoftwareGl,
+        isLowPowerGpu: this.isLowPowerGpu,
+      },
+    );
+
+    if (res.wantsBlenderAssets && !this.blenderCoreAssets && !this.blenderCoreLoading) {
+      this.blenderCoreLoading = true;
+      loadBloodBlenderCoreAssets().then((assets) => {
+        this.blenderCoreLoading = false;
+        if (this.disposed || !assets) return;
+        this.blenderCoreAssets = assets;
+        // Clone once so instanced morph attributes attach cleanly without mutating module cache
+        const rbcClone = assets.rbcGeo.clone();
+        rbcClone.setAttribute('aDeform', this.rbcDeformAttr);
+        rbcClone.setAttribute('aOxygen', this.rbcOxygenAttr);
+        rbcClone.setAttribute('aStuck', this.rbcStuckAttr);
+        rbcClone.setAttribute('aPhase', this.rbcPhaseAttr);
+        this.blenderRbcGeo = rbcClone;
+        this.geometriesToDispose.push(rbcClone);
+        this.syncAssetPipeline();
+      });
+    }
+
+    const desired: BloodRenderPipelineTier =
+      res.wantsBlenderAssets && this.blenderCoreAssets && this.blenderRbcGeo
+        ? 'blender_hd'
+        : 'three_procedural';
+
+    if (desired === this.activePipeline) return;
+    this.activePipeline = desired;
+
+    if (desired === 'blender_hd' && this.blenderCoreAssets && this.blenderRbcGeo) {
+      this.rbcMesh.geometry = this.blenderRbcGeo;
+      this.leukocyteMesh.geometry = this.blenderCoreAssets.leukocyteGeo;
+      this.plasmaMesh.geometry = this.blenderCoreAssets.plateletGeo;
+      this.receptorMesh.geometry = this.blenderCoreAssets.vcam1Geo;
+      this.renderer.domElement.dataset.geomSource = 'blender';
+    } else {
+      this.rbcMesh.geometry = this.procRbcGeo;
+      this.leukocyteMesh.geometry = this.procLeukocyteGeo;
+      this.plasmaMesh.geometry = this.procPlasmaGeo;
+      this.receptorMesh.geometry = this.procReceptorGeo;
+      this.renderer.domElement.dataset.geomSource = 'procedural';
+    }
+
+    this.renderer.domElement.dataset.pipeline = desired;
+    this.callbacks.onPipelineChange?.(desired);
+    this.needsRender = true;
+    this.microscopeDirty = true;
+    if (this.paused) {
+      this.renderSceneAndLens();
+      this.needsRender = false;
+    }
   }
 
   public setOkabeIto(enabled: boolean): void {
@@ -1323,6 +1423,7 @@ export class BloodVesselScene {
   }
 
   private applyThemeBlend(blend: number): void {
+    if (!this.initialized || this.disposed) return;
     const b = THREE.MathUtils.clamp(blend, 0, 1);
     if (Math.abs(b - this.appliedThemeBlend) < 0.0005) return;
     this.appliedThemeBlend = b;
@@ -1440,6 +1541,7 @@ export class BloodVesselScene {
       shadowEnabled: allowShadow,
       plasmaCount: this.currentPlasmaCount,
     });
+    this.syncAssetPipeline();
   }
 
   /**

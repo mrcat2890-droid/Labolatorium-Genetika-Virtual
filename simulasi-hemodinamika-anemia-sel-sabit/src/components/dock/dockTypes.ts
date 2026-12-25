@@ -12,6 +12,7 @@ import { HbbMutationResult, StudyMission } from '../../data/studyContent';
 import { StudyProgress } from '../../data/studyQuiz';
 import { QualityTier, ScenePerfStats } from '../../utils/qualityTier';
 import { SplitViewMode } from '../../utils/splitView';
+import { BloodRenderPipelineTier, LabDetailMode } from '../../scene/renderTierConfig';
 
 export type DockTab = 'controls' | 'charts' | 'inspector' | 'science';
 export type LearnDockTab = 'coba' | 'misi' | 'mutasi' | 'kuis';
@@ -99,8 +100,11 @@ export interface ControlDockProps {
   audioVolume: number;
   acousticParams: AcousticParameters;
   qualityTier?: QualityTier;
+  labDetailMode?: LabDetailMode;
+  activePipeline?: BloodRenderPipelineTier;
   perfStats?: ScenePerfStats | null;
   onQualityTierChange?: (tier: QualityTier) => void;
+  onLabDetailModeChange?: (mode: LabDetailMode) => void;
   onToggleZen?: () => void;
   onTabChange: (tab: DockTab) => void;
   onToggleCollapsed: () => void;

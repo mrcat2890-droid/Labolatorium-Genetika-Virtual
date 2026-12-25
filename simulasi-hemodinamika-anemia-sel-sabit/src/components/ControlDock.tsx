@@ -57,8 +57,11 @@ export const ControlDock: React.FC<ControlDockProps> = ({
   audioVolume,
   acousticParams,
   qualityTier = 'auto',
+  labDetailMode = 'auto',
+  activePipeline = 'three_procedural',
   perfStats,
   onQualityTierChange,
+  onLabDetailModeChange,
   onToggleZen,
   onTabChange,
   onToggleCollapsed,
@@ -635,8 +638,11 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                   audioVolume={audioVolume}
                   acousticParams={acousticParams}
                   qualityTier={qualityTier}
+                  labDetailMode={labDetailMode}
+                  activePipeline={activePipeline}
                   perfStats={perfStats}
                   onQualityTierChange={onQualityTierChange}
+                  onLabDetailModeChange={onLabDetailModeChange}
                   onParamChange={onParamChange}
                   onSelectCamera={onSelectCamera}
                   onToggleCutaway={onToggleCutaway}

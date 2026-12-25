@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { SplitViewMode } from '../utils/splitView';
+import { BloodRenderPipelineTier, LabDetailMode } from '../scene/renderTierConfig';
 import { AcousticParameters } from '../audio/audioMapping';
 import { CameraPresetId, SelectedCellInfo } from '../scene/BloodVesselScene';
 import {
@@ -58,8 +59,11 @@ interface MobileShellProps {
   audioVolume: number;
   acousticParams: AcousticParameters;
   qualityTier: QualityTier;
+  labDetailMode?: LabDetailMode;
+  activePipeline?: BloodRenderPipelineTier;
   perfStats: ScenePerfStats | null;
   onQualityTierChange: (tier: QualityTier) => void;
+  onLabDetailModeChange?: (mode: LabDetailMode) => void;
   onDetentChange: (detent: MobileSheetDetent) => void;
   onTabChange: (tab: DockTab) => void;
   onExperienceModeChange: (mode: ExperienceMode) => void;
@@ -101,8 +105,11 @@ export const MobileShell: React.FC<MobileShellProps> = ({
   audioVolume,
   acousticParams,
   qualityTier,
+  labDetailMode = 'auto',
+  activePipeline = 'three_procedural',
   perfStats,
   onQualityTierChange,
+  onLabDetailModeChange,
   onDetentChange,
   onTabChange,
   onExperienceModeChange,
@@ -350,8 +357,11 @@ export const MobileShell: React.FC<MobileShellProps> = ({
                 audioVolume={audioVolume}
                 acousticParams={acousticParams}
                 qualityTier={qualityTier}
+                labDetailMode={labDetailMode}
+                activePipeline={activePipeline}
                 perfStats={perfStats}
                 onQualityTierChange={onQualityTierChange}
+                onLabDetailModeChange={onLabDetailModeChange}
                 onParamChange={onParamChange}
                 onSelectCamera={onSelectCamera}
                 onToggleCutaway={onToggleCutaway}

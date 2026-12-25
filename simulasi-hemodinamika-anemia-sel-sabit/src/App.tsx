@@ -33,6 +33,7 @@ import {
   parseSharedClassParams,
 } from './utils/teacherMode';
 import { QualityTier, ScenePerfStats } from './utils/qualityTier';
+import { BloodRenderPipelineTier, LabDetailMode } from './scene/renderTierConfig';
 import { SplitViewMode, SPLIT_VIEW_PRESETS } from './utils/splitView';
 import { SplitViewOverlay } from './components/SplitViewOverlay';
 import { downloadDataUrlPng } from './utils/labExport';
@@ -67,6 +68,7 @@ import {
 const EXPERIENCE_MODE_KEY = 'sickle_experience_mode';
 const GLASS_LEVEL_KEY = 'sickle_glass_level';
 const QUALITY_TIER_KEY = 'sickle_quality_tier';
+const LAB_DETAIL_MODE_KEY = 'sickle_lab_detail_mode';
 const OKABE_ITO_KEY = 'sickle_okabe_ito';
 
 function readStoredOkabeIto(): boolean {
@@ -178,6 +180,16 @@ export default function App() {
     computeHemodynamicMetrics(SPLIT_VIEW_PRESETS.genotype.rightParams, 0, 38, 104, 0.72),
   );
   const [qualityTier, setQualityTier] = useState<QualityTier>(() => readStoredQualityTier());
+  const [labDetailMode, setLabDetailMode] = useState<LabDetailMode>(() => {
+    try {
+      const saved = localStorage.getItem(LAB_DETAIL_MODE_KEY);
+      if (saved === 'auto' || saved === 'standard' || saved === 'blender') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'auto';
+  });
+  const [activePipeline, setActivePipeline] = useState<BloodRenderPipelineTier>('three_procedural');
   const [perfStats, setPerfStats] = useState<ScenePerfStats | null>(null);
   const [zenMode, setZenMode] = useState<boolean>(false);
   const [teacherMode, setTeacherMode] = useState<boolean>(() =>
@@ -348,8 +360,12 @@ export default function App() {
       onWebGLError: (message) => {
         setWebglError(message);
       },
+      onPipelineChange: (pipeline) => {
+        setActivePipeline(pipeline);
+      },
     });
     sceneRef.current = controller;
+    controller.setLabDetailMode(labDetailMode);
     controller.setThemeMode(showModeGate ? previewMode : experienceMode, true);
     controller.setQualityTier(qualityTier);
     controller.setOkabeIto(okabeIto);
@@ -373,6 +389,19 @@ export default function App() {
   useEffect(() => {
     sceneRef.current?.setQualityTier(qualityTier);
   }, [qualityTier]);
+
+  useEffect(() => {
+    sceneRef.current?.setLabDetailMode(labDetailMode);
+  }, [labDetailMode]);
+
+  const handleLabDetailModeChange = useCallback((mode: LabDetailMode) => {
+    setLabDetailMode(mode);
+    try {
+      localStorage.setItem(LAB_DETAIL_MODE_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   // Sync Okabe-Ito colorblind-safe erythrocyte shader uniform
   useEffect(() => {
@@ -910,6 +939,23 @@ export default function App() {
           <h1 className="text-[12.5px] sm:text-base font-display font-bold tracking-tight text-white whitespace-nowrap shrink-0">
             Sickle-Mut 3D
           </h1>
+          {!isLearnMode && (
+            <span
+              data-testid="pipeline-badge"
+              className={`hidden md:inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-[9.5px] font-semibold tracking-wider border whitespace-nowrap ${
+                activePipeline === 'blender_hd'
+                  ? 'border-sky-400/45 bg-sky-500/15 text-sky-200'
+                  : 'border-white/20 bg-white/8 text-slate-300'
+              }`}
+              title={
+                activePipeline === 'blender_hd'
+                  ? 'Jalur aset GLB Blender 5.2.3 LTS aktif'
+                  : 'Jalur geometri prosedural Three.js murni'
+              }
+            >
+              {activePipeline === 'blender_hd' ? 'BLENDER HD' : 'THREE.JS'}
+            </span>
+          )}
         </div>
 
         {/* Zone 2: Clean Single-Line Navigation Links */}
@@ -1137,8 +1183,11 @@ export default function App() {
           audioVolume={audioVolume}
           acousticParams={acousticParams}
           qualityTier={qualityTier}
+          labDetailMode={labDetailMode}
+          activePipeline={activePipeline}
           perfStats={perfStats}
           onQualityTierChange={handleQualityTierChange}
+          onLabDetailModeChange={handleLabDetailModeChange}
           onToggleZen={handleToggleZen}
           onTabChange={setDockTab}
           onToggleCollapsed={handleToggleCollapsed}
@@ -1215,8 +1264,11 @@ export default function App() {
           audioVolume={audioVolume}
           acousticParams={acousticParams}
           qualityTier={qualityTier}
+          labDetailMode={labDetailMode}
+          activePipeline={activePipeline}
           perfStats={perfStats}
           onQualityTierChange={handleQualityTierChange}
+          onLabDetailModeChange={handleLabDetailModeChange}
           onDetentChange={setMobileSheetDetent}
           onTabChange={setDockTab}
           onExperienceModeChange={handleExperienceModeChange}

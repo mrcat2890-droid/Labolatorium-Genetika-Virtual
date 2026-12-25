@@ -22,6 +22,11 @@ import {
   ScenePerfStats,
   getFpsToneClass,
 } from '../../utils/qualityTier';
+import {
+  BloodRenderPipelineTier,
+  LabDetailMode,
+  resolveBloodRenderPipeline,
+} from '../../scene/renderTierConfig';
 import { InteractiveTooltip } from '../InteractiveTooltip';
 import {
   CAMERA_OPTIONS,
@@ -40,8 +45,11 @@ interface LabControlsTabProps {
   audioVolume: number;
   acousticParams: AcousticParameters;
   qualityTier?: QualityTier;
+  labDetailMode?: LabDetailMode;
+  activePipeline?: BloodRenderPipelineTier;
   perfStats?: ScenePerfStats | null;
   onQualityTierChange?: (tier: QualityTier) => void;
+  onLabDetailModeChange?: (mode: LabDetailMode) => void;
   onParamChange: <K extends keyof SimulationParams>(
     key: K,
     value: SimulationParams[K],
@@ -66,8 +74,11 @@ export const LabControlsTab: React.FC<LabControlsTabProps> = ({
   audioVolume,
   acousticParams,
   qualityTier = 'auto',
+  labDetailMode = 'auto',
+  activePipeline = 'three_procedural',
   perfStats,
   onQualityTierChange,
+  onLabDetailModeChange,
   onParamChange,
   onSelectCamera,
   onToggleCutaway,
@@ -585,6 +596,71 @@ export const LabControlsTab: React.FC<LabControlsTabProps> = ({
           </InteractiveTooltip>
         </div>
       </div>
+
+      {/* Tier 4 — Dedicated Slim Asset Pipeline Bar (zero overlap at 1440/1280/mobile) */}
+      {onLabDetailModeChange && (() => {
+        const pipeInfo = resolveBloodRenderPipeline('lab', labDetailMode, qualityTier, {
+          isSoftwareGl: false,
+          isLowPowerGpu: false,
+        });
+        const isBlenderActive = activePipeline === 'blender_hd';
+        return (
+          <div className="px-3.5 sm:px-4 py-1.5 border-t border-white/[0.10] flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium text-slate-300/90 whitespace-nowrap">
+                Jalur Aset 3D:
+              </span>
+              <div
+                role="group"
+                aria-label="Jalur Aset 3D Mode Lab"
+                className="glass-rail inline-flex items-center gap-0.5 p-0.5 rounded-xl shrink-0"
+              >
+                {(
+                  [
+                    { id: 'auto', label: 'Auto' },
+                    { id: 'standard', label: 'Three.js' },
+                    { id: 'blender', label: 'Blender HD' },
+                  ] as const
+                ).map((opt) => {
+                  const active = labDetailMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`lab-detail-${opt.id}`}
+                      aria-pressed={active}
+                      onClick={() => onLabDetailModeChange(opt.id)}
+                      className={`min-h-[30px] lg:min-h-0 px-2 py-0.5 text-[10.5px] font-medium rounded-lg transition-colors whitespace-nowrap ${
+                        active
+                          ? isBlenderActive && (opt.id === 'blender' || opt.id === 'auto')
+                            ? 'bg-sky-500/24 text-sky-100 shadow-[inset_0_0_0_1px_rgba(56,189,248,0.48)]'
+                            : 'bg-white/[0.16] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.22)]'
+                          : 'text-slate-300/85 hover:text-white hover:bg-white/[0.08]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-[10px] text-slate-300/75 hidden sm:inline">
+                {qualityTier === 'low' && labDetailMode === 'auto'
+                  ? 'Perangkat hemat daya terdeteksi — memakai jalur Three.js.'
+                  : pipeInfo.reason}
+              </span>
+            </div>
+            <span
+              className={`font-mono text-[9.5px] font-semibold tracking-wider px-1.5 py-0.5 rounded border whitespace-nowrap ${
+                isBlenderActive
+                  ? 'border-sky-400/45 bg-sky-500/15 text-sky-200'
+                  : 'border-white/20 bg-white/8 text-slate-300'
+              }`}
+            >
+              {isBlenderActive ? 'BLENDER HD AKTIF' : 'THREE.JS AKTIF'}
+            </span>
+          </div>
+        );
+      })()}
     </div>
   );
 };

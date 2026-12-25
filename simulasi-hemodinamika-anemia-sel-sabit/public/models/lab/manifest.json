@@ -1,0 +1,107 @@
+{
+  "schema": "sickle-mut-blender-assets/v1",
+  "blenderVersion": "5.2.3 LTS",
+  "packages": [
+    "A-lumen-agents"
+  ],
+  "totalRawBytes": 106580,
+  "totalGzipBytes": 49045,
+  "assets": [
+    {
+      "file": "rbc_evans_fung_hd.glb",
+      "bytes": 40272,
+      "tris": 1376,
+      "submeshes": [
+        "rbc_hull"
+      ],
+      "bboxThreeMin": [
+        -0.56,
+        -0.1819,
+        -0.5569
+      ],
+      "bboxThreeMax": [
+        0.56,
+        0.1819,
+        0.5569
+      ],
+      "sha256": "3165d9e8033a",
+      "aoRange": [
+        0.902,
+        1.0
+      ],
+      "gzipBytes": 13885
+    },
+    {
+      "file": "leukocyte_neutrophil_hd.glb",
+      "bytes": 26032,
+      "tris": 952,
+      "submeshes": [
+        "leukocyte_neutrophil"
+      ],
+      "bboxThreeMin": [
+        -0.3767,
+        -0.3651,
+        -0.3722
+      ],
+      "bboxThreeMax": [
+        0.3767,
+        0.3898,
+        0.3805
+      ],
+      "sha256": "180b5797c443",
+      "aoRange": [
+        0.855,
+        1.0
+      ],
+      "gzipBytes": 17202
+    },
+    {
+      "file": "platelet_discoid_hd.glb",
+      "bytes": 8764,
+      "tris": 288,
+      "submeshes": [
+        "platelet_discoid"
+      ],
+      "bboxThreeMin": [
+        -0.0895,
+        -0.0345,
+        -0.071
+      ],
+      "bboxThreeMax": [
+        0.0797,
+        0.0345,
+        0.0718
+      ],
+      "sha256": "c66f8f370df2",
+      "aoRange": [
+        1.0,
+        1.0
+      ],
+      "gzipBytes": 4710
+    },
+    {
+      "file": "adhesion_vcam1_tuft.glb",
+      "bytes": 31512,
+      "tris": 1008,
+      "submeshes": [
+        "vcam1_tuft"
+      ],
+      "bboxThreeMin": [
+        -0.0514,
+        -0.0165,
+        -0.0385
+      ],
+      "bboxThreeMax": [
+        0.0537,
+        0.2382,
+        0.0385
+      ],
+      "sha256": "62ada8ed4c9b",
+      "aoRange": [
+        0.64,
+        1.0
+      ],
+      "gzipBytes": 13248
+    }
+  ]
+}
