@@ -40,8 +40,10 @@ import {
 import { SPLIT_VIEW_PRESETS, SplitViewMode } from '../utils/splitView';
 import {
   BloodBlenderCoreAssets,
+  BloodBlenderPathologyAssets,
   BloodLabVisualBundle,
   loadBloodBlenderCoreAssets,
+  loadBloodBlenderPathologyAssets,
   loadBloodLabVisualBundle,
 } from './blenderAssetLoader';
 import {
@@ -532,17 +534,37 @@ export class BloodVesselScene {
   private blenderCoreAssets: BloodBlenderCoreAssets | null = null;
   private blenderRbcGeo: THREE.BufferGeometry | null = null;
   private blenderCoreLoading = false;
+  private pathologyAssets: BloodBlenderPathologyAssets | null = null;
+  private pathologyLoading = false;
   private labVisualBundle: BloodLabVisualBundle | null = null;
   private labVisualsLoading = false;
   private activeEnvSource: 'room' | 'blood_hdr' = 'room';
   private intimaMatRef!: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
   private mediaMatRef!: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+  private fibrinMesh!: THREE.Mesh;
+  private fibrinMat!: THREE.MeshStandardMaterial;
+  private fibrinSmoothOpacity = 0;
   private labDetailMode: LabDetailMode = 'auto';
   private activeThemeMode: 'learn' | 'lab' = 'learn';
   private activePipeline: BloodRenderPipelineTier = 'three_procedural';
 
   private selectionReticle!: THREE.Group;
+  private reticleMesh!: THREE.Mesh;
+  private procReticleGeo!: THREE.BufferGeometry;
+  private reticleBasicMat!: THREE.MeshBasicMaterial;
+  private reticleHdMat!: THREE.MeshStandardMaterial;
   private selectedCellId: number | null = null;
+
+  // Isolated single-renderer mini preview stage for schematic 14-strand deoxy-HbS fiber
+  private hbsPreviewScene!: THREE.Scene;
+  private hbsPreviewCamera!: THREE.PerspectiveCamera;
+  private hbsPreviewGroup!: THREE.Group;
+  private hbsCoreMat!: THREE.MeshStandardMaterial;
+  private hbsOuterMat!: THREE.MeshStandardMaterial;
+  private hbsPreviewCanvas: HTMLCanvasElement | null = null;
+  private hbsPreviewCtx: CanvasRenderingContext2D | null = null;
+  private hbsPreviewBuilt = false;
+  private hbsPreviewDirty = true;
 
   private stenosisLight!: THREE.PointLight;
   private hemiFill!: THREE.HemisphereLight;
@@ -972,6 +994,32 @@ export class BloodVesselScene {
     this.geometriesToDispose.push(receptorGeo);
     this.materialsToDispose.push(receptorMat);
 
+    // Part 5b: Blender HD Thromboinflammatory Fibrin Clot Web (visible only when occlusionPercent > 30% in Blender HD)
+    const fibrinPlaceholderGeo = new THREE.BufferGeometry();
+    this.fibrinMat = new THREE.MeshStandardMaterial({
+      color: '#eee4d4',
+      emissive: '#381a12',
+      emissiveIntensity: 0.16,
+      roughness: 0.62,
+      metalness: 0.02,
+      envMapIntensity: 0.28,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    applyVesselPulseToMaterial(this.fibrinMat, pulseUniforms);
+    this.fibrinMesh = new THREE.Mesh(fibrinPlaceholderGeo, this.fibrinMat);
+    const stenosisCurveY =
+      Math.sin(((STENOSIS_CENTER_X + VESSEL_HALF_LENGTH) / VESSEL_LENGTH) * Math.PI * 2) * 0.14;
+    this.fibrinMesh.position.set(STENOSIS_CENTER_X, stenosisCurveY, 0);
+    this.fibrinMesh.visible = false;
+    this.fibrinMesh.renderOrder = 2;
+    vesselGroup.add(this.fibrinMesh);
+    this.geometriesToDispose.push(fibrinPlaceholderGeo);
+    this.materialsToDispose.push(this.fibrinMat);
+
     // Part 6: Toggleable Upper Translucent Vessel Window (closed 360° glass-like tissue membrane + upper end-caps)
     const upperGeo = createTaperedVesselShell(0.08, cutEnd - Math.PI * 2, cutStart, 48, 22);
     const upperMat = new THREE.MeshPhysicalMaterial({
@@ -1161,23 +1209,73 @@ export class BloodVesselScene {
     this.geometriesToDispose.push(leukocyteGeo);
     this.materialsToDispose.push(leukocyteMat);
 
-    // 10. 3D Selection Reticle for interactive cell inspection
+    // 10. 3D Selection Reticle for interactive cell inspection (swaps to beveled reticle_ring_hd.glb in Blender HD)
     this.selectionReticle = new THREE.Group();
     const reticleRingGeo = new THREE.RingGeometry(0.76, 0.84, 32);
-    const reticleMat = new THREE.MeshBasicMaterial({
+    this.procReticleGeo = reticleRingGeo;
+    this.reticleBasicMat = new THREE.MeshBasicMaterial({
       color: '#38bdf8',
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.9,
       depthTest: false,
     });
-    const reticleRing = new THREE.Mesh(reticleRingGeo, reticleMat);
-    reticleRing.renderOrder = 10;
-    this.selectionReticle.add(reticleRing);
+    this.reticleHdMat = new THREE.MeshStandardMaterial({
+      color: '#bae6fd',
+      emissive: '#0284c7',
+      emissiveIntensity: 0.85,
+      metalness: 0.52,
+      roughness: 0.26,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.94,
+      depthTest: false,
+    });
+    this.reticleMesh = new THREE.Mesh(reticleRingGeo, this.reticleBasicMat);
+    this.reticleMesh.renderOrder = 10;
+    this.selectionReticle.add(this.reticleMesh);
     this.selectionReticle.visible = false;
     this.scene.add(this.selectionReticle);
     this.geometriesToDispose.push(reticleRingGeo);
-    this.materialsToDispose.push(reticleMat);
+    this.materialsToDispose.push(this.reticleBasicMat, this.reticleHdMat);
+
+    // 10b. Isolated single-renderer mini stage for schematic 14-strand deoxy-HbS fiber (Paket B)
+    this.hbsPreviewScene = new THREE.Scene();
+    this.hbsPreviewScene.background = new THREE.Color('#0d0509');
+    this.hbsPreviewScene.environment = this.envTexture;
+    this.hbsPreviewCamera = new THREE.PerspectiveCamera(32, 3.46, 0.1, 20);
+    this.hbsPreviewCamera.position.set(0, 0.12, 2.38);
+    this.hbsPreviewCamera.lookAt(0, 0, 0);
+    const hbsKey = new THREE.DirectionalLight('#fff5ea', 2.2);
+    hbsKey.position.set(2.4, 3.2, 3.0);
+    const hbsRim = new THREE.DirectionalLight('#7dd3fc', 1.2);
+    hbsRim.position.set(-2.5, -1.2, -2.5);
+    const hbsFill = new THREE.HemisphereLight('#fda4af', '#1e0a14', 0.72);
+    this.hbsPreviewScene.add(hbsKey, hbsRim, hbsFill);
+    // Tilt carrier aligns the 14-strand helix horizontally across the wide 264x76 inspector card
+    const hbsTiltCarrier = new THREE.Group();
+    hbsTiltCarrier.rotation.z = 1.28;
+    hbsTiltCarrier.rotation.y = 0.22;
+    this.hbsPreviewGroup = new THREE.Group();
+    hbsTiltCarrier.add(this.hbsPreviewGroup);
+    this.hbsPreviewScene.add(hbsTiltCarrier);
+    this.hbsCoreMat = new THREE.MeshStandardMaterial({
+      color: '#f59e0b',
+      emissive: '#78350f',
+      emissiveIntensity: 0.22,
+      roughness: 0.36,
+      metalness: 0.08,
+      vertexColors: true,
+    });
+    this.hbsOuterMat = new THREE.MeshStandardMaterial({
+      color: '#be123c',
+      emissive: '#3b0714',
+      emissiveIntensity: 0.18,
+      roughness: 0.38,
+      metalness: 0.08,
+      vertexColors: true,
+    });
+    this.materialsToDispose.push(this.hbsCoreMat, this.hbsOuterMat);
 
     // Warm up simulation with a few ticks so initial scene & charts have rich live data immediately
     let initMetrics = this.engine.step(0.03, this.params);
@@ -1354,6 +1452,26 @@ export class BloodVesselScene {
       });
     }
 
+    if (res.wantsBlenderAssets && !this.pathologyAssets && !this.pathologyLoading) {
+      this.pathologyLoading = true;
+      loadBloodBlenderPathologyAssets().then((assets) => {
+        this.pathologyLoading = false;
+        if (this.disposed || !assets) return;
+        this.pathologyAssets = assets;
+        if (this.fibrinMesh) {
+          this.fibrinMesh.geometry = assets.fibrinGeo;
+        }
+        if (!this.hbsPreviewBuilt) {
+          const coreMesh = new THREE.Mesh(assets.hbsCoreGeo, this.hbsCoreMat);
+          const outerMesh = new THREE.Mesh(assets.hbsOuterGeo, this.hbsOuterMat);
+          this.hbsPreviewGroup.add(coreMesh, outerMesh);
+          this.hbsPreviewBuilt = true;
+        }
+        this.hbsPreviewDirty = true;
+        this.syncAssetPipeline();
+      });
+    }
+
     const desired: BloodRenderPipelineTier =
       res.wantsBlenderAssets && this.blenderCoreAssets && this.blenderRbcGeo
         ? 'blender_hd'
@@ -1365,7 +1483,12 @@ export class BloodVesselScene {
 
     const envChanged = desiredEnv !== this.activeEnvSource;
     const pipeChanged = desired !== this.activePipeline;
-    if (!envChanged && !pipeChanged) return;
+    const wantHdReticle = desired === 'blender_hd' && Boolean(this.pathologyAssets);
+    const reticleNeedsSwap =
+      wantHdReticle
+        ? this.reticleMesh.geometry !== this.pathologyAssets?.reticleGeo
+        : this.reticleMesh.geometry !== this.procReticleGeo;
+    if (!envChanged && !pipeChanged && !reticleNeedsSwap) return;
 
     if (pipeChanged) {
       this.activePipeline = desired;
@@ -1380,24 +1503,42 @@ export class BloodVesselScene {
         this.leukocyteMesh.geometry = this.procLeukocyteGeo;
         this.plasmaMesh.geometry = this.procPlasmaGeo;
         this.receptorMesh.geometry = this.procReceptorGeo;
+        this.fibrinMesh.visible = false;
         this.renderer.domElement.dataset.geomSource = 'procedural';
       }
       this.renderer.domElement.dataset.pipeline = desired;
       this.callbacks.onPipelineChange?.(desired);
     }
 
+    if (reticleNeedsSwap) {
+      if (wantHdReticle && this.pathologyAssets) {
+        this.reticleMesh.geometry = this.pathologyAssets.reticleGeo;
+        this.reticleMesh.material = this.reticleHdMat;
+        this.renderer.domElement.dataset.reticleSource = 'blender';
+      } else {
+        this.reticleMesh.geometry = this.procReticleGeo;
+        this.reticleMesh.material = this.reticleBasicMat;
+        this.renderer.domElement.dataset.reticleSource = 'procedural';
+      }
+    }
+
     if (envChanged) {
       this.activeEnvSource = desiredEnv;
-      this.scene.environment =
+      const envTex =
         desiredEnv === 'blood_hdr' && this.labVisualBundle
           ? this.labVisualBundle.envTexture
           : this.envTexture;
+      this.scene.environment = envTex;
+      if (this.hbsPreviewScene) {
+        this.hbsPreviewScene.environment = envTex;
+      }
       this.renderer.domElement.dataset.envSource = desiredEnv;
     }
 
     this.applyBlenderMaterialShading(desired === 'blender_hd');
     this.needsRender = true;
     this.microscopeDirty = true;
+    this.hbsPreviewDirty = true;
     if (this.paused) {
       this.renderSceneAndLens();
       this.needsRender = false;
@@ -1517,11 +1658,35 @@ export class BloodVesselScene {
     this.okabeItoEnabled = enabled;
     if (!this.initialized || this.disposed) return;
     this.rbcUniforms.uOkabeIto.value = enabled ? 1.0 : 0.0;
+    this.hbsCoreMat.color.set(enabled ? '#E69F00' : '#f59e0b');
+    this.hbsOuterMat.color.set(enabled ? '#D55E00' : '#be123c');
+    this.hbsPreviewDirty = true;
     this.needsRender = true;
     this.microscopeDirty = true;
     if (this.paused) {
       this.renderSceneAndLens();
       this.needsRender = false;
+    }
+  }
+
+  /**
+   * Attaches/detaches the Lab Inspector mini canvas that displays the rotating schematic
+   * 14-strand deoxy-HbS fiber (`hbs_polymer_bundle.glb`) using the single WebGLRenderer.
+   */
+  public setHbsPreviewCanvas(canvas: HTMLCanvasElement | null): void {
+    this.hbsPreviewCanvas = canvas;
+    this.hbsPreviewCtx = canvas ? canvas.getContext('2d') : null;
+    this.hbsPreviewDirty = true;
+    this.needsRender = true;
+    if (
+      this.initialized &&
+      !this.disposed &&
+      this.hbsPreviewCanvas &&
+      this.hbsPreviewCtx &&
+      this.activePipeline === 'blender_hd' &&
+      this.pathologyAssets
+    ) {
+      this.renderSceneAndLens();
     }
   }
 
@@ -1790,6 +1955,11 @@ export class BloodVesselScene {
 
   public resetFlow(): void {
     if (!this.initialized || this.disposed) return;
+    this.fibrinSmoothOpacity = 0;
+    if (this.fibrinMesh) {
+      this.fibrinMesh.visible = false;
+      this.fibrinMat.opacity = 0;
+    }
     this.latestMetrics = this.engine.reset(this.params);
     for (let k = 0; k < 10; k++) {
       this.latestMetrics = this.engine.step(0.03, this.params);
@@ -2200,6 +2370,54 @@ export class BloodVesselScene {
       this.microscopeDirty = false;
     }
 
+    // Mini rotating 3D schematic 14-strand deoxy-HbS fiber pass (single WebGLRenderer, Blender HD only)
+    if (
+      this.hbsPreviewCanvas &&
+      this.hbsPreviewCtx &&
+      this.activePipeline === 'blender_hd' &&
+      this.pathologyAssets &&
+      this.hbsPreviewBuilt &&
+      (this.hbsPreviewDirty || !this.paused)
+    ) {
+      const destW = this.hbsPreviewCanvas.width || 240;
+      const destH = this.hbsPreviewCanvas.height || 132;
+      const rawW = Math.round(this.hbsPreviewCanvas.clientWidth || destW);
+      const rawH = Math.round(this.hbsPreviewCanvas.clientHeight || destH);
+      const fitScale = Math.min(1, Math.min(cssW, 320) / Math.max(1, rawW), Math.min(cssH, 180) / Math.max(1, rawH));
+      const clampedW = Math.max(64, Math.round(rawW * fitScale));
+      const clampedH = Math.max(32, Math.round(rawH * fitScale));
+      this.hbsPreviewCamera.aspect = clampedW / Math.max(1, clampedH);
+      this.hbsPreviewCamera.updateProjectionMatrix();
+
+      if (this.renderer.shadowMap.enabled) {
+        this.renderer.shadowMap.needsUpdate = false;
+      }
+      this.renderer.setScissorTest(true);
+      this.renderer.setScissor(0, 0, clampedW, clampedH);
+      this.renderer.setViewport(0, 0, clampedW, clampedH);
+      this.renderer.render(this.hbsPreviewScene, this.hbsPreviewCamera);
+
+      const dpr = this.renderer.getPixelRatio();
+      const srcW = Math.max(1, Math.min(this.renderer.domElement.width, Math.floor(clampedW * dpr)));
+      const srcH = Math.max(1, Math.min(this.renderer.domElement.height, Math.floor(clampedH * dpr)));
+      const srcY = Math.max(0, this.renderer.domElement.height - srcH);
+      this.hbsPreviewCtx.clearRect(0, 0, destW, destH);
+      this.hbsPreviewCtx.drawImage(
+        this.renderer.domElement,
+        0,
+        srcY,
+        srcW,
+        srcH,
+        0,
+        0,
+        destW,
+        destH,
+      );
+      this.renderer.setScissorTest(false);
+      this.renderer.setViewport(0, 0, cssW, cssH);
+      this.hbsPreviewDirty = false;
+    }
+
     // Throttle shadow map updates according to active quality tier
     if (this.renderer.shadowMap.enabled) {
       this.renderer.shadowMap.needsUpdate =
@@ -2263,6 +2481,38 @@ export class BloodVesselScene {
     }
     this.stenosisLight.color.lerp(_colorScratch, 0.12);
     this.stenosisLight.intensity = 1.85 + occlusionNorm * 3.1 + crisisPulse * 1.65;
+
+    // Update Blender HD fibrin clot web visibility & opacity when occlusionPercent > 30%
+    if (this.fibrinMesh) {
+      const targetFibrin =
+        metrics.occlusionPercent > 30
+          ? Math.min(1, (metrics.occlusionPercent - 30) / 42)
+          : 0;
+      let effFibrin = targetFibrin;
+      if (this.splitMode === 'off') {
+        if (!this.paused && simDt > 0) {
+          this.fibrinSmoothOpacity = THREE.MathUtils.lerp(
+            this.fibrinSmoothOpacity,
+            targetFibrin,
+            Math.min(1, simDt * 3.8),
+          );
+        } else if (targetFibrin === 0) {
+          this.fibrinSmoothOpacity = 0;
+        } else {
+          this.fibrinSmoothOpacity = targetFibrin;
+        }
+        effFibrin = this.fibrinSmoothOpacity;
+      }
+      const showFibrin =
+        this.activePipeline === 'blender_hd' &&
+        Boolean(this.pathologyAssets) &&
+        effFibrin > 0.015;
+      this.fibrinMesh.visible = showFibrin;
+      this.renderer.domElement.dataset.fibrinVisible = showFibrin ? '1' : '0';
+      if (showFibrin) {
+        this.fibrinMat.opacity = effFibrin * 0.86;
+      }
+    }
 
     // Update RBC instanced matrices & shader morph attributes
     for (let i = 0; i < cells.length; i++) {
@@ -2390,6 +2640,10 @@ export class BloodVesselScene {
         this.splitMetrics = this.splitEngine.step(rawDt, this.splitRightParams);
       } else {
         this.latestMetrics = this.engine.step(rawDt, this.params);
+        if (this.hbsPreviewCanvas && this.activePipeline === 'blender_hd' && this.hbsPreviewBuilt) {
+          this.hbsPreviewGroup.rotation.y += rawDt * 0.55;
+          this.hbsPreviewDirty = true;
+        }
       }
       this.instancesDirty = true;
       this.needsRender = true;

@@ -137,4 +137,5 @@ export interface ControlDockProps {
   onSplitViewChange?: (mode: SplitViewMode) => void;
   onApplyClinicalPreset?: (nextParams: SimulationParams) => void;
   onExportPng?: (scale: 1 | 2) => void;
+  onHbsCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }

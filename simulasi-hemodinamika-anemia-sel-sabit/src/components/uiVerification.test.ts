@@ -22,6 +22,7 @@ import { TeacherBar } from './teacher/TeacherBar';
 import { PresentationOverlay } from './teacher/PresentationOverlay';
 import { SplitViewOverlay } from './SplitViewOverlay';
 import { LabScienceTab } from './dock/LabScienceTab';
+import { LabInspectorTab } from './dock/LabInspectorTab';
 import { createEmptyProgress } from '../data/studyQuiz';
 import { getActivePalette, OKABE_ITO_PALETTE } from '../utils/colorPalette';
 import { SPLIT_VIEW_PRESETS } from '../utils/splitView';
@@ -866,4 +867,39 @@ test('Fase 6: LabScienceTab renders interactive Hb-O2 SVG curve, Delay Time indi
   assert.match(html, /data-testid="export-png-2x"/);
   assert.match(html, /data-testid="export-csv-btn"/);
   assert.match(html, /data-testid="export-json-btn"/);
+});
+
+test('Fase B3: LabInspectorTab renders schematic 14-strand deoxy-HbS fiber preview honestly in blender_hd and fallback in three_procedural', () => {
+  const morph = {
+    visibleCount: 104,
+    biconcaveCount: 50,
+    sickledCount: 54,
+    biconcavePercent: 48.1,
+    sickledPercent: 51.9,
+    scopedToViewport: true,
+  };
+  const hdHtml = renderToStaticMarkup(
+    React.createElement(LabInspectorTab, {
+      selectedCell: null,
+      morphology: morph,
+      activePipeline: 'blender_hd',
+      onClearSelectedCell: () => {},
+    }),
+  );
+  assert.match(hdHtml, /data-testid="hbs-fiber-card"/);
+  assert.match(hdHtml, /data-testid="hbs-fiber-canvas"/);
+  assert.match(hdHtml, /4 inti/);
+  assert.match(hdHtml, /10 luar/);
+  assert.match(hdHtml, /bukan peta kerapatan cryo-EM/i);
+
+  const procHtml = renderToStaticMarkup(
+    React.createElement(LabInspectorTab, {
+      selectedCell: null,
+      morphology: morph,
+      activePipeline: 'three_procedural',
+      onClearSelectedCell: () => {},
+    }),
+  );
+  assert.doesNotMatch(procHtml, /data-testid="hbs-fiber-canvas"/);
+  assert.match(procHtml, /BLENDER HD/);
 });

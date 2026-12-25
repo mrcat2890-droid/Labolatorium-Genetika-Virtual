@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
-    "build:blender": "blender --background --python scripts/blender/build_blood_core_assets.py && python3 scripts/blender/generate_blood_textures.py",
+    "build:blender": "blender --background --python scripts/blender/build_blood_core_assets.py && blender --background --python scripts/blender/build_pathology_assets.py && python3 scripts/blender/generate_blood_textures.py",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",

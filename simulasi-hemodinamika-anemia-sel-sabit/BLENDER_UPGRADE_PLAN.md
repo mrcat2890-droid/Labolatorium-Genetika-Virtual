@@ -99,10 +99,11 @@ Sebelum memodelkan, seluruh dimensi & anatomi diselaraskan dengan [hemodynamics.
 - [x] Aktifkan *multiplier* `cavity AO` (`vertexColors`) secara terkalibrasi (tanpa merusak warna *oxblood* Beer–Lambert maupun **`uOkabeIto`**) + penghalusan `endothelium_hd_normal.png` (`periodic_smooth` `passes=2`, `strength=2.3`, `normalScale: 0.28`).
 - [x] Verifikasi Chrome DevTools `1440×900` (`ignoreCache: true`, `isolatedContext` terpisah): Mode Belajar **`0` GLB / `0` tekstur**, Mode Lab **`4/4` GLB + `7/7` tekstur `200 OK`**, `Three.js ↔ Blender HD` **`0` request ulang**, endotel halus organik, **`45 FPS`**, dan **`0` error / `0` warning / `0` issue**. *(Lencana `BLENDER HD` / `THREE.JS` dan pemilih `Jalur Aset 3D Mode Lab` sudah terpasang sejak B1).*
 
-### Fase B3 — Aset Patofisiologi & Instrumen (`Paket B`)
-- [ ] Buat `scripts/blender/build_pathology_assets.py` untuk `fibrin_clot_web.glb`, `reticle_ring_hd.glb`, dan `hbs_polymer_bundle.glb`.
-- [ ] Hubungkan anyaman **fibrin** di zona stenosis (`BloodVesselScene.ts`) agar muncul halus sebanding dengan tingkat oklusi krisis (`occlusionPercent > 30%`) dan otomatis menghilang saat terapi **`Oksigenasi` / `Hidrasi` / `Reset`**.
-- [ ] Pasang `reticle_ring_hd.glb` saat sel dipilih (mode inspeksi mikroskopis) dan tampilkan indikator skematis serat deoxy-HbS 14-untai secara jujur (berlabel *"bukan peta kerapatan cryo-EM"*).
+### Fase B3 — Aset Patofisiologi & Instrumen (`Paket B`) *(✅ Selesai)*
+- [x] Buat `scripts/blender/build_pathology_assets.py` untuk `fibrin_clot_web.glb` (`2.220 tris`, `34.2 KB` gz, *organic S-curved*), `reticle_ring_hd.glb` (`960 tris`, `9.5 KB` gz, ber-*bevel* 4 tick-mark), dan `hbs_polymer_bundle.glb` (`5.404 tris`, `57.3 KB` gz, `2` submesh `4 inti + 10 luar`). Total A + B + tekstur = **`437.6 KB` gzip / `600 KB`** (sisa `162.4 KB` gz).
+- [x] Hubungkan anyaman **fibrin** di zona stenosis (`BloodVesselScene.ts`, *single-view* & `Split View` per sisi) agar muncul halus saat **`occlusionPercent > 30%`** dan menghilang saat `Normal (HbAA)` / oklusi turun.
+- [x] Pasang `reticle_ring_hd.glb` saat sel dipilih (swap otomatis ke `RingGeometry` di jalur `THREE.JS`) dan pratinjau 3D **serat deoxy-HbS 14-untai** horizontal `1:1` (`360×104`, `1` `WebGLRenderer` via `setScissor`) di [LabInspectorTab.tsx](file:///home/th3cat/Labolatorium-Genetika-Virtual/simulasi-hemodinamika-anemia-sel-sabit/src/components/dock/LabInspectorTab.tsx) dengan label jujur *"Skema Dykes 1978 / Wishner 1975 — bukan peta kerapatan cryo-EM."*
+- [x] Verifikasi Chrome DevTools `1440×900`: **`7/7` GLB + `7/7` tekstur `200 OK`** di Mode Lab (`39–44 FPS`), **`0` GLB / `0` tekstur** di Mode Belajar, `0` request ulang saat toggle `Three.js ↔ Blender HD`, `Split View` `HbAA` bersih vs `HbSS` berfibrin, dan **`0` error / `0` warning / `0` issue**.
 
 ### Fase B4 — Referensi Kuaterner `HbA` vs `HbS` *(Opsional — `Paket D`)*
 - [ ] Buat `scripts/blender/build_hbb_tetramer.py` → `hbb_tetramer_schematic.glb` (4 subunit `α₂β₂` + kantong heme + *Val-6 hydrophobic patch* di rantai β).

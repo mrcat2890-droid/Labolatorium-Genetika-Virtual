@@ -9,6 +9,13 @@ export interface BloodBlenderCoreAssets {
   vcam1Geo: THREE.BufferGeometry;
 }
 
+export interface BloodBlenderPathologyAssets {
+  fibrinGeo: THREE.BufferGeometry;
+  reticleGeo: THREE.BufferGeometry;
+  hbsCoreGeo: THREE.BufferGeometry;
+  hbsOuterGeo: THREE.BufferGeometry;
+}
+
 export interface BloodLabPbrMaps {
   rbcNormal: THREE.Texture;
   rbcRoughness: THREE.Texture;
@@ -28,6 +35,8 @@ const TEXTURE_BASE = './textures/lab';
 
 let cachedCore: BloodBlenderCoreAssets | null = null;
 let inflightCore: Promise<BloodBlenderCoreAssets | null> | null = null;
+let cachedPathology: BloodBlenderPathologyAssets | null = null;
+let inflightPathology: Promise<BloodBlenderPathologyAssets | null> | null = null;
 let cachedVisuals: BloodLabVisualBundle | null = null;
 let inflightVisuals: Promise<BloodLabVisualBundle | null> | null = null;
 
@@ -64,6 +73,77 @@ function loadGlbGeometry(loader: GLTFLoader, filename: string): Promise<THREE.Bu
       (err) => reject(err),
     );
   });
+}
+
+function loadGlbNamedGeometries(
+  loader: GLTFLoader,
+  filename: string,
+): Promise<Record<string, THREE.BufferGeometry>> {
+  return new Promise((resolve, reject) => {
+    loader.load(
+      `${MODEL_BASE}/${filename}`,
+      (gltf) => {
+        const out: Record<string, THREE.BufferGeometry> = {};
+        gltf.scene.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.geometry) return;
+          if (mesh.geometry.attributes.position?.count > 0) {
+            if (!mesh.geometry.attributes.normal) {
+              mesh.geometry.computeVertexNormals();
+            }
+            mesh.geometry.userData.blenderAsset = `${filename}:${mesh.name}`;
+            out[mesh.name] = mesh.geometry;
+          }
+          if (Array.isArray(mesh.material)) {
+            mesh.material.forEach((m) => m.dispose());
+          } else if (mesh.material) {
+            mesh.material.dispose();
+          }
+        });
+        resolve(out);
+      },
+      undefined,
+      (err) => reject(err),
+    );
+  });
+}
+
+/**
+ * Lazy-loads Sickle-Mut 3D Paket B GLB assets (fibrin clot web, beveled microscope reticle,
+ * schematic 14-strand deoxy-HbS fiber) once and caches them across Mode/Tier toggles.
+ */
+export function loadBloodBlenderPathologyAssets(): Promise<BloodBlenderPathologyAssets | null> {
+  if (cachedPathology) return Promise.resolve(cachedPathology);
+  if (inflightPathology) return inflightPathology;
+
+  const loader = new GLTFLoader();
+  inflightPathology = Promise.all([
+    loadGlbGeometry(loader, 'fibrin_clot_web.glb'),
+    loadGlbGeometry(loader, 'reticle_ring_hd.glb'),
+    loadGlbNamedGeometries(loader, 'hbs_polymer_bundle.glb'),
+  ])
+    .then(([fibrinGeo, reticleGeo, hbsMap]) => {
+      const hbsCoreGeo = hbsMap.hbs_core_4strands;
+      const hbsOuterGeo = hbsMap.hbs_outer_10strands;
+      if (!hbsCoreGeo || !hbsOuterGeo) {
+        throw new Error('Missing expected submeshes in hbs_polymer_bundle.glb');
+      }
+      const assets: BloodBlenderPathologyAssets = {
+        fibrinGeo,
+        reticleGeo,
+        hbsCoreGeo,
+        hbsOuterGeo,
+      };
+      cachedPathology = assets;
+      return assets;
+    })
+    .catch((err) => {
+      console.warn('[Sickle-Mut Blender] Paket B unavailable, keeping fallback:', err);
+      inflightPathology = null;
+      return null;
+    });
+
+  return inflightPathology;
 }
 
 /**

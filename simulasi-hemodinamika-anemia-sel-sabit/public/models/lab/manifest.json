@@ -2,10 +2,11 @@
   "schema": "sickle-mut-blender-assets/v1",
   "blenderVersion": "5.2.3 LTS",
   "packages": [
-    "A-lumen-agents"
+    "A-lumen-agents",
+    "B-pathology-optical"
   ],
-  "totalRawBytes": 106580,
-  "totalGzipBytes": 49045,
+  "totalRawBytes": 384532,
+  "totalGzipBytes": 152502,
   "assets": [
     {
       "file": "rbc_evans_fung_hd.glb",
@@ -102,6 +103,85 @@
         1.0
       ],
       "gzipBytes": 13248
+    },
+    {
+      "file": "fibrin_clot_web.glb",
+      "bytes": 77636,
+      "tris": 2220,
+      "submeshes": [
+        "fibrin_clot_web"
+      ],
+      "bboxThreeMin": [
+        -1.5786,
+        -2.198,
+        -2.1893
+      ],
+      "bboxThreeMax": [
+        1.6687,
+        2.1869,
+        1.3208
+      ],
+      "sha256": "abdebfbcf1ab",
+      "aoRange": [
+        0.68,
+        1.0
+      ],
+      "gzipBytes": 35027
+    },
+    {
+      "file": "reticle_ring_hd.glb",
+      "bytes": 31312,
+      "tris": 960,
+      "submeshes": [
+        "reticle_ring_hd"
+      ],
+      "bboxThreeMin": [
+        -0.84,
+        -0.84,
+        -0.022
+      ],
+      "bboxThreeMax": [
+        0.84,
+        0.84,
+        0.022
+      ],
+      "sha256": "a36df932c9a9",
+      "aoRange": [
+        0.731,
+        1.0
+      ],
+      "gzipBytes": 9720
+    },
+    {
+      "file": "hbs_polymer_bundle.glb",
+      "bytes": 169004,
+      "tris": 5404,
+      "submeshes": [
+        "hbs_core_4strands",
+        "hbs_outer_10strands"
+      ],
+      "bboxThreeMin": [
+        -0.5262,
+        -1.0289,
+        -0.4726
+      ],
+      "bboxThreeMax": [
+        0.5287,
+        1.0374,
+        0.4619
+      ],
+      "sha256": "ca52bbcc5803",
+      "aoRange": [
+        0.62,
+        1.0
+      ],
+      "strands": {
+        "innerCore": 4,
+        "outerShell": 10,
+        "total": 14,
+        "schematic": true
+      },
+      "gzipBytes": 58710
     }
   ]
 }

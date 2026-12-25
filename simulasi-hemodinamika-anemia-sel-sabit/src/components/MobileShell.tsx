@@ -86,6 +86,7 @@ interface MobileShellProps {
   onSplitViewChange?: (mode: SplitViewMode) => void;
   onApplyClinicalPreset?: (nextParams: SimulationParams) => void;
   onExportPng?: (scale: 1 | 2) => void;
+  onHbsCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }
 
 export const MobileShell: React.FC<MobileShellProps> = ({
@@ -129,6 +130,7 @@ export const MobileShell: React.FC<MobileShellProps> = ({
   onSplitViewChange,
   onApplyClinicalPreset,
   onExportPng,
+  onHbsCanvasReady,
 }) => {
   const dragStartYRef = useRef<number | null>(null);
   const dragMovedRef = useRef<boolean>(false);
@@ -384,6 +386,8 @@ export const MobileShell: React.FC<MobileShellProps> = ({
                 selectedCell={selectedCell}
                 morphology={morphology}
                 okabeIto={okabeIto}
+                activePipeline={activePipeline}
+                onHbsCanvasReady={onHbsCanvasReady}
                 onClearSelectedCell={onClearSelectedCell}
               />
             )}

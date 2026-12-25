@@ -91,6 +91,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
   onSplitViewChange,
   onApplyClinicalPreset,
   onExportPng,
+  onHbsCanvasReady,
 }) => {
   const dockUid = useId();
   const [learnTab, setLearnTab] = useState<LearnDockTab>(initialLearnTab);
@@ -679,6 +680,8 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                   selectedCell={selectedCell}
                   morphology={morphology}
                   okabeIto={okabeIto}
+                  activePipeline={activePipeline}
+                  onHbsCanvasReady={onHbsCanvasReady}
                   onClearSelectedCell={onClearSelectedCell}
                 />
               </div>

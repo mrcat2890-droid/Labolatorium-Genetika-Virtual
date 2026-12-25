@@ -816,6 +816,10 @@ export default function App() {
     sceneRef.current?.selectCellById(null);
   }, []);
 
+  const handleHbsCanvasReady = useCallback((canvas: HTMLCanvasElement | null) => {
+    sceneRef.current?.setHbsPreviewCanvas(canvas);
+  }, []);
+
   const isLearnMode = experienceMode === 'learn';
   const isStudyTheme = activeVisualTheme === 'learn';
   const statusInfo = getStatusDisplay(metrics.status);
@@ -1217,6 +1221,7 @@ export default function App() {
           onSplitViewChange={handleSplitViewChange}
           onApplyClinicalPreset={handleApplyClinicalPresetParams}
           onExportPng={handleExportPng}
+          onHbsCanvasReady={handleHbsCanvasReady}
         />
       )}
 
@@ -1288,6 +1293,7 @@ export default function App() {
           onSplitViewChange={handleSplitViewChange}
           onApplyClinicalPreset={handleApplyClinicalPresetParams}
           onExportPng={handleExportPng}
+          onHbsCanvasReady={handleHbsCanvasReady}
         />
       )}
 
