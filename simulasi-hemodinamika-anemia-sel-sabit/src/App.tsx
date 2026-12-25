@@ -365,8 +365,8 @@ export default function App() {
       },
     });
     sceneRef.current = controller;
-    controller.setLabDetailMode(labDetailMode);
     controller.setThemeMode(showModeGate ? previewMode : experienceMode, true);
+    controller.setLabDetailMode(labDetailMode);
     controller.setQualityTier(qualityTier);
     controller.setOkabeIto(okabeIto);
 

@@ -40,7 +40,9 @@ import {
 import { SPLIT_VIEW_PRESETS, SplitViewMode } from '../utils/splitView';
 import {
   BloodBlenderCoreAssets,
+  BloodLabVisualBundle,
   loadBloodBlenderCoreAssets,
+  loadBloodLabVisualBundle,
 } from './blenderAssetLoader';
 import {
   BloodRenderPipelineTier,
@@ -530,8 +532,13 @@ export class BloodVesselScene {
   private blenderCoreAssets: BloodBlenderCoreAssets | null = null;
   private blenderRbcGeo: THREE.BufferGeometry | null = null;
   private blenderCoreLoading = false;
+  private labVisualBundle: BloodLabVisualBundle | null = null;
+  private labVisualsLoading = false;
+  private activeEnvSource: 'room' | 'blood_hdr' = 'room';
+  private intimaMatRef!: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+  private mediaMatRef!: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
   private labDetailMode: LabDetailMode = 'auto';
-  private activeThemeMode: 'learn' | 'lab' = 'lab';
+  private activeThemeMode: 'learn' | 'lab' = 'learn';
   private activePipeline: BloodRenderPipelineTier = 'three_procedural';
 
   private selectionReticle!: THREE.Group;
@@ -673,6 +680,7 @@ export class BloodVesselScene {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.domElement.dataset.pipeline = 'three_procedural';
     this.renderer.domElement.dataset.geomSource = 'procedural';
+    this.renderer.domElement.dataset.envSource = 'room';
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
@@ -792,6 +800,7 @@ export class BloodVesselScene {
       this.isLowPowerGpu,
     );
     this.endoUniforms = endoMatBundle.uniforms;
+    this.intimaMatRef = endoMatBundle.material;
     const pulseUniforms = { uPulse: this.endoUniforms.uPulse };
     const intimaMesh = new THREE.Mesh(intimaGeo, endoMatBundle.material);
     intimaMesh.receiveShadow = !this.isSoftwareGl;
@@ -832,6 +841,7 @@ export class BloodVesselScene {
         });
     applyVesselPulseToMaterial(mediaMat, pulseUniforms);
     const mediaMesh = new THREE.Mesh(mediaGeo, mediaMat);
+    this.mediaMatRef = mediaMat;
     vesselGroup.add(mediaMesh);
     this.geometriesToDispose.push(mediaGeo);
     this.materialsToDispose.push(mediaMat);
@@ -1334,35 +1344,172 @@ export class BloodVesselScene {
       });
     }
 
+    if (res.wantsBlenderAssets && !this.labVisualBundle && !this.labVisualsLoading) {
+      this.labVisualsLoading = true;
+      loadBloodLabVisualBundle(this.renderer).then((bundle) => {
+        this.labVisualsLoading = false;
+        if (this.disposed || !bundle) return;
+        this.labVisualBundle = bundle;
+        this.syncAssetPipeline();
+      });
+    }
+
     const desired: BloodRenderPipelineTier =
       res.wantsBlenderAssets && this.blenderCoreAssets && this.blenderRbcGeo
         ? 'blender_hd'
         : 'three_procedural';
+    const desiredEnv: 'room' | 'blood_hdr' =
+      desired === 'blender_hd' && this.activeThemeMode === 'lab' && this.labVisualBundle
+        ? 'blood_hdr'
+        : 'room';
 
-    if (desired === this.activePipeline) return;
-    this.activePipeline = desired;
+    const envChanged = desiredEnv !== this.activeEnvSource;
+    const pipeChanged = desired !== this.activePipeline;
+    if (!envChanged && !pipeChanged) return;
 
-    if (desired === 'blender_hd' && this.blenderCoreAssets && this.blenderRbcGeo) {
-      this.rbcMesh.geometry = this.blenderRbcGeo;
-      this.leukocyteMesh.geometry = this.blenderCoreAssets.leukocyteGeo;
-      this.plasmaMesh.geometry = this.blenderCoreAssets.plateletGeo;
-      this.receptorMesh.geometry = this.blenderCoreAssets.vcam1Geo;
-      this.renderer.domElement.dataset.geomSource = 'blender';
-    } else {
-      this.rbcMesh.geometry = this.procRbcGeo;
-      this.leukocyteMesh.geometry = this.procLeukocyteGeo;
-      this.plasmaMesh.geometry = this.procPlasmaGeo;
-      this.receptorMesh.geometry = this.procReceptorGeo;
-      this.renderer.domElement.dataset.geomSource = 'procedural';
+    if (pipeChanged) {
+      this.activePipeline = desired;
+      if (desired === 'blender_hd' && this.blenderCoreAssets && this.blenderRbcGeo) {
+        this.rbcMesh.geometry = this.blenderRbcGeo;
+        this.leukocyteMesh.geometry = this.blenderCoreAssets.leukocyteGeo;
+        this.plasmaMesh.geometry = this.blenderCoreAssets.plateletGeo;
+        this.receptorMesh.geometry = this.blenderCoreAssets.vcam1Geo;
+        this.renderer.domElement.dataset.geomSource = 'blender';
+      } else {
+        this.rbcMesh.geometry = this.procRbcGeo;
+        this.leukocyteMesh.geometry = this.procLeukocyteGeo;
+        this.plasmaMesh.geometry = this.procPlasmaGeo;
+        this.receptorMesh.geometry = this.procReceptorGeo;
+        this.renderer.domElement.dataset.geomSource = 'procedural';
+      }
+      this.renderer.domElement.dataset.pipeline = desired;
+      this.callbacks.onPipelineChange?.(desired);
     }
 
-    this.renderer.domElement.dataset.pipeline = desired;
-    this.callbacks.onPipelineChange?.(desired);
+    if (envChanged) {
+      this.activeEnvSource = desiredEnv;
+      this.scene.environment =
+        desiredEnv === 'blood_hdr' && this.labVisualBundle
+          ? this.labVisualBundle.envTexture
+          : this.envTexture;
+      this.renderer.domElement.dataset.envSource = desiredEnv;
+    }
+
+    this.applyBlenderMaterialShading(desired === 'blender_hd');
     this.needsRender = true;
     this.microscopeDirty = true;
     if (this.paused) {
       this.renderSceneAndLens();
       this.needsRender = false;
+    }
+  }
+
+  private applyBlenderMaterialShading(enabled: boolean): void {
+    const maps = enabled ? this.labVisualBundle?.maps ?? null : null;
+    const snapshot = (m: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial) => {
+      if (!m.userData._origPbr) {
+        m.userData._origPbr = {
+          vertexColors: m.vertexColors,
+          bumpMap: m.bumpMap,
+          bumpScale: m.bumpScale,
+          normalMap: m.normalMap,
+          roughnessMap: m.roughnessMap,
+          roughness: m.roughness,
+          normalScaleX: m.normalScale?.x ?? 1,
+          normalScaleY: m.normalScale?.y ?? 1,
+          envMapIntensity: m.envMapIntensity,
+        };
+      }
+      return m.userData._origPbr;
+    };
+
+    const setMat = (
+      mat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
+      vc: boolean,
+      nMap: THREE.Texture | null,
+      rMap: THREE.Texture | null,
+      nScale: number,
+      envMul: number,
+    ) => {
+      const o = snapshot(mat);
+      const prevKey = `${mat.vertexColors}|${Boolean(mat.bumpMap)}|${Boolean(mat.normalMap)}|${Boolean(mat.roughnessMap)}`;
+      if (enabled) {
+        mat.vertexColors = vc;
+        if (nMap) {
+          mat.bumpMap = null;
+          mat.normalMap = nMap;
+          mat.normalScale.set(nScale, nScale);
+        }
+        if (rMap) {
+          mat.roughnessMap = rMap;
+          mat.roughness = 1.0;
+        }
+        mat.envMapIntensity = o.envMapIntensity * envMul;
+      } else {
+        mat.vertexColors = o.vertexColors;
+        mat.bumpMap = o.bumpMap;
+        mat.bumpScale = o.bumpScale;
+        mat.normalMap = o.normalMap;
+        mat.roughnessMap = o.roughnessMap;
+        mat.roughness = o.roughness;
+        mat.normalScale.set(o.normalScaleX, o.normalScaleY);
+        mat.envMapIntensity = o.envMapIntensity;
+      }
+      const nextKey = `${mat.vertexColors}|${Boolean(mat.bumpMap)}|${Boolean(mat.normalMap)}|${Boolean(mat.roughnessMap)}`;
+      if (prevKey !== nextKey) mat.needsUpdate = true;
+    };
+
+    setMat(
+      this.rbcMesh.material as THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
+      true,
+      maps?.rbcNormal ?? null,
+      maps?.rbcRoughness ?? null,
+      0.28,
+      1.18,
+    );
+    setMat(
+      this.leukocyteMesh.material as THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
+      true,
+      maps?.rbcNormal ?? null,
+      null,
+      0.22,
+      1.15,
+    );
+    setMat(
+      this.plasmaMesh.material as THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
+      true,
+      null,
+      null,
+      1.0,
+      1.15,
+    );
+    setMat(
+      this.receptorMesh.material as THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial,
+      true,
+      null,
+      null,
+      1.0,
+      1.20,
+    );
+    if (this.intimaMatRef) {
+      setMat(
+        this.intimaMatRef,
+        false,
+        maps?.endoNormal ?? null,
+        maps?.endoRoughness ?? null,
+        0.28,
+        1.10,
+      );
+    }
+    if (this.mediaMatRef) {
+      setMat(
+        this.mediaMatRef,
+        false,
+        maps?.mediaNormal ?? null,
+        maps?.mediaRoughness ?? null,
+        0.48,
+        1.08,
+      );
     }
   }
 

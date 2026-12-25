@@ -1,0 +1,61 @@
+{
+  "schema": "sickle-mut-lab-textures/v1",
+  "hdrResolution": [
+    384,
+    192
+  ],
+  "pbrNormalResolution": [
+    320,
+    320
+  ],
+  "pbrRoughnessResolution": [
+    192,
+    192
+  ],
+  "totalRawBytes": 492204,
+  "totalGzipBytes": 295615,
+  "files": [
+    {
+      "file": "blood_lab_studio.hdr",
+      "bytes": 294961,
+      "gzipBytes": 98189,
+      "sha256": "8a39cf7269aa"
+    },
+    {
+      "file": "rbc_lipid_normal.png",
+      "bytes": 39275,
+      "gzipBytes": 39308,
+      "sha256": "3fde5630125c"
+    },
+    {
+      "file": "rbc_lipid_roughness.png",
+      "bytes": 9614,
+      "gzipBytes": 9637,
+      "sha256": "caa9c5dc389c"
+    },
+    {
+      "file": "endothelium_hd_normal.png",
+      "bytes": 71803,
+      "gzipBytes": 71846,
+      "sha256": "150197201400"
+    },
+    {
+      "file": "endothelium_hd_roughness.png",
+      "bytes": 13155,
+      "gzipBytes": 13178,
+      "sha256": "74afc1b8b3f4"
+    },
+    {
+      "file": "media_hd_normal.png",
+      "bytes": 52706,
+      "gzipBytes": 52744,
+      "sha256": "596e9e85c021"
+    },
+    {
+      "file": "media_hd_roughness.png",
+      "bytes": 10690,
+      "gzipBytes": 10713,
+      "sha256": "f921fb32c578"
+    }
+  ]
+}
