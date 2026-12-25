@@ -1,4 +1,4 @@
-const CACHE_NAME = 'genos-dna3d-v3.0.0';
+const CACHE_NAME = 'genos-dna3d-v3.1.0';
 const SHELL_URLS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {

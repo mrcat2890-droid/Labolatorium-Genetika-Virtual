@@ -7,10 +7,12 @@ import {
     LabDetailMode,
     PerformanceStats,
     QualityTierSetting,
+    RenderPipelineTier,
     VrGameTelemetry,
     VrLocomotionMode,
     WebXrSupportStatus
 } from '../../types/dna';
+import { resolveRenderPipeline } from '../../three/renderTierConfig';
 
 export const BLOOM_PRESETS: Record<Exclude<BloomPresetType, 'custom'>, { label: string; strength: number; threshold: number; desc: string }> = {
     subtle: { label: 'Subtle (Kristal Halus)', strength: 0.25, threshold: 0.92, desc: 'Pendaran tajam hanya pada ikatan hidrogen terkuat.' },
@@ -21,6 +23,7 @@ export const BLOOM_PRESETS: Record<Exclude<BloomPresetType, 'custom'>, { label: 
 interface OpticsTabProps {
     qualitySetting: QualityTierSetting;
     labDetailMode?: LabDetailMode;
+    activePipeline?: RenderPipelineTier;
     showEnzymes?: boolean;
     perfStats: PerformanceStats;
     onChangeQualitySetting: (q: QualityTierSetting) => void;
@@ -64,7 +67,7 @@ interface OpticsTabProps {
 
 export const OpticsTab: React.FC<OpticsTabProps> = (props) => {
     const {
-        qualitySetting, labDetailMode = 'auto', showEnzymes = true, perfStats, onChangeQualitySetting, onChangeLabDetailMode, onToggleEnzymes,
+        qualitySetting, labDetailMode = 'auto', activePipeline = 'three_procedural', showEnzymes = true, perfStats, onChangeQualitySetting, onChangeLabDetailMode, onToggleEnzymes,
         bloomEnabled, bloomStrength, bloomThreshold, onToggleBloom, onChangeBloomStrength, onChangeBloomThreshold,
         dofEnabled, dofAperture, envReflectionIntensity, onToggleDof, onChangeDofAperture, onChangeEnvReflectionIntensity,
         autoRotate, onToggleRotate, cameraControlMode, onSelectCameraMode, onCameraStep, onResetCamera,
@@ -114,20 +117,28 @@ export const OpticsTab: React.FC<OpticsTabProps> = (props) => {
                 <div className="seq-stat-item"><span>GPU Frame</span><b>{perfStats.frameMs} ms</b></div>
             </div>
 
-            {onChangeLabDetailMode && (
+            {onChangeLabDetailMode && (() => {
+                const pipeInfo = resolveRenderPipeline('lab', labDetailMode, perfStats.effectiveTier, isVrModeActive);
+                const isBlenderActive = activePipeline === 'blender_hd';
+                return (
                 <div style={{ marginTop: '8px' }}>
                     <div className="panel-section-header" style={{ marginBottom: '5px' }}>
-                        <span className="panel-section-title" style={{ fontSize: '0.62rem' }}>Detail Geometri Mode Lab</span>
-                        <span className="panel-section-meta">
-                            {(labDetailMode === 'blender' || (labDetailMode === 'auto' && perfStats.effectiveTier !== 'low'))
-                                ? 'BLENDER HD · HDR'
-                                : 'PROSEDURAL'}
+                        <span className="panel-section-title" style={{ fontSize: '0.62rem' }}>Jalur Aset 3D Mode Lab</span>
+                        <span
+                            className="panel-section-meta"
+                            style={{
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
+                                color: isBlenderActive ? '#7dd3fc' : '#94a3b8'
+                            }}
+                        >
+                            {isBlenderActive ? 'BLENDER HD · HDR' : 'THREE.JS'}
                         </span>
                     </div>
                     <div className="camera-mode-tabs" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
                         {([
                             { key: 'auto', label: 'Auto' },
-                            { key: 'standard', label: 'Standar' },
+                            { key: 'standard', label: 'Three.js' },
                             { key: 'blender', label: 'Blender HD' }
                         ] as const).map(opt => (
                             <button
@@ -140,7 +151,10 @@ export const OpticsTab: React.FC<OpticsTabProps> = (props) => {
                             </button>
                         ))}
                     </div>
-                    {onToggleEnzymes && (labDetailMode === 'blender' || (labDetailMode === 'auto' && perfStats.effectiveTier !== 'low')) && (
+                    <div style={{ fontSize: '0.57rem', color: '#94a3b8', marginTop: '4px', lineHeight: 1.3 }}>
+                        {pipeInfo.reason}
+                    </div>
+                    {onToggleEnzymes && pipeInfo.wantsBlenderAssets && (
                         <div style={{ marginTop: '6px' }}>
                             <button type="button" className={`ctrl-btn ${showEnzymes ? 'active' : ''}`} onClick={onToggleEnzymes}>
                                 <span className="ctrl-btn-label">Enzim Skematis (Helikase / Polimerase)</span>
@@ -152,7 +166,8 @@ export const OpticsTab: React.FC<OpticsTabProps> = (props) => {
                         </div>
                     )}
                 </div>
-            )}
+                );
+            })()}
 
             <div className="divider" />
 

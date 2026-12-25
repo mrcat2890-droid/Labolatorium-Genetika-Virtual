@@ -17,6 +17,7 @@ import {
     PerformanceStats,
     QualityTierSetting,
     RenderModeType,
+    RenderPipelineTier,
     VrGameTelemetry,
     VrLocomotionMode,
     VrPointerTelemetry,
@@ -78,6 +79,7 @@ export interface EngineCallbacks {
     onUpdatePerfStats: (stats: PerformanceStats) => void;
     onContextLost: (lost: boolean) => void;
     onQualityTierChanged: (tier: EffectiveQualityTier) => void;
+    onPipelineChanged?: (pipeline: RenderPipelineTier) => void;
     onMeasurementUpdate?: (result: MeasurementResult) => void;
 }
 

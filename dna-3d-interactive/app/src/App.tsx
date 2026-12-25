@@ -21,6 +21,7 @@ import {
     PerformanceStats,
     QualityTierSetting,
     RenderModeType,
+    RenderPipelineTier,
     VrGameTelemetry,
     VrHeadsetTelemetry,
     VrLocomotionMode,
@@ -255,6 +256,7 @@ export const App: React.FC = () => {
         });
     }, []);
     const [effectiveTier, setEffectiveTier] = useState<EffectiveQualityTier>(initialDevice.tier);
+    const [activePipeline, setActivePipeline] = useState<RenderPipelineTier>('three_procedural');
     const [bloomEnabled, setBloomEnabled] = useState<boolean>(() => initialDevice.tier !== 'low');
     const [bloomStrength, setBloomStrength] = useState<number>(0.36);
     const [bloomThreshold, setBloomThreshold] = useState<number>(0.82);
@@ -708,6 +710,7 @@ export const App: React.FC = () => {
                     onUpdateVrGameTelemetry={setVrGameTelemetry}
                     onUpdatePerfStats={setPerfStats}
                     onQualityTierChanged={setEffectiveTier}
+                    onPipelineChanged={setActivePipeline}
                     selectedComponentKey={selectedComponentKey}
                     focusComponentTrigger={focusComponentTrigger}
                     onSelectComponent={handleSelectComponent}
@@ -918,6 +921,7 @@ export const App: React.FC = () => {
                         onResetCamera={handleResetCamera}
                         qualitySetting={qualitySetting}
                         labDetailMode={labDetailMode}
+                        activePipeline={activePipeline}
                         showEnzymes={showEnzymes}
                         perfStats={perfStats}
                         onChangeQualitySetting={setQualitySetting}
@@ -991,6 +995,7 @@ export const App: React.FC = () => {
                             tmValue={sequenceStats.tm}
                             customPdb={customPdb}
                             effectiveTier={effectiveTier}
+                            activePipeline={activePipeline}
                             fps={perfStats.fps}
                             isVrModeActive={isVrModeActive}
                             isControlsVisible={!isDesktopControlsCollapsed}
@@ -1039,6 +1044,7 @@ export const App: React.FC = () => {
                             onToggleMetrics={() => setMetricScaleVisible(p => !p)}
                             qualitySetting={qualitySetting}
                             labDetailMode={labDetailMode}
+                            activePipeline={activePipeline}
                             showEnzymes={showEnzymes}
                             perfStats={perfStats}
                             onChangeQualitySetting={setQualitySetting}

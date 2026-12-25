@@ -715,7 +715,10 @@ export function createDnaMaterialBank(tex: PbrTextureBundle, cfg: MaterialConfig
             baseElement.T.N, baseElement.T.O, baseElement.T.H,
             baseElement.G.N, baseElement.G.O, baseElement.G.H,
             baseElement.C.N, baseElement.C.O, baseElement.C.H,
-            methylCarbon, methylHydrogen, dimerBridge, intercalatorPlate, waterO, waterH
+            methylCarbon, methylHydrogen, dimerBridge, intercalatorPlate, waterO, waterH,
+            hbondDot, ionMg,
+            nascentBase.A, nascentBase.T, nascentBase.G, nascentBase.C,
+            rnaBase.A, rnaBase.U, rnaBase.G, rnaBase.C
         ];
         const atomMapTargets = new Set<THREE.Material>([
             sugarNode,

@@ -18,6 +18,7 @@ import {
     PerformanceStats,
     QualityTierSetting,
     RenderModeType,
+    RenderPipelineTier,
     SequenceStats,
     VrGameTelemetry,
     VrLocomotionMode,
@@ -57,6 +58,7 @@ interface ControlsPanelProps {
     onToggleMetrics: () => void;
     qualitySetting: QualityTierSetting;
     labDetailMode?: LabDetailMode;
+    activePipeline?: RenderPipelineTier;
     showEnzymes?: boolean;
     perfStats: PerformanceStats;
     onChangeQualitySetting: (q: QualityTierSetting) => void;
@@ -246,6 +248,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
                     <OpticsTab
                         qualitySetting={props.qualitySetting}
                         labDetailMode={props.labDetailMode}
+                        activePipeline={props.activePipeline}
                         showEnzymes={props.showEnzymes}
                         perfStats={props.perfStats}
                         onChangeQualitySetting={props.onChangeQualitySetting}

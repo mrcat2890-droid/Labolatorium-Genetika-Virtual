@@ -39,6 +39,9 @@ export interface BlenderCoreAssets {
     enzymeHelicaseGeo: THREE.BufferGeometry;
     enzymeDnaPolGeo: THREE.BufferGeometry;
     enzymeRnaPolGeo: THREE.BufferGeometry;
+    // Paket D: supplemental BIO components (v3.1.0)
+    hbondDashGeo: THREE.BufferGeometry;
+    ionMgGeo: THREE.BufferGeometry;
     isBlenderAsset: true;
 }
 
@@ -151,12 +154,16 @@ export function loadBlenderCoreAssets(): Promise<BlenderCoreAssets | null> {
         // Paket C
         loadGlb(loader, 'enzyme_helicase_ring.glb'),
         loadGlb(loader, 'enzyme_dnapol_clamp.glb'),
-        loadGlb(loader, 'enzyme_rnap_shell.glb')
+        loadGlb(loader, 'enzyme_rnap_shell.glb'),
+        // Paket D (v3.1.0)
+        loadGlb(loader, 'hbond_dash.glb'),
+        loadGlb(loader, 'ion_mg_hexahydrate.glb')
     ])
         .then(([
             mapA, mapT, mapG, mapC, mapU, mapC2, mapC3, mapRib, mapP,
             mapInter, mapCpd, mapMet, mapWat,
-            mapHel, mapPol, mapRnap
+            mapHel, mapPol, mapRnap,
+            mapHb, mapMg
         ]) => {
             const phosphateCenter = mapP.get('phosphate_center');
             const phosphateO = mapP.get('phosphate_O');
@@ -169,14 +176,17 @@ export function loadBlenderCoreAssets(): Promise<BlenderCoreAssets | null> {
             const enzymeHelicaseGeo = mapHel.get('enzyme_helicase');
             const enzymeDnaPolGeo = mapPol.get('enzyme_dnapol');
             const enzymeRnaPolGeo = mapRnap.get('enzyme_rnap');
+            const hbondDashGeo = mapHb.get('hbond_dash');
+            const ionMgGeo = mapMg.get('ion_mg');
             if (
                 !phosphateCenter || !phosphateO ||
                 !intercalatorGeo || !dimerCageGeo ||
                 !methylCarbonGeo || !methylGroupHGeo ||
                 !waterOGeo || !waterHGeo ||
-                !enzymeHelicaseGeo || !enzymeDnaPolGeo || !enzymeRnaPolGeo
+                !enzymeHelicaseGeo || !enzymeDnaPolGeo || !enzymeRnaPolGeo ||
+                !hbondDashGeo || !ionMgGeo
             ) {
-                throw new Error('Incomplete Blender GLB bundle (Paket A/B/C)');
+                throw new Error('Incomplete Blender GLB bundle (Paket A/B/C/D)');
             }
             const loaded: BlenderCoreAssets = {
                 bases: {
@@ -200,6 +210,8 @@ export function loadBlenderCoreAssets(): Promise<BlenderCoreAssets | null> {
                 enzymeHelicaseGeo,
                 enzymeDnaPolGeo,
                 enzymeRnaPolGeo,
+                hbondDashGeo,
+                ionMgGeo,
                 isBlenderAsset: true
             };
             cachedAssets = loaded;
@@ -250,6 +262,8 @@ export function createBlenderPatchedKit(
         enzymeHelicaseGeo: assets.enzymeHelicaseGeo,
         enzymeDnaPolGeo: assets.enzymeDnaPolGeo,
         enzymeRnaPolGeo: assets.enzymeRnaPolGeo,
+        hbondDash: assets.hbondDashGeo,
+        mgGeo: assets.ionMgGeo,
         bases: {
             A: assets.bases.A,
             T: assets.bases.T,

@@ -602,35 +602,58 @@ export function buildProceduralDna(
 
     const makeNascentNucleotide = (partnerType: 'A' | 'T' | 'G' | 'C'): THREE.Group => {
         const g = new THREE.Group();
-        const isPurine = partnerType === 'A' || partnerType === 'G';
-        const slab = new THREE.Mesh(
-            isPurine ? geos.purineSlabGeo : geos.pyrimidineSlabGeo,
-            mats.nascentBase[partnerType]
-        );
-        slab.position.set(0, 0, 1.48);
-        slab.scale.set(0.92, 0.72, 0.92);
-        g.add(slab);
-        const node = new THREE.Mesh(geos.sugarO, mats.nascentBackbone);
-        g.add(node);
+        if (geos.isBlenderKit) {
+            const tpl = geos.bases[partnerType];
+            const frame = new THREE.Mesh(tpl.baseFrame, mats.nascentBase[partnerType]);
+            const fill = new THREE.Mesh(tpl.ringFill, mats.nascentBase[partnerType]);
+            const node = new THREE.Mesh(geos.sugarO, mats.nascentBackbone);
+            const phos = new THREE.Mesh(geos.phosphateCenter, mats.nascentBackbone);
+            g.add(frame, fill, node, phos);
+        } else {
+            const isPurine = partnerType === 'A' || partnerType === 'G';
+            const slab = new THREE.Mesh(
+                isPurine ? geos.purineSlabGeo : geos.pyrimidineSlabGeo,
+                mats.nascentBase[partnerType]
+            );
+            slab.position.set(0, 0, 1.48);
+            slab.scale.set(0.92, 0.72, 0.92);
+            const node = new THREE.Mesh(geos.sugarO, mats.nascentBackbone);
+            g.add(slab, node);
+        }
         g.visible = false;
         return g;
     };
 
     const makeRnaNucleotide = (rnaBaseType: RnaBase, pairIdx: number): THREE.Group => {
         const g = new THREE.Group();
-        const isPurine = rnaBaseType === 'A' || rnaBaseType === 'G';
-        const slab = new THREE.Mesh(
-            isPurine ? geos.purineSlabGeo : geos.pyrimidineSlabGeo,
-            mats.rnaBase[rnaBaseType]
-        );
-        slab.position.set(0, 0, 1.48);
-        slab.scale.set(0.92, 0.72, 0.92);
-        g.add(slab);
-        const node = new THREE.Mesh(geos.sugarRiboseRna ? geos.sugarRiboseRna.o : geos.sugarO, mats.rnaBackbone);
-        g.add(node);
-        raycastTargets.push(slab, node);
-        meshMeta.set(slab, { type: rnaBaseType, pairIndex: pairIdx, strand: 0, pulseObj: g });
-        meshMeta.set(node, { type: 'mrna', pairIndex: pairIdx, strand: 0, pulseObj: g });
+        if (geos.isBlenderKit) {
+            const tpl = rnaBaseType === 'U' && geos.baseU ? geos.baseU : geos.bases[rnaBaseType as 'A' | 'T' | 'G' | 'C'];
+            const frame = new THREE.Mesh(tpl.baseFrame, mats.rnaBase[rnaBaseType]);
+            const fill = new THREE.Mesh(tpl.ringFill, mats.rnaBase[rnaBaseType]);
+            const sugFrame = geos.sugarRiboseRna
+                ? new THREE.Mesh(geos.sugarRiboseRna.frame, mats.rnaBackbone)
+                : null;
+            const node = new THREE.Mesh(geos.sugarRiboseRna ? geos.sugarRiboseRna.o : geos.sugarO, mats.rnaBackbone);
+            g.add(frame, fill, node);
+            if (sugFrame) g.add(sugFrame);
+            raycastTargets.push(frame, fill, node);
+            meshMeta.set(frame, { type: rnaBaseType, pairIndex: pairIdx, strand: 0, pulseObj: g });
+            meshMeta.set(fill, { type: rnaBaseType, pairIndex: pairIdx, strand: 0, pulseObj: g });
+            meshMeta.set(node, { type: 'mrna', pairIndex: pairIdx, strand: 0, pulseObj: g });
+        } else {
+            const isPurine = rnaBaseType === 'A' || rnaBaseType === 'G';
+            const slab = new THREE.Mesh(
+                isPurine ? geos.purineSlabGeo : geos.pyrimidineSlabGeo,
+                mats.rnaBase[rnaBaseType]
+            );
+            slab.position.set(0, 0, 1.48);
+            slab.scale.set(0.92, 0.72, 0.92);
+            const node = new THREE.Mesh(geos.sugarO, mats.rnaBackbone);
+            g.add(slab, node);
+            raycastTargets.push(slab, node);
+            meshMeta.set(slab, { type: rnaBaseType, pairIndex: pairIdx, strand: 0, pulseObj: g });
+            meshMeta.set(node, { type: 'mrna', pairIndex: pairIdx, strand: 0, pulseObj: g });
+        }
         g.visible = false;
         return g;
     };

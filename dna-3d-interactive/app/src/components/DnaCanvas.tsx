@@ -19,6 +19,7 @@ import {
     PerformanceStats,
     QualityTierSetting,
     RenderModeType,
+    RenderPipelineTier,
     VrGameTelemetry,
     VrLocomotionMode,
     VrPointerTelemetry,
@@ -74,6 +75,7 @@ interface DnaCanvasProps {
     onUpdateVrGameTelemetry: (telemetry: VrGameTelemetry) => void;
     onUpdatePerfStats: (stats: PerformanceStats) => void;
     onQualityTierChanged: (tier: EffectiveQualityTier) => void;
+    onPipelineChanged?: (pipeline: RenderPipelineTier) => void;
     selectedComponentKey: string | null;
     focusComponentTrigger: number;
     onSelectComponent: (type: string | null, pairInfo?: BasePairSelectionInfo | null) => void;
@@ -170,6 +172,7 @@ export const DnaCanvas: React.FC<DnaCanvasProps> = (props) => {
                 onUpdatePerfStats: (ps) => callbacksRef.current.onUpdatePerfStats(ps),
                 onContextLost: (lost) => setContextLost(lost),
                 onQualityTierChanged: (tier) => callbacksRef.current.onQualityTierChanged(tier),
+                onPipelineChanged: (p) => callbacksRef.current.onPipelineChanged?.(p),
                 onMeasurementUpdate: (res) => callbacksRef.current.onMeasurementUpdate?.(res)
             }
         );

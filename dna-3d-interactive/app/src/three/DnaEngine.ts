@@ -25,6 +25,7 @@ import { triggerUniversalXrHaptics, vrSound } from '../utils/vrAudio';
 import { generatePbrTextureBundle } from './pbrTextures';
 import { createDnaMaterialBank, DnaMaterialBank } from './materials';
 import { createDnaGeometryKit, DnaGeometryKit } from './dnaGeometries';
+import { resolveRenderPipeline } from './renderTierConfig';
 import {
     BlenderCoreAssets,
     createBlenderPatchedKit,
@@ -321,6 +322,7 @@ export class DnaEngine {
         this.geos = this.baseGeos;
         dom.dataset.geomSource = 'procedural';
         dom.dataset.envSource = 'room';
+        dom.dataset.pipeline = 'three_procedural';
 
         // Lighting Rig (stored as fields for smooth Lab <-> Study daylight transition)
         this.ambientLight = new THREE.AmbientLight(0x0d2244, 0.52);
@@ -2583,11 +2585,13 @@ export class DnaEngine {
     }
 
     private syncGeometryKit(): void {
-        const inLabDesktop = this.state.sceneTheme === 'lab' && !this.state.isVrModeActive;
-        const wantsBlender = inLabDesktop && (
-            this.state.labDetailMode === 'blender' ||
-            (this.state.labDetailMode === 'auto' && this.profile.tier !== 'low')
+        const res = resolveRenderPipeline(
+            this.state.sceneTheme,
+            this.state.labDetailMode,
+            this.profile.tier,
+            this.state.isVrModeActive
         );
+        const wantsBlender = res.wantsBlenderAssets;
 
         if (wantsBlender && !this.blenderAssets && !this.blenderLoading) {
             this.blenderLoading = true;
@@ -2627,10 +2631,13 @@ export class DnaEngine {
         if (desiredSource === this.activeGeomSource) return;
 
         this.activeGeomSource = desiredSource;
+        const activePipeline = desiredSource === 'blender' ? 'blender_hd' : 'three_procedural';
         this.geos = desiredSource === 'blender' && this.blenderAssets
             ? createBlenderPatchedKit(this.baseGeos, this.blenderAssets, this.state.conformation === 'A' ? 'c3endo' : 'c2endo')
             : this.baseGeos;
         this.renderer.domElement.dataset.geomSource = desiredSource;
+        this.renderer.domElement.dataset.pipeline = activePipeline;
+        this.callbacks.onPipelineChanged?.(activePipeline);
         this.matBanks[0].setBlenderShading(desiredSource === 'blender', useMaps);
         this.matBanks[1].setBlenderShading(desiredSource === 'blender', useMaps);
         this.compareMatBank?.setBlenderShading(desiredSource === 'blender', useMaps);

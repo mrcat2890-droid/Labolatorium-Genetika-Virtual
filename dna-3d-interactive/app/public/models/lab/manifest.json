@@ -4,10 +4,11 @@
   "packages": [
     "A-core",
     "B-conditions",
-    "C-enzymes-schematic"
+    "C-enzymes-schematic",
+    "D-supplement-bio"
   ],
-  "totalRawBytes": 975668,
-  "totalGzipBytes": 363502,
+  "totalRawBytes": 1001252,
+  "totalGzipBytes": 372135,
   "assets": [
     {
       "file": "nucleotide_A.glb",
@@ -451,6 +452,54 @@
         1.0
       ],
       "gzipBytes": 20909
+    },
+    {
+      "file": "hbond_dash.glb",
+      "bytes": 6092,
+      "tris": 160,
+      "submeshes": [
+        "hbond_dash"
+      ],
+      "bboxThreeMin": [
+        -0.052,
+        -0.105,
+        -0.0495
+      ],
+      "bboxThreeMax": [
+        0.052,
+        0.105,
+        0.0495
+      ],
+      "sha256": "214b7796edaf",
+      "aoRange": [
+        0.975,
+        1.0
+      ],
+      "gzipBytes": 2176
+    },
+    {
+      "file": "ion_mg_hexahydrate.glb",
+      "bytes": 19492,
+      "tris": 600,
+      "submeshes": [
+        "ion_mg"
+      ],
+      "bboxThreeMin": [
+        -0.4681,
+        -0.475,
+        -0.4704
+      ],
+      "bboxThreeMax": [
+        0.4681,
+        0.475,
+        0.4614
+      ],
+      "sha256": "e58bdf80d398",
+      "aoRange": [
+        0.592,
+        1.0
+      ],
+      "gzipBytes": 6457
     }
   ]
 }

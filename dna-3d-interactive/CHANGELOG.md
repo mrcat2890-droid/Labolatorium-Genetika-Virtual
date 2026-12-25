@@ -6,6 +6,23 @@ Format dokumentasi ini mengacu pada standar [Keep a Changelog](https://keepachan
 
 ---
 
+## [3.1.0] - 2026-12-25
+
+### Ditambahkan (Added)
+- **Pemisahan Tegas Dua Jalur Render (`renderTierConfig.ts`: `Three.js` vs `Blender HD`)**:
+  - Satu sumber kebenaran `resolveRenderPipeline` memisahkan jalur **`three_procedural`** (device `low`, Mode Belajar, VR, *fallback* offline — `+0 KB`) dari **`blender_hd`** (Mode Lab device `medium`/`high`).
+  - Lencana status aktif **`BLENDER HD`** / **`THREE.JS`** di header desktop Mode Lab dan tab **`Optik/VR`** (beserta alasan otomatis, misalnya *"Perangkat hemat daya terdeteksi — memakai jalur Three.js."*).
+- **Paket D Pelengkap `BIO` Blender (`build_supplement_assets.py`)**:
+  - **`hbond_dash.glb`** (`2.1 KB` gz): kapsul ikatan hidrogen ber-*waist chamfer* penangkap rim HDR.
+  - **`ion_mg_hexahydrate.glb`** (`6.3 KB` gz): kompleks oktahedral **`[Mg(H₂O)₆]²⁺`** dengan 6 ligan koordinasi.
+  - **Upgrade `nascent` & `mRNA` tanpa unduh tambahan:** pada jalur `Blender HD`, nukleotida untai anak replikasi dan basa **`mRNA` (`A/U/G/C`)** kini langsung memakai ulang GLB **`nucleotide_A/T/G/C/U.glb`** serta ribosa **`2'-OH`** (menggantikan lempeng polos `purineSlabGeo`/`pyrimidineSlabGeo`).
+
+### Diubah (Changed)
+- **Label Kontrol `Optik/VR` Lebih Jelas:** `Detail Geometri Mode Lab` diubah menjadi **`Jalur Aset 3D Mode Lab`** (`Auto / Three.js / Blender HD`).
+- **PWA Cache & Pipeline:** `sw.js` dinaikkan ke `genos-dna3d-v3.1.0`; `npm run build:blender` mencakup **18 GLB** (`363.4 KB` gz) + **HDR & 4 PBR** (`241.0 KB` gz) = **`604.4 KB` gzip**.
+
+---
+
 ## [3.0.0] - 2026-12-25
 
 ### Ditambahkan (Added)

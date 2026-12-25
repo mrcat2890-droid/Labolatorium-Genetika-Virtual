@@ -1,5 +1,5 @@
 import React from 'react';
-import { ConformationType, EffectiveQualityTier, ExportFormatType, ParsedPdbStructure, RenderModeType } from '../types/dna';
+import { ConformationType, EffectiveQualityTier, ExportFormatType, ParsedPdbStructure, RenderModeType, RenderPipelineTier } from '../types/dna';
 
 interface HeaderProps {
     conformation: ConformationType;
@@ -8,6 +8,7 @@ interface HeaderProps {
     tmValue: string;
     customPdb: ParsedPdbStructure | null;
     effectiveTier: EffectiveQualityTier;
+    activePipeline?: RenderPipelineTier;
     fps: number;
     isVrModeActive: boolean;
     isControlsVisible: boolean;
@@ -34,6 +35,7 @@ export const Header: React.FC<HeaderProps> = ({
     tmValue,
     customPdb,
     effectiveTier,
+    activePipeline = 'three_procedural',
     fps,
     isVrModeActive,
     isControlsVisible,
@@ -75,6 +77,17 @@ export const Header: React.FC<HeaderProps> = ({
                             {customPdb ? `PDB ${customPdb.id}` : 'Struktur Heliks Ganda DNA'}
                             <span className="tier-chip" title={`Tier kualitas aktif: ${effectiveTier.toUpperCase()}`}>
                                 {fps > 0 ? `${fps} FPS` : effectiveTier.toUpperCase()}
+                            </span>
+                            <span
+                                className="tier-chip header-desktop-only"
+                                title={activePipeline === 'blender_hd' ? 'Jalur aset GLB Blender 5.2.3 LTS + HDR studio aktif' : 'Jalur geometri prosedural Three.js murni (ringan)'}
+                                style={{
+                                    borderColor: activePipeline === 'blender_hd' ? 'rgba(56, 189, 248, 0.45)' : 'rgba(148, 163, 184, 0.35)',
+                                    color: activePipeline === 'blender_hd' ? '#7dd3fc' : '#cbd5e1',
+                                    background: activePipeline === 'blender_hd' ? 'rgba(14, 165, 233, 0.14)' : 'rgba(100, 116, 139, 0.14)'
+                                }}
+                            >
+                                {activePipeline === 'blender_hd' ? 'BLENDER HD' : 'THREE.JS'}
                             </span>
                         </h1>
                         <div className="header-meta-inline">
