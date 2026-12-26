@@ -119,7 +119,7 @@
   color: #0f2537;
 }
 
-.theme-study .text-white:not(.bg-red-600):not(.bg-sky-600):not(.bg-emerald-600):not(.bg-amber-500) {
+.theme-study .text-white:not(.bg-red-600):not(.bg-sky-600):not(.bg-emerald-600):not(.bg-emerald-700):not(.bg-amber-500) {
   color: #0b2236;
 }
 .theme-study .text-slate-100,
@@ -143,16 +143,34 @@
 .theme-study .text-amber-400 {
   color: #9a3412;
 }
+.theme-study .text-red-200,
 .theme-study .text-red-400,
 .theme-study .text-rose-300 {
   color: #be123c;
 }
+.theme-study .text-red-200 {
+  color: #991b1b;
+}
 .theme-study .bg-slate-900,
+.theme-study .bg-slate-900\/70,
 .theme-study .bg-slate-800,
 .theme-study .bg-slate-800\/80,
 .theme-study .bg-black\/40 {
   background-color: rgba(15, 23, 42, 0.06);
   color: #0f2537;
+}
+.theme-study .bg-white\/10 {
+  background-color: rgba(15, 23, 42, 0.055);
+}
+.theme-study .bg-red-600\/25 {
+  background-color: rgba(220, 38, 38, 0.12);
+}
+.theme-study .border-red-400\/45 {
+  border-color: rgba(220, 38, 38, 0.36);
+}
+.theme-study .border-white\/10,
+.theme-study .border-white\/15 {
+  border-color: rgba(15, 23, 42, 0.12);
 }
 .theme-study .bg-\[\#12090e\],
 .theme-study .bg-\[\#0d070a\] {

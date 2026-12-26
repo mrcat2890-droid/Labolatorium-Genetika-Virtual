@@ -46,16 +46,17 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
 - [x] Bangun **`ModeSelectModal.tsx`** di atas kanvas pembuluh 3D hidup (menggantikan title screen statis) dengan pratinjau langsung tema **Mode Belajar** (*pearl–sky clinical daylight*) vs **Mode Lab** (*hematology darkfield*).
 - [x] Tambahkan transisi tema 3D halus di `BloodSimulationScene.tsx` + tema **iOS *smooth frosted glass*** (`.theme-study`) 3 tingkat (**`Bening / Sedang / Jelas`**) di `src/index.css` + koreksi warna linear *crimson* hemoglobin (`shaders.ts`) & hapus deprecation `THREE.Clock`/`PCFSoftShadowMap`.
 
-### Fase 2 — Mode Belajar Ramah SMA (6 Misi, Kartu Analogi 3D & Lab Mutasi `ABO/RHD`)
-- [ ] Susun **6 Misi Terpandu** (`src/data/studyContent.ts`) yang otomatis mengatur golongan darah, mode tampilan (`Aliran / 3-Sumur / Epitop 10.000x`), & reagen:
+### Fase 2 — Mode Belajar Ramah SMA (6 Misi, Kartu Analogi 3D & Lab Mutasi `ABO/RHD`) *(✅ Selesai)*
+- [x] Susun **6 Misi Terpandu** (`src/data/studyContent.ts`) yang otomatis mengatur golongan darah, mode tampilan (`Aliran / 3-Sumur / Epitop 10.000x`), & reagen:
   1. Kenalan dengan Eritrosit & Epitop `A`, `B`, `D` (`10.000x`).
   2. Uji Aglutinasi 3-Sumur (*Forward Typing* `Anti-A / Anti-B / Anti-D`).
   3. Rahasia Donor Universal (`O−`) & Resipien Universal (`AB+`).
   4. Bahaya Salah Transfusi (Aglutinasi `IgM` & Lisis Komplemen `C5b-9`).
   5. Gen `ABO` (`Iᴬ`, `Iᴮ`, `i`) & Kodominansi `AB`.
   6. Faktor Rhesus & Risiko *Eritroblastosis Fetalis* (Pencegahan `RhoGAM`).
-- [ ] **Kartu Analogi Ketuk 3D** (`StudyCellAnalogyToast.tsx`) saat siswa mengetuk eritrosit di Mode Belajar (sehat, teraglutinasi, lisis `C5b-9`, sel donor) tanpa tumpang tindih dengan notifikasi.
-- [ ] **Lab Mini Mutasi Gen `ABO & RHD`** (`AboMutationLab.tsx`): ubah alel **`Iᴬ / Iᴮ / i (c.261delG)`** dan **`RHD (DD / Dd / dd)`** secara interaktif untuk melihat perubahan **glikosiltransferase → gula terminal (`GalNAc / D-Gal / H-Antigen`) + epitop 3D langsung** di eritrosit!
+- [x] **Kartu Analogi Ketuk 3D** (`src/components/study/StudyCellAnalogyToast.tsx`) saat siswa mengetuk eritrosit di Mode Belajar (sehat, teraglutinasi, lisis `C5b-9`, sel donor) dengan pintasan `Mode Lab`.
+- [x] **Lab Mini Mutasi Gen `ABO & RHD`** (`src/components/study/AboMutationLab.tsx`): ubah alel **`Iᴬ / Iᴮ / i (c.261delG)`** dan **`RHD (DD / Dd / dd)`** secara interaktif (`18` kombinasi teruji unit test) untuk melihat perubahan **glikosiltransferase → gula terminal (`GalNAc / D-Gal / H-Antigen`) + epitop 3D langsung** di eritrosit!
+- [x] Audit Chrome DevTools `1440×900` + polesan kontras `.theme-study` (`bg-slate-900/70`, `bg-white/10`, badge `Fenotipe: AB+`, tombol `bg-emerald-700`), **`9/9` test PASS**, dan **`0 error / 0 warning / 0 issue`**.
 
 ### Fase 3 — Modularisasi `App.tsx`, UI Khusus HP/Landscape & Performa Adaptif
 - [ ] Pecah `App.tsx` (`1.267` baris) ke `src/components/dock/*` (`dockTypes.ts`, `LearnDockContent.tsx`, `LabBloodTab.tsx`, `LabPhysicsTab.tsx`, `LabZoomTab.tsx`, `LabTriageTab.tsx`).
@@ -97,7 +98,7 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
 | Fase | Fokus Utama | Status |
 | :--- | :--- | :--- |
 | **Fase 1** | Setup `node_modules` + Koreksi `RHD`/`rs121912763` + `ModeSelectModal` + Kaca iOS | ✅ Selesai |
-| **Fase 2** | 6 Misi SMA + Kartu Analogi 3D + Lab Mini Mutasi `ABO / RHD` | ⏳ Belum dimulai |
+| **Fase 2** | 6 Misi SMA + Kartu Analogi 3D + Lab Mini Mutasi `ABO / RHD` | ✅ Selesai |
 | **Fase 3** | Pecah `App.tsx` + UI HP/Landscape + `setViewOffset` + Adaptive DPR | ⏳ Belum dimulai |
 | **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Akses Guru Tersembunyi | ⏳ Belum dimulai |
 | **Fase 5** | Palet `Okabe-Ito` + Dual Sample Split View (1 `WebGLRenderer`) | ⏳ Belum dimulai |
