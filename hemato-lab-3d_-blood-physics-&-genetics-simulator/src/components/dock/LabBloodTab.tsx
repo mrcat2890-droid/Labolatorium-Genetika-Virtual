@@ -79,9 +79,9 @@ export const LabBloodTab: React.FC<LabBloodTabProps> = ({
             onToggleReagent('antiD');
             soundEngine.playDropSound(0);
           }}
-          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer ${
+          className={`reagent-d-chip px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer ${
             activeReagents.antiD
-              ? 'bg-emerald-600 text-white border-emerald-400'
+              ? 'is-active bg-emerald-600 text-white border-emerald-400'
               : 'bg-slate-900 text-emerald-400 border-slate-800 hover:border-emerald-500/50'
           }`}
         >

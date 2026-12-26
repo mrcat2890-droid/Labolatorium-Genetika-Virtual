@@ -27,6 +27,13 @@ import {
   parseSharedClassParams,
 } from './utils/teacherMode';
 import {
+  ColorPaletteMode,
+  readStoredColorPalette,
+  writeStoredColorPalette,
+} from './utils/palette';
+import { SplitViewPreset } from './utils/splitView';
+import { SplitViewOverlay } from './components/SplitViewOverlay';
+import {
   BloodSimulationScene,
   CameraCommand,
   SceneViewMode,
@@ -63,6 +70,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   Award,
   BookOpen,
+  Columns2,
+  Contrast,
   Dna,
   Eye,
   EyeOff,
@@ -186,6 +195,11 @@ export default function App() {
   const [dockTab, setDockTab] = useState<LabDockTab>('blood');
   const [zenMode, setZenMode] = useState<boolean>(false);
   const [qualityTier, setQualityTier] = useState<QualityTier>(() => readStoredQualityTier());
+  const [colorPalette, setColorPalette] = useState<ColorPaletteMode>(() => readStoredColorPalette());
+  const [splitViewPreset, setSplitViewPreset] = useState<SplitViewPreset>('off');
+  const [isPortraitViewport, setIsPortraitViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false,
+  );
   const [perfStats, setPerfStats] = useState<ScenePerfStats | null>(null);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined'
@@ -293,6 +307,24 @@ export default function App() {
     }
   }, []);
 
+  const handleToggleColorPalette = useCallback(() => {
+    setColorPalette((prev) => {
+      const next: ColorPaletteMode = prev === 'default' ? 'okabe-ito' : 'default';
+      writeStoredColorPalette(next);
+      return next;
+    });
+  }, []);
+
+  const handleChangeSplitView = useCallback((preset: SplitViewPreset) => {
+    setSplitViewPreset(preset);
+    if (preset !== 'off') {
+      setOpenModal(null);
+      setZenMode(false);
+      setDockCollapsed(true);
+      setMobileSheetDetent('closed');
+    }
+  }, []);
+
   const handleToggleReagent = useCallback((key: 'antiA' | 'antiB' | 'antiD') => {
     setActiveReagents((r) => ({ ...r, [key]: !r[key] }));
   }, []);
@@ -320,13 +352,20 @@ export default function App() {
     });
   }, []);
 
-  // Track mobile breakpoint (<=768px OR short phone landscape <=500px tall)
+  // Track mobile breakpoint (<=768px OR short phone landscape <=500px tall) and portrait orientation
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 768px), (max-height: 500px) and (orientation: landscape)');
-    const sync = () => setIsMobileViewport(mq.matches);
+    const sync = () => {
+      setIsMobileViewport(mq.matches);
+      setIsPortraitViewport(window.innerHeight > window.innerWidth);
+    };
     sync();
     mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
+    window.addEventListener('resize', sync);
+    return () => {
+      mq.removeEventListener('change', sync);
+      window.removeEventListener('resize', sync);
+    };
   }, []);
 
   const handleApplyStudyMission = useCallback((mission: BloodStudyMission) => {
@@ -544,7 +583,9 @@ export default function App() {
         }
       }
       if (e.code === 'Escape') {
-        if (zenMode) {
+        if (splitViewPreset !== 'off') {
+          setSplitViewPreset('off');
+        } else if (zenMode) {
           setZenMode(false);
         } else if (openModal !== null) {
           setOpenModal(null);
@@ -555,7 +596,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [shellState, openModal, selectedCell, zenMode, presentationMode, isMobileViewport, sendCameraCommand]);
+  }, [shellState, openModal, selectedCell, zenMode, splitViewPreset, presentationMode, isMobileViewport, sendCameraCommand]);
 
   const currentSpec = BLOOD_DATA[bloodType];
   const wellAgglutination = {
@@ -631,6 +672,7 @@ export default function App() {
       }`}
       data-mode={activeVisualTheme}
       data-glass={glassLevel}
+      data-palette={colorPalette}
     >
       {/* 1. Full-Viewport Isolated Three.js + Cannon.js WebGL Canvas */}
       <BloodSimulationScene
@@ -648,6 +690,8 @@ export default function App() {
         cameraCommand={cameraCommand}
         isInspectorOpen={openModal !== null}
         themeMode={activeVisualTheme}
+        colorPalette={colorPalette}
+        splitViewPreset={splitViewPreset}
         qualityTier={qualityTier}
         viewportTopInsetPx={viewportTopInsetPx}
         viewportBottomInsetPx={viewportBottomInsetPx}
@@ -738,18 +782,27 @@ export default function App() {
           onExit={handleExitPresentation}
         />
       )}
+      {shellState === 'active' && splitViewPreset !== 'off' && (
+        <SplitViewOverlay
+          preset={splitViewPreset}
+          isPortrait={isPortraitViewport}
+          colorPalette={colorPalette}
+          onChangePreset={(p) => handleChangeSplitView(p)}
+          onClose={() => handleChangeSplitView('off')}
+        />
+      )}
       {shellState === 'active' && !zenMode && !presentationMode && (
         <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between">
           <div>
             {/* TOP BAR CONTRACT: 3 Zones (Brand | Concise Nav Links | Primary Actions) */}
-            <header className="w-full px-3 md:px-5 py-2 hud-surface border-t-0 border-x-0 flex items-center justify-between gap-3 pointer-events-auto">
+            <header className="w-full px-2 sm:px-3 md:px-5 py-2 hud-surface border-t-0 border-x-0 flex items-center justify-between gap-1.5 sm:gap-3 pointer-events-auto">
               {/* Zone 1: Back to Theory + Single-line Brand Wordmark */}
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <a
                   href="../../Simulasi%20Penggolongan%20Darah/Simulasi-Penggolongan-Darah.html?view=theory"
                   title="Kembali ke Mode Belajar Teori Penggolongan Darah ABO & Rh"
                   aria-label="Kembali ke Mode Belajar Teori"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-white/15 bg-white/5 hover:bg-white/12 text-[11px] font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-lg border border-white/15 bg-white/5 hover:bg-white/12 text-[11px] font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
                 >
                   <span aria-hidden="true">←</span>
                   <span className="hidden sm:inline">Teori</span>
@@ -759,7 +812,7 @@ export default function App() {
                     setPreviewMode(experienceMode);
                     setShowModeGate(true);
                   }}
-                  className="text-sm md:text-base font-display font-bold tracking-wider text-white whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-xs sm:text-sm md:text-base font-display font-bold tracking-wide sm:tracking-wider text-white whitespace-nowrap shrink-0 cursor-pointer"
                   title="Kembali ke pilihan Mode Belajar / Mode Lab"
                 >
                   HEMATO-<span className="text-red-500">LAB</span> 3D
@@ -848,7 +901,45 @@ export default function App() {
               </nav>
 
               {/* Zone 3: Primary Action */}
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-testid="palette-toggle-btn"
+                  aria-pressed={colorPalette === 'okabe-ito'}
+                  aria-label={
+                    colorPalette === 'okabe-ito'
+                      ? 'Nonaktifkan palet ramah buta warna Okabe-Ito'
+                      : 'Aktifkan palet ramah buta warna Okabe-Ito'
+                  }
+                  title="Palet ramah buta warna Okabe-Ito"
+                  onClick={handleToggleColorPalette}
+                  className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer shrink-0 ${
+                    colorPalette === 'okabe-ito'
+                      ? 'bg-sky-600 text-white border-sky-400'
+                      : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+                  }`}
+                >
+                  <Contrast className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden xl:inline">Okabe-Ito</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="split-view-toggle-btn"
+                  aria-pressed={splitViewPreset !== 'off'}
+                  aria-label={splitViewPreset !== 'off' ? 'Tutup Dual Sample Split View' : 'Buka Dual Sample Split View'}
+                  title="Bandingkan dua sampel 3D berdampingan"
+                  onClick={() =>
+                    handleChangeSplitView(splitViewPreset === 'off' ? 'safe-vs-lysis' : 'off')
+                  }
+                  className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer shrink-0 ${
+                    splitViewPreset !== 'off'
+                      ? 'bg-sky-600 text-white border-sky-400'
+                      : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+                  }`}
+                >
+                  <Columns2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden xl:inline">Split</span>
+                </button>
                 <button
                   onClick={toggleMute}
                   aria-label={isMuted ? 'Aktifkan Suara' : 'Bisukan Suara'}
@@ -860,18 +951,20 @@ export default function App() {
                   onClick={() =>
                     setOpenModal((m) => (m === 'tutorial' ? null : 'tutorial'))
                   }
-                  className={`px-3 py-1.5 rounded-lg text-xs font-display font-bold tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-display font-bold tracking-wide sm:tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     openModal === 'tutorial'
                       ? 'bg-white text-slate-950'
                       : 'bg-red-600 hover:bg-red-500 text-white'
                   }`}
                 >
-                  Panduan Lab
+                  <span className="hidden sm:inline">Panduan Lab</span>
+                  <span className="sm:hidden">Info</span>
                 </button>
               </div>
             </header>
 
             {/* TOP-LEFT COMPACT TELEMETRY & SELECTED CELL LOCK-ON STACK (Leaves Top-Right free for Inspector Panels) */}
+            {splitViewPreset === 'off' && (
             <div className="px-3 md:px-5 pt-2 flex flex-col items-start gap-2 pointer-events-none max-w-xl">
               {/* Compact Biophysical Telemetry Readout */}
               <div className="hud-surface-subtle px-3 py-1.5 rounded-xl text-[11px] font-mono text-slate-300 flex flex-wrap items-center gap-2 pointer-events-auto">
@@ -989,6 +1082,7 @@ export default function App() {
                 )}
               </AnimatePresence>
             </div>
+            )}
           </div>
 
           {/* SUBTLE PULSING OPTICAL LOCK-ON HALO RETICLE IN CENTER VIEWPORT */}
@@ -1042,7 +1136,7 @@ export default function App() {
           </AnimatePresence>
 
           {/* BOTTOM ZONE: Desktop/Tablet Collapsible Dock vs Mobile Non-Blocking Quick-Strip & 2-Detent Sheet */}
-          {isMobileViewport ? (
+          {splitViewPreset !== 'off' ? null : isMobileViewport ? (
             isLearnMode ? (
               <MobileStudyShell
                 bloodType={bloodType}
@@ -1169,7 +1263,7 @@ export default function App() {
                 </div>
 
                 <div className="hud-surface-subtle py-1.5 px-2.5 rounded-xl">
-                  <span className="text-[11px] font-display font-bold text-emerald-400 block">
+                  <span className="reagent-d-chip text-[11px] font-display font-bold text-emerald-400 block">
                     SUMUR 3: ANTI-D (Rh)
                   </span>
                   <span
@@ -1465,9 +1559,19 @@ export default function App() {
                   </div>
 
                   <div className="hidden xl:flex items-center gap-3 text-[11px] font-mono text-slate-400">
-                    <span>▲ Biru: Antigen A (GalNAc)</span>
-                    <span>⬡ Emas: Antigen B (D-Gal)</span>
-                    <span>● Hijau: Antigen D (RhD)</span>
+                    {colorPalette === 'okabe-ito' ? (
+                      <>
+                        <span>▲ Biru Langit: Antigen A (GalNAc)</span>
+                        <span>⬡ Kuning: Antigen B (D-Gal)</span>
+                        <span>● Magenta: Antigen D (RhD)</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>▲ Biru: Antigen A (GalNAc)</span>
+                        <span>⬡ Emas: Antigen B (D-Gal)</span>
+                        <span>● Hijau: Antigen D (RhD)</span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -1545,6 +1649,7 @@ export default function App() {
         onClose={() => setOpenModal(null)}
         currentRecipient={bloodType}
         currentDonor={donorBloodType}
+        colorPalette={colorPalette}
         onRun3DTransfusion={(donor, recipient, compatible) => {
           setBloodType(recipient);
           setDonorBloodType(donor);

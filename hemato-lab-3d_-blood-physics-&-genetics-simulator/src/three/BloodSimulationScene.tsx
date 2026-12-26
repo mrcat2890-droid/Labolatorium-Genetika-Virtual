@@ -11,6 +11,13 @@ import {
   computeAdaptiveCameraOffsetY,
   resolveQualityConfig,
 } from '../utils/qualityTier';
+import { ColorPaletteMode, HEMO_PALETTES } from '../utils/palette';
+import {
+  SPLIT_VIEW_PRESETS,
+  SplitPaneSpec,
+  SplitViewPreset,
+  computeSplitViewports,
+} from '../utils/splitView';
 import {
   createErythrocyteMaterial,
   createMembraneNormalTexture,
@@ -76,6 +83,8 @@ interface BloodSimulationSceneProps {
   cameraCommand: CameraCommand | null;
   isInspectorOpen?: boolean;
   themeMode?: 'learn' | 'lab';
+  colorPalette?: ColorPaletteMode;
+  splitViewPreset?: SplitViewPreset;
   qualityTier?: QualityTier;
   viewportTopInsetPx?: number;
   viewportBottomInsetPx?: number;
@@ -129,6 +138,8 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
   cameraCommand,
   isInspectorOpen = false,
   themeMode = 'lab',
+  colorPalette = 'default',
+  splitViewPreset = 'off',
   qualityTier = 'auto',
   viewportTopInsetPx = 0,
   viewportBottomInsetPx = 0,
@@ -159,6 +170,8 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     zoomPreset,
     isInspectorOpen,
     themeMode,
+    colorPalette,
+    splitViewPreset,
     qualityTier,
     viewportTopInsetPx,
     viewportBottomInsetPx,
@@ -172,6 +185,8 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
 
   const updateViewFramingRef = useRef<((inspectorOpen: boolean) => void) | null>(null);
   const applyQualityTierRef = useRef<((tier: QualityTier) => void) | null>(null);
+  const applyPaletteRef = useRef<((mode: ColorPaletteMode) => void) | null>(null);
+  const rebuildSplitViewRef = useRef<((preset: SplitViewPreset) => void) | null>(null);
   const onPerfUpdateRef = useRef(onPerfUpdate);
   onPerfUpdateRef.current = onPerfUpdate;
 
@@ -187,6 +202,8 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     stateRef.current.showParticleTrails = showParticleTrails;
     stateRef.current.isInspectorOpen = isInspectorOpen;
     stateRef.current.themeMode = themeMode;
+    stateRef.current.colorPalette = colorPalette;
+    stateRef.current.splitViewPreset = splitViewPreset;
     stateRef.current.qualityTier = qualityTier;
     stateRef.current.viewportTopInsetPx = viewportTopInsetPx;
     stateRef.current.viewportBottomInsetPx = viewportBottomInsetPx;
@@ -195,6 +212,12 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     }
     if (applyQualityTierRef.current) {
       applyQualityTierRef.current(qualityTier);
+    }
+    if (applyPaletteRef.current) {
+      applyPaletteRef.current(colorPalette);
+    }
+    if (rebuildSplitViewRef.current) {
+      rebuildSplitViewRef.current(splitViewPreset);
     }
   }, [
     viewMode,
@@ -208,6 +231,8 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     showParticleTrails,
     isInspectorOpen,
     themeMode,
+    colorPalette,
+    splitViewPreset,
     qualityTier,
     viewportTopInsetPx,
     viewportBottomInsetPx
@@ -422,8 +447,10 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
 
     // --- B. 3D Laboratory Slide & 3 Forward-Typing Wells ---
     const wellCentersX = [-5.6, 0, 5.6];
-    const wellColors = ['#3b82f6', '#eab308', '#10b981']; // Anti-A (Blue), Anti-B (Yellow), Anti-D (Emerald)
+    const wellColors = [...HEMO_PALETTES[stateRef.current.colorPalette].wellColors];
     const dropletMeshes: THREE.Mesh[] = [];
+    const wellRimMats: THREE.MeshStandardMaterial[] = [];
+    const wellDropMats: THREE.MeshStandardMaterial[] = [];
 
     // Slide Glass Base
     const slideBaseGeo = new THREE.BoxGeometry(17.6, 0.36, 6.6);
@@ -456,6 +483,7 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
       const rimMesh = new THREE.Mesh(rimGeo, rimMat);
       rimMesh.position.set(wx, -0.82, 0);
       wellsEnvGroup.add(rimMesh);
+      wellRimMats.push(rimMat);
 
       // Well Floor Disc
       const floorGeo = new THREE.CylinderGeometry(2.2, 2.2, 0.05, 40);
@@ -492,6 +520,7 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
       dropMesh.visible = false;
       wellsEnvGroup.add(dropMesh);
       dropletMeshes.push(dropMesh);
+      wellDropMats.push(dropMat);
     });
 
     // --- C. Dynamic Cross-Link Fibrin/Antibody Bridge Lines ---
@@ -500,13 +529,252 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     const lineGeo = new THREE.BufferGeometry();
     lineGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
     const lineMat = new THREE.LineBasicMaterial({
-      color: '#fbbf24',
+      color: HEMO_PALETTES[stateRef.current.colorPalette].crossLinkColor,
       transparent: true,
       opacity: 0.65
     });
     const crossLinkLines = new THREE.LineSegments(lineGeo, lineMat);
     crossLinkLines.frustumCulled = false;
     scene.add(crossLinkLines);
+
+    // Real-time Okabe-Ito / Default palette updater (zero geometry rebuild)
+    const applyPalette = (mode: ColorPaletteMode) => {
+      const p = HEMO_PALETTES[mode];
+      assetLib.applyPalette(mode);
+      lineMat.color.set(p.crossLinkColor);
+      wellRimMats.forEach((m, i) => {
+        m.color.set(p.wellColors[i]);
+        m.emissive.set(p.wellColors[i]);
+      });
+      wellDropMats.forEach((m, i) => {
+        m.color.set(p.wellColors[i]);
+        m.emissive.set(p.wellColors[i]);
+      });
+      if (splitLeft) splitLeft.crossLinkMat.color.set(p.crossLinkColor);
+      if (splitRight) splitRight.crossLinkMat.color.set(p.crossLinkColor);
+    };
+
+    // --- F. Dual Sample Split View Mini Scenes (single WebGLRenderer, scissor/viewport) ---
+    interface SplitCell {
+      group: THREE.Group;
+      material: THREE.MeshPhysicalMaterial;
+      uniforms: ErythrocyteShaderUniforms;
+      isReacting: boolean;
+      isHemolyzed: boolean;
+      baseAngle: number;
+      baseRadius: number;
+      phase: number;
+      speed: number;
+      x: number;
+      y: number;
+      z: number;
+    }
+
+    interface MiniSplitScene {
+      scene: THREE.Scene;
+      camera: THREE.PerspectiveCamera;
+      key: THREE.DirectionalLight;
+      hemi: THREE.HemisphereLight;
+      rim: THREE.DirectionalLight;
+      cells: SplitCell[];
+      antibodies: THREE.Group[];
+      crossLinkGeo: THREE.BufferGeometry;
+      crossLinkMat: THREE.LineBasicMaterial;
+      crossLinkPos: Float32Array;
+      vesselMesh: THREE.Mesh;
+    }
+
+    let splitLeft: MiniSplitScene | null = null;
+    let splitRight: MiniSplitScene | null = null;
+    let activeSplitPreset: SplitViewPreset = 'off';
+
+    const disposeMiniSplit = (mini: MiniSplitScene | null) => {
+      if (!mini) return;
+      mini.cells.forEach((c) => c.material.dispose());
+      mini.crossLinkGeo.dispose();
+      mini.crossLinkMat.dispose();
+    };
+
+    const createMiniSplitScene = (spec: SplitPaneSpec): MiniSplitScene => {
+      const mScene = new THREE.Scene();
+      mScene.background = sceneBgColor;
+      mScene.fog = sceneFog;
+      mScene.environment = scene.environment;
+
+      const key = new THREE.DirectionalLight('#fff1e6', keyLight.intensity);
+      key.position.set(6, 11, 8);
+      mScene.add(key);
+
+      const hemi = new THREE.HemisphereLight(hemiFill.color.getHex(), hemiFill.groundColor.getHex(), hemiFill.intensity);
+      mScene.add(hemi);
+
+      const rim = new THREE.DirectionalLight(rimLight.color.getHex(), rimLight.intensity);
+      rim.position.set(-8, -5, -10);
+      mScene.add(rim);
+
+      const vMesh = new THREE.Mesh(vesselGeo, vesselWallMat);
+      mScene.add(vMesh);
+
+      const recipSpec = BLOOD_DATA[spec.bloodType];
+      const cells: SplitCell[] = [];
+      const antibodies: THREE.Group[] = [];
+      const count = 16;
+
+      for (let i = 0; i < count; i++) {
+        const isDonor = Boolean(spec.donorBloodType && i % 2 === 0);
+        const cellBT = isDonor && spec.donorBloodType ? spec.donorBloodType : spec.bloodType;
+        const cSpec = BLOOD_DATA[cellBT];
+        const reacts = Boolean(
+          spec.donorBloodType &&
+          isDonor &&
+          ((recipSpec.antibodies.includes('Anti-A') && cSpec.antigens.includes('A')) ||
+           (recipSpec.antibodies.includes('Anti-B') && cSpec.antigens.includes('B')) ||
+           (recipSpec.rh === '-' && cSpec.antigens.includes('D')))
+        );
+
+        const { material: cMat, uniforms: cUniforms } = createErythrocyteMaterial(
+          membraneNormalMap,
+          isSoftwareGl
+        );
+        if (isDonor) {
+          cMat.color.set('#ef4444');
+        }
+        const grp = buildCompositeErythrocyteGroup(assetLib, cMat, cSpec.antigens, 1.0);
+        grp.scale.setScalar(spec.donorBloodType ? 0.78 : 0.92);
+
+        const angle = (i / count) * Math.PI * 2;
+        const rad = reacts ? 0.4 + (i % 3) * 0.55 : 0.65 + (i % 4) * 0.52;
+        const x = reacts ? ((i % 5) - 2) * 0.75 : ((i / count) - 0.5) * 14.0;
+        const y = Math.cos(angle) * rad * 0.85;
+        const z = Math.sin(angle) * rad * 0.75;
+        grp.position.set(x, y, z);
+        mScene.add(grp);
+
+        cells.push({
+          group: grp,
+          material: cMat,
+          uniforms: cUniforms,
+          isReacting: reacts,
+          isHemolyzed: reacts && spec.triggerHemolysis,
+          baseAngle: angle,
+          baseRadius: rad,
+          phase: i * 0.75,
+          speed: reacts ? 0.45 : 1.55 + (i % 3) * 0.35,
+          x,
+          y,
+          z,
+        });
+      }
+
+      if (spec.triggerHemolysis) {
+        const abTypes: ('Anti-A' | 'Anti-B' | 'Anti-D')[] = ['Anti-A', 'Anti-B', 'Anti-D'];
+        for (let a = 0; a < 9; a++) {
+          const abType = abTypes[a % 3];
+          const abGrp = buildAntibodyGroup(assetLib, abType, abType !== 'Anti-D');
+          abGrp.scale.setScalar(0.88);
+          mScene.add(abGrp);
+          antibodies.push(abGrp);
+        }
+      }
+
+      const maxLinks = 32;
+      const crossLinkPos = new Float32Array(maxLinks * 6);
+      const crossLinkGeo = new THREE.BufferGeometry();
+      crossLinkGeo.setAttribute('position', new THREE.BufferAttribute(crossLinkPos, 3));
+      const crossLinkMat = new THREE.LineBasicMaterial({
+        color: HEMO_PALETTES[stateRef.current.colorPalette].crossLinkColor,
+        transparent: true,
+        opacity: 0.78,
+      });
+      const clLines = new THREE.LineSegments(crossLinkGeo, crossLinkMat);
+      clLines.frustumCulled = false;
+      mScene.add(clLines);
+
+      const mCam = new THREE.PerspectiveCamera(46, 1, 0.1, 100);
+      mCam.position.set(0, 1.5, 10.6);
+      mCam.lookAt(0, 0, 0);
+
+      return { scene: mScene, camera: mCam, key, hemi, rim, cells, antibodies, crossLinkGeo, crossLinkMat, crossLinkPos, vesselMesh: vMesh };
+    };
+
+    const rebuildSplitScenes = (preset: SplitViewPreset) => {
+      if (preset === activeSplitPreset) return;
+      activeSplitPreset = preset;
+      disposeMiniSplit(splitLeft);
+      disposeMiniSplit(splitRight);
+      splitLeft = null;
+      splitRight = null;
+      if (preset !== 'off') {
+        const cfg = SPLIT_VIEW_PRESETS[preset];
+        splitLeft = createMiniSplitScene(cfg.left);
+        splitRight = createMiniSplitScene(cfg.right);
+      }
+    };
+
+    const updateMiniSplit = (mini: MiniSplitScene, elapsedSec: number, dtSec: number, speedMult: number) => {
+      mini.key.intensity = keyLight.intensity;
+      mini.hemi.color.copy(hemiFill.color);
+      mini.hemi.groundColor.copy(hemiFill.groundColor);
+      mini.hemi.intensity = hemiFill.intensity;
+      mini.rim.color.copy(rimLight.color);
+      mini.rim.intensity = rimLight.intensity;
+
+      let vIdx = 0;
+      for (let i = 0; i < mini.cells.length; i++) {
+        const c = mini.cells[i];
+        if (c.isReacting) {
+          c.x = Math.sin(elapsedSec * 0.9 + c.phase) * 1.45 + Math.cos(c.baseAngle) * c.baseRadius * 0.95;
+          c.y = Math.cos(elapsedSec * 1.15 + c.phase) * 0.55 + Math.sin(c.baseAngle) * c.baseRadius * 0.72;
+          c.z = Math.sin(elapsedSec * 0.75 + c.phase * 1.3) * 0.95;
+        } else {
+          c.x += dtSec * c.speed * speedMult;
+          if (c.x > 7.6) c.x = -7.6;
+          c.y = Math.cos(c.baseAngle + elapsedSec * 0.25) * c.baseRadius * 0.85;
+          c.z = Math.sin(c.baseAngle + elapsedSec * 0.25) * c.baseRadius * 0.75;
+        }
+        c.group.position.set(c.x, c.y, c.z);
+        c.group.rotation.y += dtSec * (c.isReacting ? 0.28 : 0.65) * speedMult;
+        c.group.rotation.x = Math.sin(elapsedSec * 0.6 + c.phase) * 0.4;
+
+        c.uniforms.uTime.value = elapsedSec;
+        c.uniforms.uAgglutination.value = c.isReacting ? 1.0 : 0.0;
+        c.uniforms.uHemolysis.value = c.isHemolyzed ? 0.85 : 0.0;
+        c.uniforms.uOxygenation.value = stateRef.current.oxygenationLevel;
+
+        if (c.isReacting) {
+          for (let j = i + 1; j < mini.cells.length && vIdx < mini.crossLinkPos.length; j++) {
+            const o = mini.cells[j];
+            if (!o.isReacting) continue;
+            const d = Math.hypot(o.x - c.x, o.y - c.y, o.z - c.z);
+            if (d < 3.2) {
+              mini.crossLinkPos[vIdx++] = c.x;
+              mini.crossLinkPos[vIdx++] = c.y;
+              mini.crossLinkPos[vIdx++] = c.z;
+              mini.crossLinkPos[vIdx++] = o.x;
+              mini.crossLinkPos[vIdx++] = o.y;
+              mini.crossLinkPos[vIdx++] = o.z;
+            }
+          }
+        }
+      }
+      for (let k = vIdx; k < mini.crossLinkPos.length; k++) mini.crossLinkPos[k] = 0;
+      (mini.crossLinkGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+
+      for (let a = 0; a < mini.antibodies.length; a++) {
+        const ab = mini.antibodies[a];
+        const ang = elapsedSec * 0.9 + (a / mini.antibodies.length) * Math.PI * 2;
+        ab.position.set(Math.cos(ang) * 2.1, Math.sin(ang * 1.4) * 1.05, Math.sin(ang) * 1.45);
+        ab.rotation.x += dtSec * 1.3;
+        ab.rotation.y += dtSec * 1.5;
+      }
+    };
+
+    applyPaletteRef.current = applyPalette;
+    rebuildSplitViewRef.current = rebuildSplitScenes;
+    assetLib.applyPalette(stateRef.current.colorPalette);
+    if (stateRef.current.splitViewPreset !== 'off') {
+      rebuildSplitScenes(stateRef.current.splitViewPreset);
+    }
 
     // --- D. Erythrocyte Hemodynamic Particle Trails (Laminar vs Turbulent Streamlines) ---
     const maxTrailCells = 36;
@@ -998,6 +1266,7 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (stateRef.current.splitViewPreset !== 'off') return;
       const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
       if (moveDist > 6) return; // Ignore drag gestures
 
@@ -1395,10 +1664,11 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
               1
             );
 
-            // Laminar color = Sky Cyan (#38bdf8), Turbulent/Clumped color = Amber-Orange (#f59e0b / #ef4444)
-            const headR = THREE.MathUtils.lerp(0.22, 0.98, turbulenceRatio);
-            const headG = THREE.MathUtils.lerp(0.74, 0.45, turbulenceRatio);
-            const headB = THREE.MathUtils.lerp(0.98, 0.12, turbulenceRatio);
+            // Laminar/Turbulent colors follow active palette (Okabe-Ito: #56B4E9 vs #D55E00)
+            const pal = HEMO_PALETTES[st.colorPalette];
+            const headR = THREE.MathUtils.lerp(pal.laminarRgb[0], pal.turbulentRgb[0], turbulenceRatio);
+            const headG = THREE.MathUtils.lerp(pal.laminarRgb[1], pal.turbulentRgb[1], turbulenceRatio);
+            const headB = THREE.MathUtils.lerp(pal.laminarRgb[2], pal.turbulentRgb[2], turbulenceRatio);
 
             const segBase = i * segmentsPerCell * 6;
             for (let s = 0; s < segmentsPerCell; s++) {
@@ -1575,9 +1845,10 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
           lockOnHaloGroup.scale.setScalar(haloScale);
           haloUniforms.uTime.value = elapsed;
 
-          // Shift halo color toward amber-crimson if the locked cell is agglutinated/hemolyzed
+          // Shift halo color toward amber/vermilion if the locked cell is agglutinated/hemolyzed
+          const pal = HEMO_PALETTES[st.colorPalette];
           haloUniforms.uColor.value.set(
-            lockedCell.isHemolyzed ? '#ef4444' : lockedCell.isAgglutinated ? '#f59e0b' : '#38bdf8'
+            lockedCell.isHemolyzed ? pal.haloHemolyzed : lockedCell.isAgglutinated ? pal.haloAgglutinated : pal.haloNormal
           );
 
           outerReticleMesh.rotation.z = elapsed * 0.85;
@@ -1608,7 +1879,36 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
       }
 
       controls.update();
-      renderer.render(scene, camera);
+      const cw = container?.clientWidth || window.innerWidth;
+      const ch = container?.clientHeight || window.innerHeight;
+      if (st.splitViewPreset !== 'off' && splitLeft && splitRight) {
+        const vp = computeSplitViewports(cw, ch);
+        updateMiniSplit(splitLeft, elapsed, dt, st.flowSpeedMultiplier);
+        updateMiniSplit(splitRight, elapsed, dt, st.flowSpeedMultiplier);
+
+        const setPaneCam = (mini: MiniSplitScene, pane: { w: number; h: number }) => {
+          const aspect = Math.max(0.35, pane.w / Math.max(1, pane.h));
+          mini.camera.aspect = aspect;
+          mini.camera.position.z = aspect < 1.0 ? 10.6 + (1.0 - aspect) * 6.5 : 10.2;
+          mini.camera.updateProjectionMatrix();
+        };
+        setPaneCam(splitLeft, vp.left);
+        setPaneCam(splitRight, vp.right);
+
+        renderer.setScissorTest(true);
+        renderer.setViewport(vp.left.x, vp.left.y, vp.left.w, vp.left.h);
+        renderer.setScissor(vp.left.x, vp.left.y, vp.left.w, vp.left.h);
+        renderer.render(splitLeft.scene, splitLeft.camera);
+
+        renderer.setViewport(vp.right.x, vp.right.y, vp.right.w, vp.right.h);
+        renderer.setScissor(vp.right.x, vp.right.y, vp.right.w, vp.right.h);
+        renderer.render(splitRight.scene, splitRight.camera);
+        renderer.setScissorTest(false);
+      } else {
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, cw, ch);
+        renderer.render(scene, camera);
+      }
 
       // Lightweight ~1 Hz FPS tracker & Adaptive DPR scaling
       const elapsedFrameMs = rawDt * 1000;
@@ -1745,6 +2045,8 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
+      disposeMiniSplit(splitLeft);
+      disposeMiniSplit(splitRight);
       assetLib.dispose();
       membraneNormalMap.dispose();
       vesselGeo.dispose();

@@ -8,12 +8,14 @@ import {
 } from '../data/bloodSystem';
 import { CheckCircle2, ShieldAlert, Play, Droplets } from 'lucide-react';
 import { ModalShell, ScrollableContentBox, useModalLayout } from './ModalShell';
+import { ColorPaletteMode } from '../utils/palette';
 
 interface TransfusionModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentRecipient: BloodType;
   currentDonor: BloodType | null;
+  colorPalette?: ColorPaletteMode;
   onRun3DTransfusion: (donor: BloodType, recipient: BloodType, compatible: boolean) => void;
 }
 
@@ -27,6 +29,7 @@ const TransfusionModalInner: React.FC<{
   compatible: boolean;
   conflicts: string[];
   activeTab: TransfusionTab;
+  colorPalette?: ColorPaletteMode;
 }> = ({
   selectedDonor,
   setSelectedDonor,
@@ -34,7 +37,8 @@ const TransfusionModalInner: React.FC<{
   setSelectedRecipient,
   compatible,
   conflicts,
-  activeTab
+  activeTab,
+  colorPalette = 'default',
 }) => {
   const { isCompactView } = useModalLayout();
   const donorSpec = BLOOD_DATA[selectedDonor];
@@ -48,9 +52,13 @@ const TransfusionModalInner: React.FC<{
       {showMatrix && (
         <div className="col-span-12 hud-card rounded-xl p-2 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-1 text-[9px] font-mono text-slate-400">
+            <div className="flex items-center justify-between mb-1 text-[9px] font-mono text-slate-400 gap-2 flex-wrap">
               <span>KLIK MATRIKS: DONOR (KOLOM) → RESIPIEN (BARIS)</span>
-              <span>✓ Aman · ✗ Lisis</span>
+              <span>
+                {colorPalette === 'okabe-ito'
+                  ? '✓ Biru = Aman · ✗ Oranye-Merah = Lisis'
+                  : '✓ Aman · ✗ Lisis'}
+              </span>
             </div>
 
             <div className="overflow-x-auto">
@@ -180,6 +188,7 @@ export const TransfusionModal: React.FC<TransfusionModalProps> = ({
   onClose,
   currentRecipient,
   currentDonor,
+  colorPalette = 'default',
   onRun3DTransfusion
 }) => {
   const [selectedDonor, setSelectedDonor] = useState<BloodType>(currentDonor || 'O-');
@@ -269,6 +278,7 @@ export const TransfusionModal: React.FC<TransfusionModalProps> = ({
         compatible={compatible}
         conflicts={conflicts}
         activeTab={activeTab}
+        colorPalette={colorPalette}
       />
     </ModalShell>
   );

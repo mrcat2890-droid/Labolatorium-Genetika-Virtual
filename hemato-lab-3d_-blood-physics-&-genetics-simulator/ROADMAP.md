@@ -73,13 +73,14 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
 - [x] **Mode Guru Tersembunyi** (`?guru=1`, `Shift + G`, tautan halus `Akses Guru` di `ModeSelectModal`): **`Salin Link Kelas`** (tanpa `guru=1`, memuat `mode`, `bt`, `donor`, `view`, `misi`) & **`Mode Presentasi`** (*Fullscreen* + *clicker* `← / → / PageUp / PageDown / Esc`).
 - [x] Audit Chrome DevTools desktop `1440×900` + mobile `390×844` (`id`/`name`/`autoComplete` ditambahkan pada input nama sertifikat): **`20/20` test PASS**, dan **`0 error / 0 warning / 0 issue`**.
 
-### Fase 5 — Aksesibilitas (`Okabe-Ito`) & *Dual Sample Split View*
-- [ ] **Palet Ramah Buta Warna `Okabe-Ito`**:
-  - Mengubah warna status transfusi (**Aman `#0072B2/#56B4E9`** vs **Lisis `#D55E00`**, peringatan **`#E69F00`**), epitop/reagen 3D (dengan pembeda bentuk kerucut/heksagon/kubah yang tetap tegas!), matriks transfusi `8×8`, serta label HUD.
-- [ ] **Dual Sample Split View (`1` `WebGLRenderer` via `setViewport` + `setScissor`)**:
+### Fase 5 — Aksesibilitas (`Okabe-Ito`) & *Dual Sample Split View* *(✅ Selesai)*
+- [x] **Palet Ramah Buta Warna `Okabe-Ito`** (`src/utils/palette.ts`, tombol `Okabe-Ito` di header, tersimpan di `localStorage`):
+  - Mengubah warna status transfusi (**Aman `#0072B2/#56B4E9`** vs **Lisis `#D55E00`**, peringatan **`#E69F00`**), epitop/reagen 3D (`▲` biru langit `#56B4E9`, `⬡` kuning `#F0E442`, `●` magenta RhD `#CC79A7` + perbaikan elevasi kubah RhD di atas membran bikonkaf Evans & Fung), matriks transfusi `8×8`, serta label/legenda HUD (`SUMUR 3: ANTI-D (Rh)` magenta).
+- [x] **Dual Sample Split View (`1` `WebGLRenderer` via `setViewport` + `setScissor`)** (`src/utils/splitView.ts`, `SplitViewOverlay.tsx`):
   - Preset **`Transfusi Aman (O− → A+) vs Lisis (AB+ → O−)`**.
   - Preset **`Golongan A+ vs B+`**.
-  - Auto-collapse panel/sheet; kiri–kanan di desktop/landscape, atas–bawah di HP portrait.
+  - Auto-collapse panel/sheet; kiri–kanan di desktop/landscape, atas–bawah di HP portrait (`<canvas> === 1` terverifikasi).
+- [x] Audit Chrome DevTools (`1440×900`, `390×844`, `360×640` header `358 === 358`): **`23/23` test PASS**, dan **`0 error / 0 warning / 0 issue`**.
 
 ### Fase 6 — Peningkatan Sains Mode Lab *(Riset Literatur Wajib Sebelum Coding)*
 - [ ] **Uji Silang *Reverse Typing* (Serum/Plasma)** melengkapi *Forward Typing* 3-sumur (`Sel A + Plasma Pasien` & `Sel B + Plasma Pasien`) untuk menjelaskan konfirmasi laboratorium bank darah standar.
@@ -103,6 +104,6 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
 | **Fase 2** | 6 Misi SMA + Kartu Analogi 3D + Lab Mini Mutasi `ABO / RHD` | ✅ Selesai |
 | **Fase 3** | Pecah `App.tsx` + UI HP/Landscape + `setViewOffset` + Adaptive DPR | ✅ Selesai |
 | **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Akses Guru Tersembunyi | ✅ Selesai |
-| **Fase 5** | Palet `Okabe-Ito` + Dual Sample Split View (1 `WebGLRenderer`) | ⏳ Belum dimulai |
+| **Fase 5** | Palet `Okabe-Ito` + Dual Sample Split View (1 `WebGLRenderer`) | ✅ Selesai |
 | **Fase 6** | *Reverse Typing* + Kurva Reologi SVG + Studio Ekspor `PNG/CSV/JSON` | ⏳ Belum dimulai |
 | **Fase 7** | PWA Offline + Audit Chrome 6 Rasio + `README`/`CHANGELOG` | ⏳ Belum dimulai |

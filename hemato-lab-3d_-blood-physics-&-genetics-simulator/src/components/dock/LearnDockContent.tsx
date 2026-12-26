@@ -84,9 +84,9 @@ export const LearnDockContent: React.FC<LearnDockContentProps> = ({
           <button
             type="button"
             onClick={() => onToggleReagent('antiD')}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+            className={`reagent-d-chip px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
               activeReagents.antiD
-                ? 'bg-emerald-600 text-white border-emerald-400'
+                ? 'is-active bg-emerald-600 text-white border-emerald-400'
                 : 'bg-slate-900 text-emerald-400 border-slate-800'
             }`}
           >

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ColorPaletteMode, HEMO_PALETTES } from '../utils/palette';
 
 /**
  * Generates an accurate mathematical Biconcave Discoid BufferGeometry (LatheGeometry)
@@ -93,9 +94,9 @@ export class HemoAssetLibrary {
     this.antigenBCapGeo.rotateX(Math.PI / 2);
     this.antigenBCapGeo.translate(0, 0.18, 0);
 
-    this.antigenDHelixGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.09, 10);
-    this.antigenDDomeGeo = new THREE.SphereGeometry(0.058, 12, 8);
-    this.antigenDDomeGeo.translate(0, 0.045, 0);
+    this.antigenDHelixGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.12, 10);
+    this.antigenDDomeGeo = new THREE.SphereGeometry(0.068, 12, 8);
+    this.antigenDDomeGeo.translate(0, 0.068, 0);
 
     // Antibody parts
     this.fcStemGeo = new THREE.CylinderGeometry(0.032, 0.038, 0.28, 10);
@@ -183,6 +184,28 @@ export class HemoAssetLibrary {
       roughness: 0.18,
       metalness: 0.72
     });
+  }
+
+  public applyPalette(mode: ColorPaletteMode) {
+    const p = HEMO_PALETTES[mode];
+    this.antigenAMat.color.set(p.antigenA.color);
+    this.antigenAMat.emissive.set(p.antigenA.emissive);
+    this.antigenBMat.color.set(p.antigenB.color);
+    this.antigenBMat.emissive.set(p.antigenB.emissive);
+    this.antigenDMat.color.set(p.antigenD.color);
+    this.antigenDMat.emissive.set(p.antigenD.emissive);
+
+    this.antiAMatFc.color.set(p.antigenA.fc);
+    this.antiAMatFab.color.set(p.antigenA.fab);
+    this.antiAMatFab.emissive.set(p.antigenA.fabEmissive);
+
+    this.antiBMatFc.color.set(p.antigenB.fc);
+    this.antiBMatFab.color.set(p.antigenB.fab);
+    this.antiBMatFab.emissive.set(p.antigenB.fabEmissive);
+
+    this.antiDMatFc.color.set(p.antigenD.fc);
+    this.antiDMatFab.color.set(p.antigenD.fab);
+    this.antiDMatFab.emissive.set(p.antigenD.fabEmissive);
   }
 
   public dispose() {
@@ -288,7 +311,7 @@ export function buildCompositeErythrocyteGroup(
       const side = j % 2 === 0 ? 1 : -1;
 
       const rhGroup = new THREE.Group();
-      rhGroup.position.set(Math.cos(phi) * rShoulder, side * 0.25, Math.sin(phi) * rShoulder);
+      rhGroup.position.set(Math.cos(phi) * rShoulder, side * 0.315, Math.sin(phi) * rShoulder);
       if (side < 0) {
         rhGroup.rotation.z = Math.PI;
       }

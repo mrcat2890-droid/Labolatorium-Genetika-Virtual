@@ -492,3 +492,100 @@
     max-height: min(82dvh, 320px);
   }
 }
+
+/* ==========================================================================
+   Okabe-Ito Color-Blind-Safe Palette Overrides (`data-palette="okabe-ito"`)
+   Safe / Compatible = Blue (#0072B2 / #56B4E9)
+   Lysis / Danger    = Vermilion (#D55E00)
+   Warning / Ag B    = Orange / Yellow (#E69F00 / #F0E442)
+   Antigen D / RhD   = Reddish Purple (#CC79A7) via `.reagent-d-chip`
+   ========================================================================== */
+[data-palette='okabe-ito'] .text-emerald-300,
+[data-palette='okabe-ito'] .text-emerald-400 {
+  color: #56b4e9;
+}
+[data-palette='okabe-ito'].theme-study .text-emerald-300,
+[data-palette='okabe-ito'].theme-study .text-emerald-400 {
+  color: #005587;
+}
+[data-palette='okabe-ito'] .bg-emerald-500\/20 {
+  background-color: rgba(0, 114, 178, 0.24);
+}
+[data-palette='okabe-ito'] .bg-emerald-600,
+[data-palette='okabe-ito'] .bg-emerald-700 {
+  background-color: #0072b2;
+}
+[data-palette='okabe-ito'] .bg-emerald-600:hover,
+[data-palette='okabe-ito'] .bg-emerald-700:hover {
+  background-color: #005c91;
+}
+[data-palette='okabe-ito'] .bg-emerald-950\/30 {
+  background-color: rgba(0, 114, 178, 0.16);
+}
+[data-palette='okabe-ito'] .border-emerald-500\/30,
+[data-palette='okabe-ito'] .border-emerald-500\/40,
+[data-palette='okabe-ito'] .border-emerald-400 {
+  border-color: rgba(86, 180, 233, 0.65);
+}
+
+[data-palette='okabe-ito'] .text-red-200,
+[data-palette='okabe-ito'] .text-red-300,
+[data-palette='okabe-ito'] .text-red-400,
+[data-palette='okabe-ito'] .text-red-500,
+[data-palette='okabe-ito'] .text-rose-300,
+[data-palette='okabe-ito'] .text-rose-400 {
+  color: #ff944d;
+}
+[data-palette='okabe-ito'].theme-study .text-red-200,
+[data-palette='okabe-ito'].theme-study .text-red-300,
+[data-palette='okabe-ito'].theme-study .text-red-400,
+[data-palette='okabe-ito'].theme-study .text-red-500,
+[data-palette='okabe-ito'].theme-study .text-rose-300,
+[data-palette='okabe-ito'].theme-study .text-rose-400 {
+  color: #a84900;
+}
+[data-palette='okabe-ito'] .bg-red-500\/15,
+[data-palette='okabe-ito'] .bg-red-500\/20,
+[data-palette='okabe-ito'] .bg-red-600\/20,
+[data-palette='okabe-ito'] .bg-red-600\/25 {
+  background-color: rgba(213, 94, 0, 0.22);
+}
+[data-palette='okabe-ito'] .bg-red-600 {
+  background-color: #d55e00;
+}
+[data-palette='okabe-ito'] .bg-red-600:hover {
+  background-color: #b84f00;
+}
+[data-palette='okabe-ito'] .bg-red-950\/35 {
+  background-color: rgba(213, 94, 0, 0.16);
+}
+[data-palette='okabe-ito'] .border-red-500,
+[data-palette='okabe-ito'] .border-red-500\/40,
+[data-palette='okabe-ito'] .border-red-400 {
+  border-color: rgba(213, 94, 0, 0.72);
+}
+
+[data-palette='okabe-ito'] .text-amber-300,
+[data-palette='okabe-ito'] .text-amber-400 {
+  color: #f0e442;
+}
+[data-palette='okabe-ito'].theme-study .text-amber-300,
+[data-palette='okabe-ito'].theme-study .text-amber-400 {
+  color: #8f5a00;
+}
+[data-palette='okabe-ito'] .bg-amber-500 {
+  background-color: #e69f00;
+}
+
+/* Explicit Anti-D / RhD marker using Okabe-Ito Reddish Purple (#CC79A7) */
+[data-palette='okabe-ito'] .reagent-d-chip {
+  color: #e2a2c4;
+}
+[data-palette='okabe-ito'].theme-study .reagent-d-chip {
+  color: #7c355d;
+}
+[data-palette='okabe-ito'] .reagent-d-chip.is-active {
+  background-color: #9c4e79;
+  border-color: #cc79a7;
+  color: #ffffff;
+}
