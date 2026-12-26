@@ -58,13 +58,14 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
 - [x] **Lab Mini Mutasi Gen `ABO & RHD`** (`src/components/study/AboMutationLab.tsx`): ubah alel **`Iᴬ / Iᴮ / i (c.261delG)`** dan **`RHD (DD / Dd / dd)`** secara interaktif (`18` kombinasi teruji unit test) untuk melihat perubahan **glikosiltransferase → gula terminal (`GalNAc / D-Gal / H-Antigen`) + epitop 3D langsung** di eritrosit!
 - [x] Audit Chrome DevTools `1440×900` + polesan kontras `.theme-study` (`bg-slate-900/70`, `bg-white/10`, badge `Fenotipe: AB+`, tombol `bg-emerald-700`), **`9/9` test PASS**, dan **`0 error / 0 warning / 0 issue`**.
 
-### Fase 3 — Modularisasi `App.tsx`, UI Khusus HP/Landscape & Performa Adaptif
-- [ ] Pecah `App.tsx` (`1.267` baris) ke `src/components/dock/*` (`dockTypes.ts`, `LearnDockContent.tsx`, `LabBloodTab.tsx`, `LabPhysicsTab.tsx`, `LabZoomTab.tsx`, `LabTriageTab.tsx`).
-- [ ] Buat **`MobileStudyShell.tsx`** & **`MobileShell.tsx`** untuk `≤ 768px` dan *short phone landscape* `≤ 500px`:
-  - *Quick-strip* 1-tap tanpa backdrop gelap + *bottom sheet* 2-detent (*half/full*) dengan gestur *swipe-down*.
+### Fase 3 — Modularisasi `App.tsx`, UI Khusus HP/Landscape & Performa Adaptif *(✅ Selesai)*
+- [x] Pecah `App.tsx` (`1.677` → modular ringkas) ke `src/components/dock/*` (`dockTypes.ts`, `LearnDockContent.tsx`, `LabBloodTab.tsx`, `LabPhysicsTab.tsx`, `LabZoomTab.tsx`, `LabTriageTab.tsx`).
+- [x] Buat **`MobileStudyShell.tsx`** & **`MobileShell.tsx`** untuk `≤ 768px` dan *short phone landscape* `≤ 500px`:
+  - *Quick-strip* 1-tap tanpa backdrop gelap + *bottom sheet* 2-detent (*half/full*) dengan gestur *swipe-down* + strip akses cepat `Aliran / 3-Sumur / Epitop / Genetika / Transfusi / PDB` di layar sempit.
   - **Mode Zen** (sembunyikan UI; keluar via tombol `Tampilkan UI` / `Esc`).
   - `setViewOffset` dinamis agar pembuluh, 3-sumur, & sel lock-on selalu berada di ruang terbuka.
-- [ ] Tier kualitas adaptif (**`Auto / Ultra / Sedang / Ringan`**) dengan `Adaptive DPR`, pengatur *shadow/particle trails*, & indikator **FPS ~1 Hz**.
+- [x] Tier kualitas adaptif (**`Auto / Ultra / Sedang / Ringan`**) di `src/utils/qualityTier.ts` dengan `Adaptive DPR`, pengatur *shadow/particle trails*, & indikator **FPS ~1 Hz** (`60 FPS` terverifikasi di Chrome DevTools).
+- [x] Audit 6 viewport (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`): **SEMUA PASS**, **`15/15` test PASS**, dan **`0 error / 0 warning / 0 issue`**.
 
 ### Fase 4 — Kuis Dinamis (18 Soal), Bukti Belajar PNG & Mode Guru Tersembunyi
 - [ ] Perluas kuis menjadi **Bank Kuis Dinamis (`StudyQuiz.tsx`, 18 soal)**: 12 soal konseptual (`ABO`, `RHD`, `IgM/IgG`, `C5b-9`, *RhoGAM*, `Band 3`) + 6 generator acak (membaca hasil uji 3-sumur, matriks kompatibilitas transfusi, Punnett `ABO+Rh`, & prediksi genotipe `c.261delG`/`c.796C>A`), sesi **`5 / 10 soal`**, progres `localStorage` *(tetap mempertahankan mode permainan Triage 3-sumur di Mode Lab!)*.
@@ -99,7 +100,7 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
 | :--- | :--- | :--- |
 | **Fase 1** | Setup `node_modules` + Koreksi `RHD`/`rs121912763` + `ModeSelectModal` + Kaca iOS | ✅ Selesai |
 | **Fase 2** | 6 Misi SMA + Kartu Analogi 3D + Lab Mini Mutasi `ABO / RHD` | ✅ Selesai |
-| **Fase 3** | Pecah `App.tsx` + UI HP/Landscape + `setViewOffset` + Adaptive DPR | ⏳ Belum dimulai |
+| **Fase 3** | Pecah `App.tsx` + UI HP/Landscape + `setViewOffset` + Adaptive DPR | ✅ Selesai |
 | **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Akses Guru Tersembunyi | ⏳ Belum dimulai |
 | **Fase 5** | Palet `Okabe-Ito` + Dual Sample Split View (1 `WebGLRenderer`) | ⏳ Belum dimulai |
 | **Fase 6** | *Reverse Typing* + Kurva Reologi SVG + Studio Ekspor `PNG/CSV/JSON` | ⏳ Belum dimulai |

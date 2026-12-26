@@ -34,13 +34,25 @@ import {
   GlassLevelType,
   buildBloodPlainNarration,
 } from './utils/learningMode';
+import { QualityTier, ScenePerfStats } from './utils/qualityTier';
+import { LabBloodTab } from './components/dock/LabBloodTab';
+import { LabPhysicsTab } from './components/dock/LabPhysicsTab';
+import { LabTriageTab } from './components/dock/LabTriageTab';
+import { LabZoomTab } from './components/dock/LabZoomTab';
+import { LearnDockContent } from './components/dock/LearnDockContent';
+import {
+  LabDockTab,
+  LearnDockTab,
+  MobileSheetDetent,
+} from './components/dock/dockTypes';
+import { MobileShell } from './components/MobileShell';
+import { MobileStudyShell } from './components/MobileStudyShell';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   BookOpen,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Dna,
+  Eye,
+  EyeOff,
   Target,
   Volume2,
   VolumeX,
@@ -48,7 +60,6 @@ import {
   ChevronUp,
   ZoomIn,
   ZoomOut,
-  RotateCcw,
   Crosshair,
   FlaskConical,
   Trophy,
@@ -57,6 +68,19 @@ import {
 
 const EXPERIENCE_MODE_KEY = 'hemato_experience_mode';
 const GLASS_LEVEL_KEY = 'hemato_glass_level';
+const QUALITY_TIER_KEY = 'hemato_quality_tier';
+
+function readStoredQualityTier(): QualityTier {
+  try {
+    const saved = localStorage.getItem(QUALITY_TIER_KEY);
+    if (saved === 'auto' || saved === 'ultra' || saved === 'medium' || saved === 'low') {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'auto';
+}
 
 function readStoredMode(): ExperienceMode {
   try {
@@ -124,12 +148,21 @@ export default function App() {
   const [cameraCommand, setCameraCommand] = useState<CameraCommand | null>(null);
   const [showGesturePad, setShowGesturePad] = useState<boolean>(false);
 
-  // Dock Collapse ("Cinema / Zen Mode")
+  // Dock Collapse ("Cinema / Zen Mode") & Adaptive Mobile Shells
   const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
-  const [dockTab, setDockTab] = useState<'blood' | 'physics' | 'zoom' | 'quiz'>('blood');
+  const [dockTab, setDockTab] = useState<LabDockTab>('blood');
+  const [zenMode, setZenMode] = useState<boolean>(false);
+  const [qualityTier, setQualityTier] = useState<QualityTier>(() => readStoredQualityTier());
+  const [perfStats, setPerfStats] = useState<ScenePerfStats | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(max-width: 768px), (max-height: 500px) and (orientation: landscape)').matches
+      : false,
+  );
+  const [mobileSheetDetent, setMobileSheetDetent] = useState<MobileSheetDetent>('closed');
 
   // Mode Belajar Fase 2 State (Guided Missions & ABO/RHD Mutation Mini-Lab)
-  const [learnTab, setLearnTab] = useState<'coba' | 'misi' | 'mutasi'>('coba');
+  const [learnTab, setLearnTab] = useState<LearnDockTab>('coba');
   const [missionIdx, setMissionIdx] = useState<number>(0);
   const [completedMissions, setCompletedMissions] = useState<number[]>([]);
   const [labAboGeno, setLabAboGeno] = useState<AboGenotype>('IAi');
@@ -205,6 +238,51 @@ export default function App() {
     } catch {
       // ignore storage errors
     }
+  }, []);
+
+  const handleQualityTierChange = useCallback((tier: QualityTier) => {
+    setQualityTier(tier);
+    try {
+      localStorage.setItem(QUALITY_TIER_KEY, tier);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleToggleReagent = useCallback((key: 'antiA' | 'antiB' | 'antiD') => {
+    setActiveReagents((r) => ({ ...r, [key]: !r[key] }));
+  }, []);
+
+  const handleClearSample = useCallback(() => {
+    setActiveReagents({ antiA: false, antiB: false, antiD: false });
+    setDonorBloodType(null);
+    setTriggerHemolysis(false);
+  }, []);
+
+  const handleSelectBloodType = useCallback((bt: BloodType) => {
+    setBloodType(bt);
+    setDonorBloodType(null);
+    setTriggerHemolysis(false);
+  }, []);
+
+  const handleToggleHemolysis = useCallback(() => {
+    setTriggerHemolysis((prev) => {
+      const next = !prev;
+      if (next) {
+        setActiveReagents({ antiA: true, antiB: true, antiD: true });
+        soundEngine.playLysisAlert();
+      }
+      return next;
+    });
+  }, []);
+
+  // Track mobile breakpoint (<=768px OR short phone landscape <=500px tall)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 768px), (max-height: 500px) and (orientation: landscape)');
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
   }, []);
 
   const handleApplyStudyMission = useCallback((mission: BloodStudyMission) => {
@@ -324,11 +402,17 @@ export default function App() {
         soundEngine.playZoomSound(1);
         return;
       }
-      if (e.code === 'KeyH' && openModal === null) {
-        setDockCollapsed((prev) => !prev);
+      if (e.code === 'KeyH' && openModal === null && !zenMode) {
+        if (isMobileViewport) {
+          setMobileSheetDetent((prev) => (prev === 'closed' ? 'half' : 'closed'));
+        } else {
+          setDockCollapsed((prev) => !prev);
+        }
       }
       if (e.code === 'Escape') {
-        if (openModal !== null) {
+        if (zenMode) {
+          setZenMode(false);
+        } else if (openModal !== null) {
           setOpenModal(null);
         } else if (selectedCell !== null) {
           sendCameraCommand('reset');
@@ -337,7 +421,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [shellState, openModal, selectedCell, sendCameraCommand]);
+  }, [shellState, openModal, selectedCell, zenMode, isMobileViewport, sendCameraCommand]);
 
   const currentSpec = BLOOD_DATA[bloodType];
   const wellAgglutination = {
@@ -354,6 +438,21 @@ export default function App() {
     activeReagents,
     triggerHemolysis,
   );
+  const viewportTopInsetPx = showModeGate || zenMode ? 0 : isMobileViewport ? 56 : 74;
+  const viewportBottomInsetPx =
+    showModeGate || zenMode
+      ? 0
+      : isMobileViewport
+        ? mobileSheetDetent === 'full'
+          ? 340
+          : mobileSheetDetent === 'half'
+            ? 240
+            : 60
+        : dockCollapsed
+          ? 42
+          : isLearnMode
+            ? 148
+            : 164;
   const modeSwitch = (
     <div
       role="group"
@@ -415,6 +514,10 @@ export default function App() {
         cameraCommand={cameraCommand}
         isInspectorOpen={openModal !== null}
         themeMode={activeVisualTheme}
+        qualityTier={qualityTier}
+        viewportTopInsetPx={viewportTopInsetPx}
+        viewportBottomInsetPx={viewportBottomInsetPx}
+        onPerfUpdate={setPerfStats}
         onSelectCell={setSelectedCell}
         onMetricsUpdate={setMetrics}
       />
@@ -474,7 +577,19 @@ export default function App() {
       )}
 
       {/* 4. ACTIVE SIMULATION HUD OVERLAY (Pointer-events-none wrapper, >=85% unobstructed viewport) */}
-      {shellState === 'active' && (
+      {shellState === 'active' && zenMode && (
+        <button
+          type="button"
+          data-testid="zen-exit-btn"
+          onClick={() => setZenMode(false)}
+          aria-label="Keluar dari Mode Zen"
+          className="hud-surface fixed bottom-[calc(0.875rem+env(safe-area-inset-bottom))] right-4 z-40 min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold text-white cursor-pointer"
+        >
+          <Eye className="w-4 h-4 text-sky-400" aria-hidden="true" />
+          <span>Tampilkan UI</span>
+        </button>
+      )}
+      {shellState === 'active' && !zenMode && (
         <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between">
           <div>
             {/* TOP BAR CONTRACT: 3 Zones (Brand | Concise Nav Links | Primary Actions) */}
@@ -502,8 +617,8 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Zone 2: Concise Single-Line Navigation Links */}
-              <nav className="flex items-center gap-2 md:gap-4 text-xs font-medium text-slate-300 overflow-x-auto">
+              {/* Zone 2: Concise Single-Line Navigation Links (clean invisible scrollbar on landscape; compact strip in mobile sheets) */}
+              <nav className="hidden sm:flex items-center gap-2 md:gap-4 text-xs font-medium text-slate-300 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0">
                 <button
                   onClick={() => {
                     setViewMode('vessel');
@@ -777,7 +892,93 @@ export default function App() {
             )}
           </AnimatePresence>
 
-          {/* BOTTOM ZONE: Slide Wells Strip + Gesture Pad + Unified Collapsible Dock */}
+          {/* BOTTOM ZONE: Desktop/Tablet Collapsible Dock vs Mobile Non-Blocking Quick-Strip & 2-Detent Sheet */}
+          {isMobileViewport ? (
+            isLearnMode ? (
+              <MobileStudyShell
+                bloodType={bloodType}
+                activeReagents={activeReagents}
+                learnNarration={learnNarration}
+                learnTab={learnTab}
+                detent={mobileSheetDetent}
+                glassLevel={glassLevel}
+                missionIdx={missionIdx}
+                completedMissions={completedMissions}
+                labAboGeno={labAboGeno}
+                labRhGeno={labRhGeno}
+                onDetentChange={setMobileSheetDetent}
+                onLearnTabChange={setLearnTab}
+                onGlassLevelChange={handleGlassLevelChange}
+                onExperienceModeChange={handleExperienceModeChange}
+                onSelectBloodType={handleSelectBloodType}
+                onToggleReagent={handleToggleReagent}
+                onRunWellsTest={() => {
+                  setViewMode('wells');
+                  setZoomPreset('100x');
+                  handleRunForwardTypingTest();
+                }}
+                onMissionIdxChange={setMissionIdx}
+                onApplyMission={handleApplyStudyMission}
+                onChangeGenotype={handleApplyAboRhdMutation}
+                onFocusEpitopes={() => {
+                  setViewMode('inspector');
+                  setZoomPreset('10000x');
+                }}
+                onToggleZen={() => setZenMode(true)}
+                onSelectView={(v) => {
+                  setViewMode(v);
+                  if (v === 'inspector') setZoomPreset('10000x');
+                }}
+                onOpenModal={(m) => setOpenModal(m)}
+              />
+            ) : (
+              <MobileShell
+                bloodType={bloodType}
+                donorBloodType={donorBloodType}
+                activeReagents={activeReagents}
+                flowSpeedMultiplier={flowSpeedMultiplier}
+                shearStressLevel={shearStressLevel}
+                oxygenationLevel={oxygenationLevel}
+                showParticleTrails={showParticleTrails}
+                triggerHemolysis={triggerHemolysis}
+                zoomPreset={zoomPreset}
+                metrics={metrics}
+                qualityTier={qualityTier}
+                perfStats={perfStats}
+                activeTab={dockTab}
+                detent={mobileSheetDetent}
+                quizActive={quizActive}
+                quizRound={quizRound}
+                quizScore={quizScore}
+                quizStreak={quizStreak}
+                quizFeedback={quizFeedback}
+                onDetentChange={setMobileSheetDetent}
+                onTabChange={setDockTab}
+                onExperienceModeChange={handleExperienceModeChange}
+                onSelectBloodType={handleSelectBloodType}
+                onToggleReagent={handleToggleReagent}
+                onRunForwardTypingTest={handleRunForwardTypingTest}
+                onClearSample={handleClearSample}
+                onFlowSpeedChange={setFlowSpeedMultiplier}
+                onShearStressChange={setShearStressLevel}
+                onOxygenationChange={setOxygenationLevel}
+                onToggleParticleTrails={() => setShowParticleTrails((p) => !p)}
+                onToggleHemolysis={handleToggleHemolysis}
+                onQualityTierChange={handleQualityTierChange}
+                onSelectZoom={setZoomPreset}
+                onCameraCommand={sendCameraCommand}
+                onStartQuiz={startClinicalQuizGame}
+                onSubmitQuizAnswer={submitQuizAnswer}
+                onNextQuizPatient={nextQuizPatient}
+                onToggleZen={() => setZenMode(true)}
+                onSelectView={(v) => {
+                  setViewMode(v);
+                  if (v === 'inspector') setZoomPreset('10000x');
+                }}
+                onOpenModal={(m) => setOpenModal(m)}
+              />
+            )
+          ) : (
           <div className="w-full max-w-[1140px] mx-auto px-3 pb-2.5 flex flex-col items-center pointer-events-none">
             {/* 3D SLIDE WELLS COMPACT STRIP (Anchored neatly above dock when in 'wells' mode) */}
             {viewMode === 'wells' && (
@@ -928,6 +1129,16 @@ export default function App() {
               >
                 <Compass className="w-3.5 h-3.5" /> Gimbal Gestur 3D
               </button>
+
+              <button
+                type="button"
+                data-testid="zen-mode-btn"
+                onClick={() => setZenMode(true)}
+                aria-label="Aktifkan Mode Zen"
+                className="hud-surface px-3 py-1 rounded-t-xl border-b-0 text-[11px] font-mono text-slate-300 hover:text-white flex items-center gap-1.5 cursor-pointer"
+              >
+                <EyeOff className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" /> Zen
+              </button>
             </div>
 
             {!dockCollapsed && isLearnMode && (
@@ -999,11 +1210,7 @@ export default function App() {
                         <button
                           key={bt}
                           type="button"
-                          onClick={() => {
-                            setBloodType(bt);
-                            setDonorBloodType(null);
-                            setTriggerHemolysis(false);
-                          }}
+                          onClick={() => handleSelectBloodType(bt)}
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer ${
                             bloodType === bt
                               ? 'bg-red-600 text-white'
@@ -1023,188 +1230,34 @@ export default function App() {
                   )}
                 </div>
 
-                {learnTab === 'coba' && (
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-                    <div className="md:col-span-6 flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveReagents((r) => ({ ...r, antiA: !r.antiA }));
-                        }}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                          activeReagents.antiA
-                            ? 'bg-sky-600 text-white border-sky-400'
-                            : 'bg-slate-900 text-sky-400 border-slate-800'
-                        }`}
-                      >
-                        {activeReagents.antiA ? '✓ Anti-A' : '+ Anti-A'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveReagents((r) => ({ ...r, antiB: !r.antiB }));
-                        }}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                          activeReagents.antiB
-                            ? 'bg-amber-500 text-slate-950 border-amber-300'
-                            : 'bg-slate-900 text-amber-400 border-slate-800'
-                        }`}
-                      >
-                        {activeReagents.antiB ? '✓ Anti-B' : '+ Anti-B'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveReagents((r) => ({ ...r, antiD: !r.antiD }));
-                        }}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                          activeReagents.antiD
-                            ? 'bg-emerald-600 text-white border-emerald-400'
-                            : 'bg-slate-900 text-emerald-400 border-slate-800'
-                        }`}
-                      >
-                        {activeReagents.antiD ? '✓ Anti-D' : '+ Anti-D'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setViewMode('wells');
-                          setZoomPreset('100x');
-                          handleRunForwardTypingTest();
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold cursor-pointer"
-                      >
-                        <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Uji 3-Sumur</span>
-                      </button>
-                    </div>
-
-                    <div
-                      role="status"
-                      aria-live="polite"
-                      data-testid="learn-narration"
-                      className="md:col-span-6 hud-card rounded-xl px-3 py-2 space-y-0.5"
-                    >
-                      <div
-                        className={`text-xs font-bold ${
-                          learnNarration.tone === 'rose'
-                            ? 'text-red-400'
-                            : learnNarration.tone === 'amber'
-                              ? 'text-amber-400'
-                              : 'text-emerald-400'
-                        }`}
-                      >
-                        {learnNarration.headline}
-                      </div>
-                      <p className="text-[11px] leading-snug text-slate-300">
-                        {learnNarration.body}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {learnTab === 'misi' && (() => {
-                  const mission = BLOOD_STUDY_MISSIONS[missionIdx] ?? BLOOD_STUDY_MISSIONS[0];
-                  const isDone = completedMissions.includes(mission.id);
-                  return (
-                    <div
-                      data-testid="study-missions-panel"
-                      className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center"
-                    >
-                      <div className="md:col-span-7 space-y-1.5">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {BLOOD_STUDY_MISSIONS.map((m, idx) => {
-                            const active = idx === missionIdx;
-                            const done = completedMissions.includes(m.id);
-                            return (
-                              <button
-                                key={m.id}
-                                type="button"
-                                data-mission-btn={m.id}
-                                aria-pressed={active}
-                                onClick={() => setMissionIdx(idx)}
-                                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-mono font-bold border cursor-pointer ${
-                                  active
-                                    ? 'bg-sky-600 text-white border-sky-400'
-                                    : done
-                                      ? 'bg-emerald-600/20 text-emerald-300 border-emerald-500/40'
-                                      : 'bg-slate-900/70 text-slate-300 border-slate-700/70'
-                                }`}
-                              >
-                                {done && <CheckCircle2 className="w-3 h-3" aria-hidden="true" />}
-                                <span>{m.id}</span>
-                              </button>
-                            );
-                          })}
-                          <span className="px-2 py-0.5 rounded-full font-mono text-[9.5px] bg-amber-500/20 border border-amber-400/35 text-amber-300">
-                            {mission.badge}
-                          </span>
-                        </div>
-                        <div className="text-xs font-bold text-white">
-                          Misi {mission.id}: {mission.title}
-                        </div>
-                        <p className="text-[11px] text-slate-300 leading-snug">
-                          {mission.goal}
-                        </p>
-                      </div>
-
-                      <div className="md:col-span-5 hud-card rounded-xl px-3 py-2 space-y-2">
-                        <p className="text-[10.5px] leading-snug text-slate-300">
-                          <strong className="text-emerald-400">Inti:</strong> {mission.takeaway}
-                        </p>
-                        <div className="flex items-center justify-between gap-1.5">
-                          <button
-                            type="button"
-                            disabled={missionIdx === 0}
-                            onClick={() => setMissionIdx((i) => Math.max(0, i - 1))}
-                            className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-slate-900 text-slate-200 border border-slate-700 text-[10.5px] disabled:opacity-40 cursor-pointer"
-                          >
-                            <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Prev</span>
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="apply-mission-btn"
-                            onClick={() => handleApplyStudyMission(mission)}
-                            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
-                          >
-                            <Target className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{isDone ? 'Ulangi Misi' : 'Jalankan Misi'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={missionIdx === BLOOD_STUDY_MISSIONS.length - 1}
-                            onClick={() =>
-                              setMissionIdx((i) => Math.min(BLOOD_STUDY_MISSIONS.length - 1, i + 1))
-                            }
-                            className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-slate-900 text-slate-200 border border-slate-700 text-[10.5px] disabled:opacity-40 cursor-pointer"
-                          >
-                            <span>Next</span>
-                            <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {learnTab === 'mutasi' && (
-                  <AboMutationLab
-                    aboGeno={labAboGeno}
-                    rhGeno={labRhGeno}
-                    onChangeGenotype={handleApplyAboRhdMutation}
-                    onFocusEpitopes={() => {
-                      setViewMode('inspector');
-                      setZoomPreset('10000x');
-                    }}
-                  />
-                )}
+                <LearnDockContent
+                  learnTab={learnTab}
+                  bloodType={bloodType}
+                  activeReagents={activeReagents}
+                  learnNarration={learnNarration}
+                  missionIdx={missionIdx}
+                  completedMissions={completedMissions}
+                  labAboGeno={labAboGeno}
+                  labRhGeno={labRhGeno}
+                  onMissionIdxChange={setMissionIdx}
+                  onToggleReagent={handleToggleReagent}
+                  onRunWellsTest={() => {
+                    setViewMode('wells');
+                    setZoomPreset('100x');
+                    handleRunForwardTypingTest();
+                  }}
+                  onApplyMission={handleApplyStudyMission}
+                  onChangeGenotype={handleApplyAboRhdMutation}
+                  onFocusEpitopes={() => {
+                    setViewMode('inspector');
+                    setZoomPreset('10000x');
+                  }}
+                />
               </div>
             )}
 
             {!dockCollapsed && !isLearnMode && (
               <div className="hud-surface w-full rounded-2xl p-2 md:p-3 space-y-2 max-h-[28vh] sm:max-h-none overflow-y-auto overscroll-contain pointer-events-auto">
-                {/* Dock Sub-Navigation Tabs + Quick Legend */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
                   <div className="flex items-center gap-1.5 overflow-x-auto">
                     {modeSwitch}
@@ -1256,7 +1309,6 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* Epitope 3D Legend */}
                   <div className="hidden xl:flex items-center gap-3 text-[11px] font-mono text-slate-400">
                     <span>▲ Biru: Antigen A (GalNAc)</span>
                     <span>⬡ Emas: Antigen B (D-Gal)</span>
@@ -1264,365 +1316,59 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* TAB 1: BLOOD TYPE & REAGENT DROP CONTROLS */}
                 {dockTab === 'blood' && (
-                  <div className="flex flex-wrap items-center justify-between gap-4">
-                    {/* 8 Blood Type Buttons */}
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-mono text-slate-400 mr-1">Darah:</span>
-                      {BT_ORDER.map((bt) => (
-                        <button
-                          key={bt}
-                          onClick={() => {
-                            setBloodType(bt);
-                            setDonorBloodType(null);
-                            setTriggerHemolysis(false);
-                          }}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                            bloodType === bt
-                              ? 'bg-red-600 text-white shadow-sm scale-105'
-                              : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
-                          }`}
-                        >
-                          {bt}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* 3 Reagent Toggles + Forward Typing Run */}
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        onClick={() => {
-                          setActiveReagents((r) => ({ ...r, antiA: !r.antiA }));
-                          soundEngine.playDropSound(0);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer ${
-                          activeReagents.antiA
-                            ? 'bg-sky-600 text-white border-sky-400'
-                            : 'bg-slate-900 text-sky-400 border-slate-800 hover:border-sky-500/50'
-                        }`}
-                      >
-                        {activeReagents.antiA ? '✓ Serum Anti-A' : '+ Serum Anti-A'}
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setActiveReagents((r) => ({ ...r, antiB: !r.antiB }));
-                          soundEngine.playDropSound(0);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer ${
-                          activeReagents.antiB
-                            ? 'bg-amber-500 text-slate-950 border-amber-300'
-                            : 'bg-slate-900 text-amber-400 border-slate-800 hover:border-amber-500/50'
-                        }`}
-                      >
-                        {activeReagents.antiB ? '✓ Serum Anti-B' : '+ Serum Anti-B'}
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setActiveReagents((r) => ({ ...r, antiD: !r.antiD }));
-                          soundEngine.playDropSound(0);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer ${
-                          activeReagents.antiD
-                            ? 'bg-emerald-600 text-white border-emerald-400'
-                            : 'bg-slate-900 text-emerald-400 border-slate-800 hover:border-emerald-500/50'
-                        }`}
-                      >
-                        {activeReagents.antiD ? '✓ Serum Anti-D' : '+ Serum Anti-D'}
-                      </button>
-
-                      <button
-                        onClick={handleRunForwardTypingTest}
-                        className="px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-display font-bold tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <FlaskConical className="w-3.5 h-3.5" /> Uji Aglutinasi 3-Sumur
-                      </button>
-
-                      {(activeReagents.antiA || activeReagents.antiB || activeReagents.antiD || donorBloodType) && (
-                        <button
-                          onClick={() => {
-                            setActiveReagents({ antiA: false, antiB: false, antiD: false });
-                            setDonorBloodType(null);
-                            setTriggerHemolysis(false);
-                          }}
-                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-mono cursor-pointer"
-                        >
-                          Bersihkan
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  <LabBloodTab
+                    bloodType={bloodType}
+                    donorBloodType={donorBloodType}
+                    activeReagents={activeReagents}
+                    onSelectBloodType={handleSelectBloodType}
+                    onToggleReagent={handleToggleReagent}
+                    onRunForwardTypingTest={handleRunForwardTypingTest}
+                    onClearSample={handleClearSample}
+                  />
                 )}
 
-                {/* TAB 2: CANNON.JS HEMODYNAMICS & CUSTOM SHADER PARAMETERS */}
                 {dockTab === 'physics' && (
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-5 gap-3.5 items-center">
-                      <div>
-                        <div className="flex justify-between text-xs font-mono mb-1">
-                          <span className="text-slate-400">Kecepatan Aliran:</span>
-                          <span className="text-white font-bold">{flowSpeedMultiplier.toFixed(1)}x</span>
-                        </div>
-                        <input
-                          type="range"
-                          min="0.1"
-                          max="2.5"
-                          step="0.1"
-                          value={flowSpeedMultiplier}
-                          onChange={(e) => setFlowSpeedMultiplier(parseFloat(e.target.value))}
-                          className="w-full accent-red-500 cursor-pointer"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="flex justify-between text-xs font-mono mb-1">
-                          <span className="text-slate-400">Deformasi Geser (Shear):</span>
-                          <span className="text-white font-bold">{Math.round(shearStressLevel * 100)}%</span>
-                        </div>
-                        <input
-                          type="range"
-                          min="0.0"
-                          max="1.0"
-                          step="0.05"
-                          value={shearStressLevel}
-                          onChange={(e) => setShearStressLevel(parseFloat(e.target.value))}
-                          className="w-full accent-sky-500 cursor-pointer"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="flex justify-between text-xs font-mono mb-1">
-                          <span className="text-slate-400">Saturasi Oksigen (SpO₂):</span>
-                          <span className="text-white font-bold">{Math.round(oxygenationLevel * 100)}%</span>
-                        </div>
-                        <input
-                          type="range"
-                          min="0.2"
-                          max="1.0"
-                          step="0.05"
-                          value={oxygenationLevel}
-                          onChange={(e) => setOxygenationLevel(parseFloat(e.target.value))}
-                          className="w-full accent-emerald-500 cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="flex flex-col justify-end">
-                        <button
-                          onClick={() => {
-                            setShowParticleTrails((prev) => !prev);
-                            soundEngine.playZoomSound(1);
-                          }}
-                          className={`w-full py-2 px-3 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer whitespace-nowrap ${
-                            showParticleTrails
-                              ? 'bg-sky-600 text-white border-sky-400'
-                              : 'bg-slate-900 text-sky-400 border-sky-500/30 hover:bg-slate-800'
-                          }`}
-                          title="Biru Sian = Aliran Laminar Poiseuille · Oranye/Merah = Pusaran Turbulen & Aglutinasi"
-                        >
-                          {showParticleTrails ? '✓ Particle Trails: ON' : 'Particle Trails: OFF'}
-                        </button>
-                      </div>
-
-                      <div className="flex flex-col justify-end">
-                        <button
-                          onClick={() => {
-                            const next = !triggerHemolysis;
-                            setTriggerHemolysis(next);
-                            if (next) {
-                              setActiveReagents({ antiA: true, antiB: true, antiD: true });
-                              soundEngine.playLysisAlert();
-                            }
-                          }}
-                          className={`w-full py-2 px-3 rounded-lg text-xs font-mono font-bold border transition-colors cursor-pointer whitespace-nowrap ${
-                            triggerHemolysis
-                              ? 'bg-red-600 text-white border-red-400'
-                              : 'bg-slate-900 text-red-400 border-red-500/30 hover:bg-red-950/50'
-                          }`}
-                        >
-                          {triggerHemolysis
-                            ? '⚡ Lisis Komplemen Aktif'
-                            : 'Simulasikan Lisis (MAC)'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* REAL-TIME HEMODYNAMICS BIOPHYSICS PANEL */}
-                    <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-[11px] font-display font-bold text-sky-400 tracking-wider">
-                          HEMODYNAMICS
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                            metrics.flowRegime === 'TURBULENT'
-                              ? 'bg-red-950/80 text-red-400 border border-red-500/40'
-                              : metrics.flowRegime === 'TRANSITIONAL'
-                              ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40'
-                              : 'bg-emerald-950/80 text-emerald-400 border border-emerald-500/40'
-                          }`}
-                        >
-                          {metrics.flowRegime === 'TURBULENT'
-                            ? '⚡ TURBULENT / VORTEX'
-                            : metrics.flowRegime === 'TRANSITIONAL'
-                            ? '≈ TRANSITIONAL FLOW'
-                            : 'LAMINAR POISEUILLE'}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-4 text-slate-300">
-                        <div title="Bilangan Reynolds (Re = ρ·v·D / μ) — Mengukur rasio gaya inersia terhadap gaya viskos">
-                          <span className="text-slate-400">Reynolds (Re): </span>
-                          <strong
-                            className={
-                              metrics.reynoldsNumber > 310
-                                ? 'text-red-400'
-                                : metrics.reynoldsNumber > 180
-                                ? 'text-amber-300'
-                                : 'text-sky-300'
-                            }
-                          >
-                            {metrics.reynoldsNumber}
-                          </strong>
-                        </div>
-
-                        <span className="text-slate-700">|</span>
-
-                        <div title="Tegangan Geser Dinding Endotel (Wall Shear Stress, τ_w = 4·μ·v / R)">
-                          <span className="text-slate-400">Wall Shear Stress (WSS): </span>
-                          <strong className="text-amber-300">
-                            {metrics.wallShearStressDynCm2.toFixed(1)} dyn/cm²
-                          </strong>{' '}
-                          <span className="text-slate-500">
-                            ({metrics.wallShearStressPa.toFixed(2)} Pa)
-                          </span>
-                        </div>
-
-                        <span className="text-slate-700">|</span>
-
-                        <div title="Viskositas Darah Non-Newtonian (Model Casson / Carreau-Yasuda dipengaruhi SpO₂, laju geser, dan aglutinasi)">
-                          <span className="text-slate-400">Viskositas Darah (μ): </span>
-                          <strong className="text-emerald-300">
-                            {metrics.bloodViscosityCp.toFixed(2)} cP
-                          </strong>{' '}
-                          <span className="text-slate-500">(mPa·s)</span>
-                        </div>
-
-                        <span className="text-slate-700">|</span>
-
-                        <div title="Laju Geser Vaskular (Shear Rate γ̇)">
-                          <span className="text-slate-400">Shear Rate (γ̇): </span>
-                          <strong className="text-white">{metrics.shearRateInverseSec} s⁻¹</strong>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                  <LabPhysicsTab
+                    flowSpeedMultiplier={flowSpeedMultiplier}
+                    shearStressLevel={shearStressLevel}
+                    oxygenationLevel={oxygenationLevel}
+                    showParticleTrails={showParticleTrails}
+                    triggerHemolysis={triggerHemolysis}
+                    metrics={metrics}
+                    qualityTier={qualityTier}
+                    perfStats={perfStats}
+                    onFlowSpeedChange={setFlowSpeedMultiplier}
+                    onShearStressChange={setShearStressLevel}
+                    onOxygenationChange={setOxygenationLevel}
+                    onToggleParticleTrails={() => setShowParticleTrails((p) => !p)}
+                    onToggleHemolysis={handleToggleHemolysis}
+                    onQualityTierChange={handleQualityTierChange}
+                  />
                 )}
 
-                {/* TAB 3: OPTICAL ZOOM PRESETS & CELLULAR GESTURE CONTROLS */}
                 {dockTab === 'zoom' && (
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-mono text-slate-400">Perbesaran Mikroskop:</span>
-                      {(
-                        [
-                          { id: '100x', label: '100x Makro Pembuluh' },
-                          { id: '400x', label: '400x Suspensi Seluler' },
-                          { id: '1000x', label: '1000x Imersi Klaster' },
-                          { id: '10000x', label: '10.000x Epitop Molekuler' }
-                        ] as { id: ZoomPreset; label: string }[]
-                      ).map((z) => (
-                        <button
-                          key={z.id}
-                          onClick={() => {
-                            setZoomPreset(z.id);
-                            soundEngine.playZoomSound(
-                              ['100x', '400x', '1000x', '10000x'].indexOf(z.id)
-                            );
-                          }}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer ${
-                            zoomPreset === z.id
-                              ? 'bg-sky-600 text-white'
-                              : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
-                          }`}
-                        >
-                          {z.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => sendCameraCommand('lock-cell')}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-300 text-xs font-mono flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Crosshair className="w-3.5 h-3.5" /> Kunci Eritrosit Terdekat
-                      </button>
-                      <button
-                        onClick={() => sendCameraCommand('reset')}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-mono flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" /> Reset Sudut Pandang
-                      </button>
-                    </div>
-                  </div>
+                  <LabZoomTab
+                    zoomPreset={zoomPreset}
+                    onSelectZoom={setZoomPreset}
+                    onCameraCommand={sendCameraCommand}
+                  />
                 )}
 
-                {/* TAB 4: CLINICAL TRIAGE QUIZ GAME MODE */}
                 {dockTab === 'quiz' && (
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-4 text-xs font-mono">
-                      <span>
-                        Pasien: <strong className="text-white">{quizRound}/5</strong>
-                      </span>
-                      <span>
-                        Skor: <strong className="text-amber-400">{quizScore}</strong>
-                      </span>
-                      <span>
-                        Streak: <strong className="text-emerald-400">{quizStreak}x</strong>
-                      </span>
-                    </div>
-
-                    {!quizFeedback ? (
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-mono text-amber-300 mr-1">
-                          Identifikasi Golongan Darah:
-                        </span>
-                        {BT_ORDER.map((bt) => (
-                          <button
-                            key={bt}
-                            onClick={() => submitQuizAnswer(bt)}
-                            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-amber-500 hover:text-slate-950 text-white border border-slate-700 text-xs font-mono font-bold transition-colors cursor-pointer"
-                          >
-                            {bt}
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={`text-xs font-mono font-bold ${
-                            quizFeedback.correct ? 'text-emerald-400' : 'text-red-400'
-                          }`}
-                        >
-                          {quizFeedback.correct
-                            ? `✓ TEPAT! Sampel adalah ${quizFeedback.actual}`
-                            : `✗ SALAH (Tebakan: ${quizFeedback.guessed}). Sampel sebenarnya: ${quizFeedback.actual}`}
-                        </span>
-                        <button
-                          onClick={nextQuizPatient}
-                          className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-display font-bold cursor-pointer"
-                        >
-                          {quizRound >= 5 ? 'Lihat Hasil Akhir' : 'Pasien Berikutnya →'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  <LabTriageTab
+                    quizRound={quizRound}
+                    quizScore={quizScore}
+                    quizStreak={quizStreak}
+                    quizFeedback={quizFeedback}
+                    onSubmitAnswer={submitQuizAnswer}
+                    onNextPatient={nextQuizPatient}
+                  />
                 )}
               </div>
             )}
           </div>
+          )}
         </div>
       )}
 

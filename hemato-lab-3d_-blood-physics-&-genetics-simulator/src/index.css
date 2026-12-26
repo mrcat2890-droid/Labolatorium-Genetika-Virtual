@@ -476,3 +476,19 @@
     display: none;
   }
 }
+
+/* Mobile 2-detent non-blocking bottom sheet */
+.mobile-sheet.is-half {
+  max-height: min(46dvh, 380px);
+}
+.mobile-sheet.is-full {
+  max-height: min(74dvh, 580px);
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .mobile-sheet.is-half {
+    max-height: min(56dvh, 224px);
+  }
+  .mobile-sheet.is-full {
+    max-height: min(82dvh, 320px);
+  }
+}

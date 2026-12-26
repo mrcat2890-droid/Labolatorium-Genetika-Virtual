@@ -6,6 +6,12 @@ import * as CANNON from 'cannon-es';
 import gsap from 'gsap';
 import { BLOOD_DATA, BloodType } from '../data/bloodSystem';
 import {
+  QualityTier,
+  ScenePerfStats,
+  computeAdaptiveCameraOffsetY,
+  resolveQualityConfig,
+} from '../utils/qualityTier';
+import {
   createErythrocyteMaterial,
   createMembraneNormalTexture,
   createVesselWallMaterial,
@@ -70,6 +76,10 @@ interface BloodSimulationSceneProps {
   cameraCommand: CameraCommand | null;
   isInspectorOpen?: boolean;
   themeMode?: 'learn' | 'lab';
+  qualityTier?: QualityTier;
+  viewportTopInsetPx?: number;
+  viewportBottomInsetPx?: number;
+  onPerfUpdate?: (perf: ScenePerfStats) => void;
   onSelectCell: (telemetry: SelectedCellTelemetry | null) => void;
   onMetricsUpdate: (metrics: SimulationMetrics) => void;
 }
@@ -119,6 +129,10 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
   cameraCommand,
   isInspectorOpen = false,
   themeMode = 'lab',
+  qualityTier = 'auto',
+  viewportTopInsetPx = 0,
+  viewportBottomInsetPx = 0,
+  onPerfUpdate,
   onSelectCell,
   onMetricsUpdate
 }) => {
@@ -145,6 +159,9 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     zoomPreset,
     isInspectorOpen,
     themeMode,
+    qualityTier,
+    viewportTopInsetPx,
+    viewportBottomInsetPx,
     selectedCellId: null as number | null,
     cameraTargetGoal: new THREE.Vector3(0, 0, 0),
     cameraDistanceGoal: 11.5 * getAspectDistMultiplier(),
@@ -154,6 +171,9 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
   });
 
   const updateViewFramingRef = useRef<((inspectorOpen: boolean) => void) | null>(null);
+  const applyQualityTierRef = useRef<((tier: QualityTier) => void) | null>(null);
+  const onPerfUpdateRef = useRef(onPerfUpdate);
+  onPerfUpdateRef.current = onPerfUpdate;
 
   useEffect(() => {
     stateRef.current.viewMode = viewMode;
@@ -167,8 +187,14 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     stateRef.current.showParticleTrails = showParticleTrails;
     stateRef.current.isInspectorOpen = isInspectorOpen;
     stateRef.current.themeMode = themeMode;
+    stateRef.current.qualityTier = qualityTier;
+    stateRef.current.viewportTopInsetPx = viewportTopInsetPx;
+    stateRef.current.viewportBottomInsetPx = viewportBottomInsetPx;
     if (updateViewFramingRef.current) {
       updateViewFramingRef.current(isInspectorOpen);
+    }
+    if (applyQualityTierRef.current) {
+      applyQualityTierRef.current(qualityTier);
     }
   }, [
     viewMode,
@@ -181,7 +207,10 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     triggerHemolysis,
     showParticleTrails,
     isInspectorOpen,
-    themeMode
+    themeMode,
+    qualityTier,
+    viewportTopInsetPx,
+    viewportBottomInsetPx
   ]);
 
   // Handle Zoom Preset transitions with adaptive device aspect ratio scaling
@@ -236,6 +265,36 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     })();
+    const isMobileOrCoarse =
+      typeof window !== 'undefined' &&
+      (window.innerWidth < 768 || Boolean(window.matchMedia?.('(pointer: coarse)').matches));
+    const isLowPowerGpu = (() => {
+      if (isSoftwareGl || isMobileOrCoarse) return true;
+      const gl = document.createElement('canvas').getContext('webgl2');
+      if (!gl) return true;
+      try {
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const gpu = String(gl.getParameter(param) ?? '');
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return /Intel|Mesa|UHD|HD Graphics|Iris|Vega\s*[368]|Mali|Adreno|PowerVR/i.test(gpu);
+      } catch {
+        return false;
+      }
+    })();
+
+    let currentDpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75);
+    let maxAllowedDpr = 1.75;
+    let minAllowedDpr = 0.85;
+    let adaptiveDprEnabled = true;
+    let trailsAllowed = true;
+    let emaFrameMs = 16.67;
+    let slowFrameStreak = 0;
+    let fastFrameStreak = 0;
+    let lastDprAdjustMs = 0;
+    let fpsWindowFrames = 0;
+    let fpsWindowMs = 0;
+    let currentFps = 0;
 
     // 2. Renderer & Studio Color Pipeline
     const renderer = new THREE.WebGLRenderer({
@@ -990,22 +1049,54 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
       const isDesktopOrTablet = w >= 768;
-      // On desktop/tablet: modal is on the right, so positive X offset shifts the 3D subject into the clear left-center area.
-      // On mobile: minimalist modal sits near the top, so negative Y offset shifts the 3D subject slightly downward/center.
+      // On desktop/tablet: open modal sits on the right, so positive X offset shifts the 3D subject clear left.
       const targetOffsetX = inspectorOpen && isDesktopOrTablet ? Math.min(w * 0.15, 210) : 0;
-      const targetOffsetY = inspectorOpen && !isDesktopOrTablet ? -Math.min(h * 0.07, 48) : 0;
+      const targetOffsetY = inspectorOpen && !isDesktopOrTablet
+        ? -Math.min(h * 0.07, 48)
+        : computeAdaptiveCameraOffsetY(
+            h,
+            stateRef.current.viewportTopInsetPx,
+            stateRef.current.viewportBottomInsetPx
+          );
 
       gsap.killTweensOf(viewOffsetProxy);
       gsap.to(viewOffsetProxy, {
         offsetX: targetOffsetX,
         offsetY: targetOffsetY,
-        duration: 0.55,
+        duration: 0.45,
         ease: 'power2.out',
         onUpdate: applyCameraFraming
       });
     };
 
+    const applyQualityTier = (tier: QualityTier) => {
+      const cfg = resolveQualityConfig(tier, {
+        isSoftwareGl,
+        isLowPowerGpu,
+        isMobileOrCoarse
+      });
+      maxAllowedDpr = cfg.maxDpr;
+      minAllowedDpr = cfg.minDpr;
+      adaptiveDprEnabled = cfg.adaptiveDpr;
+      trailsAllowed = cfg.trailsAllowed;
+      const deviceCap = Math.min(window.devicePixelRatio || 1, cfg.maxDpr);
+      currentDpr = tier === 'auto' ? Math.max(cfg.minDpr, Math.min(currentDpr, cfg.maxDpr)) : deviceCap;
+      renderer.setPixelRatio(currentDpr);
+      const allowShadow = !isSoftwareGl && cfg.shadowEnabled;
+      renderer.shadowMap.enabled = allowShadow;
+      keyLight.castShadow = allowShadow;
+      onPerfUpdateRef.current?.({
+        fps: Math.round(currentFps),
+        effectiveDpr: currentDpr,
+        qualityTier: tier,
+        shadowEnabled: allowShadow,
+        trailsAllowed
+      });
+    };
+
     updateViewFramingRef.current = animateViewFraming;
+    applyQualityTierRef.current = applyQualityTier;
+    applyQualityTier(stateRef.current.qualityTier);
 
     const onResize = () => {
       if (!container) return;
@@ -1137,7 +1228,7 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
       let velocitySum = 0;
       let lineVertexIdx = 0;
 
-      const trailsActive = st.showParticleTrails && st.viewMode !== 'inspector';
+      const trailsActive = st.showParticleTrails && trailsAllowed && st.viewMode !== 'inspector';
       trailLines.visible = trailsActive;
 
       // Update RBC Physics Forces & Custom Shaders
@@ -1518,6 +1609,45 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
 
       controls.update();
       renderer.render(scene, camera);
+
+      // Lightweight ~1 Hz FPS tracker & Adaptive DPR scaling
+      const elapsedFrameMs = rawDt * 1000;
+      if (elapsedFrameMs > 0 && elapsedFrameMs < 500) {
+        fpsWindowFrames++;
+        fpsWindowMs += elapsedFrameMs;
+        if (fpsWindowMs >= 950) {
+          currentFps = (fpsWindowFrames * 1000) / fpsWindowMs;
+          fpsWindowFrames = 0;
+          fpsWindowMs = 0;
+          onPerfUpdateRef.current?.({
+            fps: Math.round(currentFps),
+            effectiveDpr: currentDpr,
+            qualityTier: st.qualityTier,
+            shadowEnabled: renderer.shadowMap.enabled,
+            trailsAllowed
+          });
+        }
+      }
+      if (adaptiveDprEnabled && !isSoftwareGl && elapsedFrameMs > 0 && elapsedFrameMs < 200) {
+        emaFrameMs = emaFrameMs * 0.9 + elapsedFrameMs * 0.1;
+        if (emaFrameMs > 23.5) { slowFrameStreak++; fastFrameStreak = 0; }
+        else if (emaFrameMs < 13.0) { fastFrameStreak++; slowFrameStreak = 0; }
+        else { slowFrameStreak = 0; fastFrameStreak = 0; }
+        const perfNow = performance.now();
+        if (perfNow - lastDprAdjustMs > 1500) {
+          if (slowFrameStreak >= 24 && currentDpr > minAllowedDpr) {
+            currentDpr = Math.max(minAllowedDpr, Number((currentDpr - 0.15).toFixed(2)));
+            renderer.setPixelRatio(currentDpr);
+            lastDprAdjustMs = perfNow;
+            slowFrameStreak = 0;
+          } else if (fastFrameStreak >= 90 && currentDpr < maxAllowedDpr) {
+            currentDpr = Math.min(maxAllowedDpr, Number((currentDpr + 0.1).toFixed(2)));
+            renderer.setPixelRatio(currentDpr);
+            lastDprAdjustMs = perfNow;
+            fastFrameStreak = 0;
+          }
+        }
+      }
 
       // Emit telemetry & Hemodynamic metrics every 180ms so React UI stays crisp without 60fps re-renders
       const nowMs = performance.now();
