@@ -67,10 +67,11 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
 - [x] Tier kualitas adaptif (**`Auto / Ultra / Sedang / Ringan`**) di `src/utils/qualityTier.ts` dengan `Adaptive DPR`, pengatur *shadow/particle trails*, & indikator **FPS ~1 Hz** (`60 FPS` terverifikasi di Chrome DevTools).
 - [x] Audit 6 viewport (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`): **SEMUA PASS**, **`15/15` test PASS**, dan **`0 error / 0 warning / 0 issue`**.
 
-### Fase 4 — Kuis Dinamis (18 Soal), Bukti Belajar PNG & Mode Guru Tersembunyi
-- [ ] Perluas kuis menjadi **Bank Kuis Dinamis (`StudyQuiz.tsx`, 18 soal)**: 12 soal konseptual (`ABO`, `RHD`, `IgM/IgG`, `C5b-9`, *RhoGAM*, `Band 3`) + 6 generator acak (membaca hasil uji 3-sumur, matriks kompatibilitas transfusi, Punnett `ABO+Rh`, & prediksi genotipe `c.261delG`/`c.796C>A`), sesi **`5 / 10 soal`**, progres `localStorage` *(tetap mempertahankan mode permainan Triage 3-sumur di Mode Lab!)*.
-- [ ] Generator **Kartu Bukti Belajar PNG (`1200×675`)** bergaya *pearl–sky glass* (nama siswa opsional, predikat, misi selesai, skor terbaik, ringkasan sampel/transfusi).
-- [ ] **Mode Guru Tersembunyi** (`?guru=1`, `Shift + G`, tautan halus `Akses Guru` di `ModeSelectModal`): **`Salin Link Kelas`** (tanpa `guru=1`, memuat `mode`, `bt`, `donor`, `view`, `misi`) & **`Mode Presentasi`** (*Fullscreen* + *clicker* `← / → / PageUp / PageDown / Esc`).
+### Fase 4 — Kuis Dinamis (18 Soal), Bukti Belajar PNG & Mode Guru Tersembunyi *(✅ Selesai)*
+- [x] Perluas kuis menjadi **Bank Kuis Dinamis (`StudyQuiz.tsx`, 18 soal)**: 12 soal konseptual (`ABO`, `RHD`, `IgM/IgG`, `C5b-9`, *RhoGAM*, `Band 3`) + 6 generator acak (membaca hasil uji 3-sumur, matriks kompatibilitas transfusi, Punnett `ABO+Rh`, & prediksi genotipe `c.261delG`/`c.796C>A`), sesi **`5 / 10 soal`**, progres `localStorage` *(tetap mempertahankan mode permainan Triage 3-sumur di Mode Lab!)*.
+- [x] Generator **Kartu Bukti Belajar PNG (`1200×675`)** bergaya *pearl–sky glass* (nama siswa opsional, predikat, misi selesai, skor terbaik, ringkasan sampel/transfusi).
+- [x] **Mode Guru Tersembunyi** (`?guru=1`, `Shift + G`, tautan halus `Akses Guru` di `ModeSelectModal`): **`Salin Link Kelas`** (tanpa `guru=1`, memuat `mode`, `bt`, `donor`, `view`, `misi`) & **`Mode Presentasi`** (*Fullscreen* + *clicker* `← / → / PageUp / PageDown / Esc`).
+- [x] Audit Chrome DevTools desktop `1440×900` + mobile `390×844` (`id`/`name`/`autoComplete` ditambahkan pada input nama sertifikat): **`20/20` test PASS**, dan **`0 error / 0 warning / 0 issue`**.
 
 ### Fase 5 — Aksesibilitas (`Okabe-Ito`) & *Dual Sample Split View*
 - [ ] **Palet Ramah Buta Warna `Okabe-Ito`**:
@@ -101,7 +102,7 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
 | **Fase 1** | Setup `node_modules` + Koreksi `RHD`/`rs121912763` + `ModeSelectModal` + Kaca iOS | ✅ Selesai |
 | **Fase 2** | 6 Misi SMA + Kartu Analogi 3D + Lab Mini Mutasi `ABO / RHD` | ✅ Selesai |
 | **Fase 3** | Pecah `App.tsx` + UI HP/Landscape + `setViewOffset` + Adaptive DPR | ✅ Selesai |
-| **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Akses Guru Tersembunyi | ⏳ Belum dimulai |
+| **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Akses Guru Tersembunyi | ✅ Selesai |
 | **Fase 5** | Palet `Okabe-Ito` + Dual Sample Split View (1 `WebGLRenderer`) | ⏳ Belum dimulai |
 | **Fase 6** | *Reverse Typing* + Kurva Reologi SVG + Studio Ekspor `PNG/CSV/JSON` | ⏳ Belum dimulai |
 | **Fase 7** | PWA Offline + Audit Chrome 6 Rasio + `README`/`CHANGELOG` | ⏳ Belum dimulai |

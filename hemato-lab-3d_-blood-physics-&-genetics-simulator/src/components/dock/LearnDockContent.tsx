@@ -12,8 +12,10 @@ import {
   BLOOD_STUDY_MISSIONS,
   BloodStudyMission,
 } from '../../data/studyContent';
+import { StudyProgress } from '../../data/studyQuiz';
 import { PlainBloodNarration } from '../../utils/learningMode';
 import { AboMutationLab } from '../study/AboMutationLab';
+import { StudyQuiz } from '../study/StudyQuiz';
 import { LearnDockTab } from './dockTypes';
 
 interface LearnDockContentProps {
@@ -25,28 +27,33 @@ interface LearnDockContentProps {
   completedMissions: number[];
   labAboGeno: AboGenotype;
   labRhGeno: RhGenotype;
+  studyProgress: StudyProgress;
   onMissionIdxChange: (idx: number) => void;
   onToggleReagent: (key: 'antiA' | 'antiB' | 'antiD') => void;
   onRunWellsTest: () => void;
   onApplyMission: (mission: BloodStudyMission) => void;
   onChangeGenotype: (res: AboRhdMutationResult) => void;
   onFocusEpitopes: () => void;
+  onRecordQuiz: (correctCount: number, totalCount: number) => void;
 }
 
 export const LearnDockContent: React.FC<LearnDockContentProps> = ({
   learnTab,
+  bloodType,
   activeReagents,
   learnNarration,
   missionIdx,
   completedMissions,
   labAboGeno,
   labRhGeno,
+  studyProgress,
   onMissionIdxChange,
   onToggleReagent,
   onRunWellsTest,
   onApplyMission,
   onChangeGenotype,
   onFocusEpitopes,
+  onRecordQuiz,
 }) => {
   if (learnTab === 'coba') {
     return (
@@ -200,6 +207,17 @@ export const LearnDockContent: React.FC<LearnDockContentProps> = ({
           </div>
         </div>
       </div>
+    );
+  }
+
+  if (learnTab === 'kuis') {
+    return (
+      <StudyQuiz
+        activeBloodType={bloodType}
+        progress={studyProgress}
+        totalMissions={BLOOD_STUDY_MISSIONS.length}
+        onRecordQuiz={onRecordQuiz}
+      />
     );
   }
 

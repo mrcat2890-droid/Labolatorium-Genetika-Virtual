@@ -12,8 +12,20 @@ import {
   BLOOD_STUDY_MISSIONS,
   BloodStudyMission,
 } from './data/studyContent';
-import { AboMutationLab } from './components/study/AboMutationLab';
+import {
+  StudyProgress,
+  markMissionCompleted,
+  readStudyProgress,
+  recordQuizResult,
+} from './data/studyQuiz';
 import { StudyCellAnalogyToast } from './components/study/StudyCellAnalogyToast';
+import { TeacherBar } from './components/teacher/TeacherBar';
+import { PresentationOverlay } from './components/teacher/PresentationOverlay';
+import {
+  buildStudentShareUrl,
+  isTeacherUrlEnabled,
+  parseSharedClassParams,
+} from './utils/teacherMode';
 import {
   BloodSimulationScene,
   CameraCommand,
@@ -49,6 +61,7 @@ import { MobileShell } from './components/MobileShell';
 import { MobileStudyShell } from './components/MobileStudyShell';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  Award,
   BookOpen,
   Dna,
   Eye,
@@ -113,20 +126,40 @@ function hasExplicitModeUrlParam(): boolean {
   }
 }
 
+function getInitialSharedParams() {
+  if (typeof window === 'undefined') {
+    return parseSharedClassParams('');
+  }
+  return parseSharedClassParams(window.location.search);
+}
+
 type ShellState = 'title' | 'active' | 'quiz-gameover' | 'quiz-victory';
 
 export default function App() {
+  const [initialShare] = useState(() => getInitialSharedParams());
   // Game & Simulation Shell State
-  const [experienceMode, setExperienceMode] = useState<ExperienceMode>(() => readStoredMode());
-  const [previewMode, setPreviewMode] = useState<ExperienceMode>(() => readStoredMode());
-  const [showModeGate, setShowModeGate] = useState<boolean>(() => !hasExplicitModeUrlParam());
+  const [experienceMode, setExperienceMode] = useState<ExperienceMode>(() =>
+    initialShare.mode ?? readStoredMode()
+  );
+  const [previewMode, setPreviewMode] = useState<ExperienceMode>(() =>
+    initialShare.mode ?? readStoredMode()
+  );
+  const [showModeGate, setShowModeGate] = useState<boolean>(() =>
+    !(hasExplicitModeUrlParam() || initialShare.hasShareParams)
+  );
   const [glassLevel, setGlassLevel] = useState<GlassLevelType>(() => readStoredGlassLevel());
   const [shellState, setShellState] = useState<ShellState>(() =>
-    hasExplicitModeUrlParam() ? 'active' : 'title'
+    hasExplicitModeUrlParam() || initialShare.hasShareParams ? 'active' : 'title'
   );
-  const [viewMode, setViewMode] = useState<SceneViewMode>('vessel');
-  const [bloodType, setBloodType] = useState<BloodType>('A+');
-  const [donorBloodType, setDonorBloodType] = useState<BloodType | null>(null);
+  const [viewMode, setViewMode] = useState<SceneViewMode>(() =>
+    initialShare.viewMode ?? 'vessel'
+  );
+  const [bloodType, setBloodType] = useState<BloodType>(() =>
+    initialShare.bloodType ?? 'A+'
+  );
+  const [donorBloodType, setDonorBloodType] = useState<BloodType | null>(() =>
+    initialShare.donorBloodType ?? null
+  );
 
   // Reagent states
   const [activeReagents, setActiveReagents] = useState({
@@ -161,12 +194,23 @@ export default function App() {
   );
   const [mobileSheetDetent, setMobileSheetDetent] = useState<MobileSheetDetent>('closed');
 
-  // Mode Belajar Fase 2 State (Guided Missions & ABO/RHD Mutation Mini-Lab)
+  // Mode Belajar Fase 2 & Fase 4 State (Guided Missions, Mutation Mini-Lab, Quiz Progress, Hidden Teacher Mode)
   const [learnTab, setLearnTab] = useState<LearnDockTab>('coba');
-  const [missionIdx, setMissionIdx] = useState<number>(0);
-  const [completedMissions, setCompletedMissions] = useState<number[]>([]);
+  const [missionIdx, setMissionIdx] = useState<number>(() =>
+    initialShare.missionNumber ? initialShare.missionNumber - 1 : 0
+  );
+  const [activeMissionNumber, setActiveMissionNumber] = useState<number | undefined>(
+    initialShare.missionNumber
+  );
+  const [studyProgress, setStudyProgress] = useState<StudyProgress>(() => readStudyProgress());
+  const completedMissions = studyProgress.completedMissions;
   const [labAboGeno, setLabAboGeno] = useState<AboGenotype>('IAi');
   const [labRhGeno, setLabRhGeno] = useState<RhGenotype>('Dd');
+  const [teacherMode, setTeacherMode] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isTeacherUrlEnabled(window.location.search) : false
+  );
+  const [presentationMode, setPresentationMode] = useState<boolean>(false);
+  const [presentationSlideIdx, setPresentationSlideIdx] = useState<number>(0);
 
   // Audio Mute State
   const [isMuted, setIsMuted] = useState<boolean>(false);
@@ -287,6 +331,7 @@ export default function App() {
 
   const handleApplyStudyMission = useCallback((mission: BloodStudyMission) => {
     setQuizActive(false);
+    setActiveMissionNumber(mission.id);
     setBloodType(mission.bloodType);
     setDonorBloodType(mission.donorBloodType);
     setViewMode(mission.viewMode);
@@ -299,9 +344,89 @@ export default function App() {
     } else {
       soundEngine.playZoomSound(1);
     }
-    setCompletedMissions((prev) =>
-      prev.includes(mission.id) ? prev : [...prev, mission.id],
-    );
+    setStudyProgress((prev) => markMissionCompleted(prev, mission.id));
+  }, []);
+
+  const handleRecordQuiz = useCallback((correctCount: number, totalCount: number) => {
+    setStudyProgress((prev) => recordQuizResult(prev, correctCount, totalCount));
+  }, []);
+
+  const handleCopyClassLink = useCallback(async (): Promise<boolean> => {
+    if (typeof window === 'undefined') return false;
+    const url = buildStudentShareUrl(window.location.origin, window.location.pathname, {
+      mode: experienceMode,
+      bloodType,
+      donorBloodType,
+      viewMode,
+      missionNumber: activeMissionNumber,
+    });
+    try {
+      await navigator.clipboard.writeText(url);
+      return true;
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+  }, [experienceMode, bloodType, donorBloodType, viewMode, activeMissionNumber]);
+
+  const handleChangePresentationSlide = useCallback(
+    (idx: number) => {
+      const clamped = Math.max(0, Math.min(BLOOD_STUDY_MISSIONS.length - 1, idx));
+      setPresentationSlideIdx(clamped);
+      setMissionIdx(clamped);
+      handleApplyStudyMission(BLOOD_STUDY_MISSIONS[clamped]);
+    },
+    [handleApplyStudyMission],
+  );
+
+  const handleStartPresentation = useCallback(() => {
+    setOpenModal(null);
+    setZenMode(false);
+    setPresentationMode(true);
+    setPresentationSlideIdx(missionIdx);
+    handleApplyStudyMission(BLOOD_STUDY_MISSIONS[missionIdx] ?? BLOOD_STUDY_MISSIONS[0]);
+    if (typeof document !== 'undefined' && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+  }, [missionIdx, handleApplyStudyMission]);
+
+  const handleExitPresentation = useCallback(() => {
+    setPresentationMode(false);
+    if (typeof document !== 'undefined' && document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  // Apply initial shared mission preset once on mount if ?misi=1..6 was provided
+  useEffect(() => {
+    if (initialShare.missionNumber) {
+      const target = BLOOD_STUDY_MISSIONS.find((m) => m.id === initialShare.missionNumber);
+      if (target) {
+        setActiveMissionNumber(target.id);
+        setBloodType(initialShare.bloodType ?? target.bloodType);
+        setDonorBloodType(
+          initialShare.donorBloodType !== undefined
+            ? initialShare.donorBloodType
+            : target.donorBloodType,
+        );
+        setViewMode(initialShare.viewMode ?? target.viewMode);
+        setZoomPreset(target.zoomPreset);
+        setActiveReagents(target.activeReagents);
+        setTriggerHemolysis(target.triggerHemolysis);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleApplyAboRhdMutation = useCallback((res: AboRhdMutationResult) => {
@@ -393,16 +518,25 @@ export default function App() {
     });
   };
 
-  // Keyboard Shortcuts (Enter/Space to start on Title Screen, H to toggle dock, Esc to close modals)
+  // Keyboard Shortcuts (Enter/Space on Title Screen, Shift+G Teacher Mode, H toggle dock, Esc close)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const targetTag = (e.target as HTMLElement | null)?.tagName;
+      const isTyping = targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT';
+
+      if (e.shiftKey && (e.key === 'G' || e.code === 'KeyG') && !isTyping) {
+        e.preventDefault();
+        setTeacherMode((prev) => !prev);
+        return;
+      }
+      if (presentationMode) return;
       if (shellState === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
         e.preventDefault();
         setShellState('active');
         soundEngine.playZoomSound(1);
         return;
       }
-      if (e.code === 'KeyH' && openModal === null && !zenMode) {
+      if (e.code === 'KeyH' && openModal === null && !zenMode && !isTyping) {
         if (isMobileViewport) {
           setMobileSheetDetent((prev) => (prev === 'closed' ? 'half' : 'closed'));
         } else {
@@ -421,7 +555,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [shellState, openModal, selectedCell, zenMode, isMobileViewport, sendCameraCommand]);
+  }, [shellState, openModal, selectedCell, zenMode, presentationMode, isMobileViewport, sendCameraCommand]);
 
   const currentSpec = BLOOD_DATA[bloodType];
   const wellAgglutination = {
@@ -528,6 +662,7 @@ export default function App() {
           selectedMode={previewMode}
           onPreviewMode={setPreviewMode}
           onEnterMode={handleEnterMode}
+          onOpenTeacherMode={() => setTeacherMode(true)}
         />
       )}
 
@@ -589,7 +724,21 @@ export default function App() {
           <span>Tampilkan UI</span>
         </button>
       )}
-      {shellState === 'active' && !zenMode && (
+      {shellState === 'active' && teacherMode && !presentationMode && !zenMode && (
+        <TeacherBar
+          onCopyClassLink={handleCopyClassLink}
+          onStartPresentation={handleStartPresentation}
+          onClose={() => setTeacherMode(false)}
+        />
+      )}
+      {shellState === 'active' && presentationMode && (
+        <PresentationOverlay
+          slideIdx={presentationSlideIdx}
+          onChangeSlide={handleChangePresentationSlide}
+          onExit={handleExitPresentation}
+        />
+      )}
+      {shellState === 'active' && !zenMode && !presentationMode && (
         <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between">
           <div>
             {/* TOP BAR CONTRACT: 3 Zones (Brand | Concise Nav Links | Primary Actions) */}
@@ -906,6 +1055,7 @@ export default function App() {
                 completedMissions={completedMissions}
                 labAboGeno={labAboGeno}
                 labRhGeno={labRhGeno}
+                studyProgress={studyProgress}
                 onDetentChange={setMobileSheetDetent}
                 onLearnTabChange={setLearnTab}
                 onGlassLevelChange={handleGlassLevelChange}
@@ -924,6 +1074,7 @@ export default function App() {
                   setViewMode('inspector');
                   setZoomPreset('10000x');
                 }}
+                onRecordQuiz={handleRecordQuiz}
                 onToggleZen={() => setZenMode(true)}
                 onSelectView={(v) => {
                   setViewMode(v);
@@ -1182,6 +1333,7 @@ export default function App() {
                         { id: 'coba', label: 'Coba' },
                         { id: 'misi', label: 'Misi (6)' },
                         { id: 'mutasi', label: 'Mutasi' },
+                        { id: 'kuis', label: 'Kuis' },
                       ] as const).map((t) => (
                         <button
                           key={t.id}
@@ -1198,6 +1350,7 @@ export default function App() {
                         >
                           {t.id === 'misi' && <Target className="w-3 h-3" aria-hidden="true" />}
                           {t.id === 'mutasi' && <Dna className="w-3 h-3" aria-hidden="true" />}
+                          {t.id === 'kuis' && <Award className="w-3 h-3" aria-hidden="true" />}
                           <span>{t.label}</span>
                         </button>
                       ))}
@@ -1239,6 +1392,7 @@ export default function App() {
                   completedMissions={completedMissions}
                   labAboGeno={labAboGeno}
                   labRhGeno={labRhGeno}
+                  studyProgress={studyProgress}
                   onMissionIdxChange={setMissionIdx}
                   onToggleReagent={handleToggleReagent}
                   onRunWellsTest={() => {
@@ -1252,6 +1406,7 @@ export default function App() {
                     setViewMode('inspector');
                     setZoomPreset('10000x');
                   }}
+                  onRecordQuiz={handleRecordQuiz}
                 />
               </div>
             )}

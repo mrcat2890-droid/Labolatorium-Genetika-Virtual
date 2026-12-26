@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MobileStudyShell } from '../components/MobileStudyShell';
 import { MobileShell } from '../components/MobileShell';
 import { buildBloodPlainNarration } from '../utils/learningMode';
+import { createEmptyProgress } from './studyQuiz';
 
 const sampleMetrics = {
   meanVelocityUmSec: 360,
@@ -34,6 +35,7 @@ test('MobileStudyShell renders quick-strip when closed and 2-detent sheet when h
       completedMissions: [1],
       labAboGeno: 'IAi',
       labRhGeno: 'Dd',
+      studyProgress: { ...createEmptyProgress(), completedMissions: [1] },
       onDetentChange: () => {},
       onLearnTabChange: () => {},
       onGlassLevelChange: () => {},
@@ -45,6 +47,7 @@ test('MobileStudyShell renders quick-strip when closed and 2-detent sheet when h
       onApplyMission: () => {},
       onChangeGenotype: () => {},
       onFocusEpitopes: () => {},
+      onRecordQuiz: () => {},
       onToggleZen: () => {},
     }),
   );
@@ -64,6 +67,7 @@ test('MobileStudyShell renders quick-strip when closed and 2-detent sheet when h
       completedMissions: [1],
       labAboGeno: 'IAi',
       labRhGeno: 'Dd',
+      studyProgress: { ...createEmptyProgress(), completedMissions: [1] },
       onDetentChange: () => {},
       onLearnTabChange: () => {},
       onGlassLevelChange: () => {},
@@ -75,6 +79,7 @@ test('MobileStudyShell renders quick-strip when closed and 2-detent sheet when h
       onApplyMission: () => {},
       onChangeGenotype: () => {},
       onFocusEpitopes: () => {},
+      onRecordQuiz: () => {},
       onToggleZen: () => {},
     }),
   );

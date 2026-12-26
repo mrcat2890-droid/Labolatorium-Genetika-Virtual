@@ -1,11 +1,12 @@
 import React, { useRef } from 'react';
-import { BookOpen, Dna, EyeOff, FlaskConical, Target, X } from 'lucide-react';
+import { Award, BookOpen, Dna, EyeOff, FlaskConical, Target, X } from 'lucide-react';
 import { AboGenotype, BT_ORDER, BloodType, RhGenotype } from '../data/bloodSystem';
 import {
   AboRhdMutationResult,
   BLOOD_STUDY_MISSIONS,
   BloodStudyMission,
 } from '../data/studyContent';
+import { StudyProgress } from '../data/studyQuiz';
 import {
   ExperienceMode,
   GLASS_LEVEL_OPTIONS,
@@ -26,6 +27,7 @@ interface MobileStudyShellProps {
   completedMissions: number[];
   labAboGeno: AboGenotype;
   labRhGeno: RhGenotype;
+  studyProgress: StudyProgress;
   onDetentChange: (d: MobileSheetDetent) => void;
   onLearnTabChange: (t: LearnDockTab) => void;
   onGlassLevelChange: (g: GlassLevelType) => void;
@@ -37,6 +39,7 @@ interface MobileStudyShellProps {
   onApplyMission: (mission: BloodStudyMission) => void;
   onChangeGenotype: (res: AboRhdMutationResult) => void;
   onFocusEpitopes: () => void;
+  onRecordQuiz: (correctCount: number, totalCount: number) => void;
   onToggleZen: () => void;
   onSelectView?: (v: 'vessel' | 'wells' | 'inspector') => void;
   onOpenModal?: (m: 'genetics' | 'transfusion' | 'bioscience') => void;
@@ -53,6 +56,7 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = ({
   completedMissions,
   labAboGeno,
   labRhGeno,
+  studyProgress,
   onDetentChange,
   onLearnTabChange,
   onGlassLevelChange,
@@ -64,6 +68,7 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = ({
   onApplyMission,
   onChangeGenotype,
   onFocusEpitopes,
+  onRecordQuiz,
   onToggleZen,
   onSelectView,
   onOpenModal,
@@ -73,7 +78,7 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = ({
 
   const openTab = (t: LearnDockTab) => {
     onLearnTabChange(t);
-    onDetentChange(t === 'mutasi' ? 'full' : 'half');
+    onDetentChange(t === 'mutasi' || t === 'kuis' ? 'full' : 'half');
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -210,6 +215,7 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = ({
                 { id: 'coba', label: 'Coba' },
                 { id: 'misi', label: `Misi (${completedMissions.length}/${BLOOD_STUDY_MISSIONS.length})` },
                 { id: 'mutasi', label: 'Mutasi' },
+                { id: 'kuis', label: 'Kuis' },
               ] as const).map((t) => (
                 <button
                   key={t.id}
@@ -218,12 +224,13 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = ({
                   aria-selected={learnTab === t.id}
                   data-learn-tab={t.id}
                   onClick={() => onLearnTabChange(t.id)}
-                  className={`flex-1 min-h-[34px] inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-semibold whitespace-nowrap ${
+                  className={`flex-1 min-h-[34px] inline-flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-[10.5px] font-semibold whitespace-nowrap ${
                     learnTab === t.id ? 'bg-sky-600 text-white' : 'text-slate-300'
                   }`}
                 >
                   {t.id === 'misi' && <Target className="w-3 h-3" aria-hidden="true" />}
                   {t.id === 'mutasi' && <Dna className="w-3 h-3" aria-hidden="true" />}
+                  {t.id === 'kuis' && <Award className="w-3 h-3" aria-hidden="true" />}
                   <span>{t.label}</span>
                 </button>
               ))}
@@ -259,6 +266,7 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = ({
               completedMissions={completedMissions}
               labAboGeno={labAboGeno}
               labRhGeno={labRhGeno}
+              studyProgress={studyProgress}
               onMissionIdxChange={onMissionIdxChange}
               onToggleReagent={onToggleReagent}
               onRunWellsTest={onRunWellsTest}
@@ -268,6 +276,7 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = ({
                 onFocusEpitopes();
                 onDetentChange('closed');
               }}
+              onRecordQuiz={onRecordQuiz}
             />
           </div>
         </section>
@@ -298,10 +307,18 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = ({
           <button
             type="button"
             onClick={() => openTab('mutasi')}
-            className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-200 rounded-xl whitespace-nowrap"
+            className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1 text-[10.5px] font-semibold text-slate-200 rounded-xl whitespace-nowrap"
           >
             <Dna className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
             <span>Mutasi</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openTab('kuis')}
+            className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 px-1.5 py-1 text-[10.5px] font-semibold text-slate-200 rounded-xl whitespace-nowrap"
+          >
+            <Award className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            <span>Kuis</span>
           </button>
           <button
             type="button"
