@@ -1,0 +1,1648 @@
+import React, { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import * as CANNON from 'cannon-es';
+import gsap from 'gsap';
+import { BLOOD_DATA, BloodType } from '../data/bloodSystem';
+import {
+  createErythrocyteMaterial,
+  createMembraneNormalTexture,
+  createVesselWallMaterial,
+  ErythrocyteShaderUniforms
+} from './shaders';
+import {
+  buildAntibodyGroup,
+  buildCompositeErythrocyteGroup,
+  HemoAssetLibrary
+} from './proceduralModels';
+import { soundEngine } from '../utils/soundEngine';
+
+export type SceneViewMode = 'vessel' | 'wells' | 'inspector';
+export type ZoomPreset = '100x' | '400x' | '1000x' | '10000x';
+
+export interface SelectedCellTelemetry {
+  id: number;
+  bloodType: BloodType;
+  antigens: ('A' | 'B' | 'D')[];
+  isDonorCell: boolean;
+  isAgglutinated: boolean;
+  isHemolyzed: boolean;
+  velocityUmSec: number;
+  boundAntibodies: string[];
+}
+
+export interface SimulationMetrics {
+  meanVelocityUmSec: number;
+  shearRateInverseSec: number;
+  agglutinationIndexPct: number;
+  hemolysisIndexPct: number;
+  activeCrossLinks: number;
+  currentMagnification: number;
+  reynoldsNumber: number;
+  wallShearStressDynCm2: number;
+  wallShearStressPa: number;
+  bloodViscosityCp: number;
+  flowRegime: 'LAMINAR' | 'TRANSITIONAL' | 'TURBULENT';
+}
+
+export interface CameraCommand {
+  type: 'zoom-in' | 'zoom-out' | 'orbit-left' | 'orbit-right' | 'orbit-up' | 'orbit-down' | 'reset' | 'lock-cell';
+  timestamp: number;
+}
+
+interface BloodSimulationSceneProps {
+  viewMode: SceneViewMode;
+  bloodType: BloodType;
+  donorBloodType?: BloodType | null;
+  activeReagents: {
+    antiA: boolean;
+    antiB: boolean;
+    antiD: boolean;
+  };
+  flowSpeedMultiplier: number;
+  shearStressLevel: number;
+  oxygenationLevel: number;
+  triggerHemolysis: boolean;
+  showParticleTrails: boolean;
+  zoomPreset: ZoomPreset;
+  testRunTrigger: number;
+  cameraCommand: CameraCommand | null;
+  isInspectorOpen?: boolean;
+  themeMode?: 'learn' | 'lab';
+  onSelectCell: (telemetry: SelectedCellTelemetry | null) => void;
+  onMetricsUpdate: (metrics: SimulationMetrics) => void;
+}
+
+// Pre-allocated module-scope scratch objects to guarantee Zero GC inside the 60fps loop
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+const _cannonForce = new CANNON.Vec3();
+const _cannonDiff = new CANNON.Vec3();
+
+interface RBCInstance {
+  id: number;
+  group: THREE.Group;
+  body: CANNON.Body;
+  bloodType: BloodType;
+  antigens: ('A' | 'B' | 'D')[];
+  isDonorCell: boolean;
+  wellIndex: number; // 0 = Anti-A well, 1 = Anti-B well, 2 = Anti-D well
+  clusterAnchorIndex: number;
+  isAgglutinated: boolean;
+  isHemolyzed: boolean;
+  material: THREE.MeshPhysicalMaterial;
+  uniforms: ErythrocyteShaderUniforms;
+}
+
+interface AntibodyInstance {
+  id: number;
+  type: 'Anti-A' | 'Anti-B' | 'Anti-D';
+  group: THREE.Group;
+  body: CANNON.Body;
+  wellIndex: number;
+}
+
+export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
+  viewMode,
+  bloodType,
+  donorBloodType,
+  activeReagents,
+  flowSpeedMultiplier,
+  shearStressLevel,
+  oxygenationLevel,
+  triggerHemolysis,
+  showParticleTrails,
+  zoomPreset,
+  testRunTrigger,
+  cameraCommand,
+  isInspectorOpen = false,
+  themeMode = 'lab',
+  onSelectCell,
+  onMetricsUpdate
+}) => {
+  const canvasMountRef = useRef<HTMLDivElement | null>(null);
+
+  // Compute responsive distance multiplier so narrow mobile portrait screens fit all 3 wells & vessel width
+  const getAspectDistMultiplier = () => {
+    if (typeof window === 'undefined') return 1.0;
+    const aspect = Math.max(0.35, window.innerWidth / Math.max(1, window.innerHeight));
+    return aspect < 1.15 ? THREE.MathUtils.clamp(1.08 / Math.pow(aspect, 0.52), 1.0, 1.75) : 1.0;
+  };
+
+  // Store latest props in mutable ref so the 60fps loop reads them without re-mounting WebGL
+  const stateRef = useRef({
+    viewMode,
+    bloodType,
+    donorBloodType,
+    activeReagents,
+    flowSpeedMultiplier,
+    shearStressLevel,
+    oxygenationLevel,
+    triggerHemolysis,
+    showParticleTrails,
+    zoomPreset,
+    isInspectorOpen,
+    themeMode,
+    selectedCellId: null as number | null,
+    cameraTargetGoal: new THREE.Vector3(0, 0, 0),
+    cameraDistanceGoal: 11.5 * getAspectDistMultiplier(),
+    cameraTransitionActive: false,
+    shakeIntensity: 0,
+    wellDropTime: -10
+  });
+
+  const updateViewFramingRef = useRef<((inspectorOpen: boolean) => void) | null>(null);
+
+  useEffect(() => {
+    stateRef.current.viewMode = viewMode;
+    stateRef.current.bloodType = bloodType;
+    stateRef.current.donorBloodType = donorBloodType;
+    stateRef.current.activeReagents = activeReagents;
+    stateRef.current.flowSpeedMultiplier = flowSpeedMultiplier;
+    stateRef.current.shearStressLevel = shearStressLevel;
+    stateRef.current.oxygenationLevel = oxygenationLevel;
+    stateRef.current.triggerHemolysis = triggerHemolysis;
+    stateRef.current.showParticleTrails = showParticleTrails;
+    stateRef.current.isInspectorOpen = isInspectorOpen;
+    stateRef.current.themeMode = themeMode;
+    if (updateViewFramingRef.current) {
+      updateViewFramingRef.current(isInspectorOpen);
+    }
+  }, [
+    viewMode,
+    bloodType,
+    donorBloodType,
+    activeReagents,
+    flowSpeedMultiplier,
+    shearStressLevel,
+    oxygenationLevel,
+    triggerHemolysis,
+    showParticleTrails,
+    isInspectorOpen,
+    themeMode
+  ]);
+
+  // Handle Zoom Preset transitions with adaptive device aspect ratio scaling
+  useEffect(() => {
+    stateRef.current.zoomPreset = zoomPreset;
+    const aspectMult = getAspectDistMultiplier();
+    const distMap: Record<ZoomPreset, number> = {
+      '100x': (stateRef.current.viewMode === 'wells' ? 15.2 : 13.2) * aspectMult,
+      '400x': 8.2 * Math.min(1.35, aspectMult),
+      '1000x': 4.4 * Math.min(1.25, aspectMult),
+      '10000x': 2.15 * Math.min(1.18, aspectMult)
+    };
+    stateRef.current.cameraDistanceGoal = distMap[zoomPreset];
+    stateRef.current.cameraTransitionActive = true;
+  }, [zoomPreset, viewMode]);
+
+  // Handle Test Run droplet animation & camera shake feedback
+  useEffect(() => {
+    if (testRunTrigger > 0) {
+      stateRef.current.wellDropTime = performance.now() / 1000;
+      stateRef.current.shakeIntensity = 0.16;
+    }
+  }, [testRunTrigger]);
+
+  // Handle rebuild of RBC antigen markers when bloodType or donorBloodType changes
+  const rebuildCellsRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (rebuildCellsRef.current) {
+      rebuildCellsRef.current();
+    }
+  }, [bloodType, donorBloodType, viewMode]);
+
+  // Handle external Gesture Gimbal camera commands
+  const execCameraCommandRef = useRef<((cmd: CameraCommand) => void) | null>(null);
+  useEffect(() => {
+    if (cameraCommand && execCameraCommandRef.current) {
+      execCameraCommandRef.current(cameraCommand);
+    }
+  }, [cameraCommand]);
+
+  useEffect(() => {
+    const container = canvasMountRef.current;
+    if (!container) return;
+
+    // 1. Software-WebGL Guard per Three.js Skill Directive
+    const isSoftwareGl = (() => {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      if (!gl) return true;
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+      const gpu = String(gl.getParameter(param));
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    })();
+
+    // 2. Renderer & Studio Color Pipeline
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isSoftwareGl,
+      powerPreference: 'high-performance'
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+    container.appendChild(renderer.domElement);
+
+    // 3. Scene, Environment Reflection & Atmosphere (smooth darkfield <-> pearl-sky clinical theme)
+    const scene = new THREE.Scene();
+    const bgLab = new THREE.Color('#090306');
+    const bgStudy = new THREE.Color('#dfeff7');
+    const hemiSkyLab = new THREE.Color('#fda4af');
+    const hemiSkyStudy = new THREE.Color('#ffffff');
+    const hemiGroundLab = new THREE.Color('#1e1b4b');
+    const hemiGroundStudy = new THREE.Color('#e2c9d4');
+    const rimLab = new THREE.Color('#38bdf8');
+    const rimStudy = new THREE.Color('#0ea5e9');
+    const slideLab = new THREE.Color('#0f172a');
+    const slideStudy = new THREE.Color('#cbd5e1');
+    const wellFloorLab = new THREE.Color('#16070a');
+    const wellFloorStudy = new THREE.Color('#e6eef4');
+    const wellFloorMats: THREE.MeshStandardMaterial[] = [];
+    const sceneBgColor = new THREE.Color(stateRef.current.themeMode === 'learn' ? '#dfeff7' : '#090306');
+    const sceneFog = new THREE.FogExp2(sceneBgColor.getHex(), stateRef.current.themeMode === 'learn' ? 0.011 : 0.028);
+    scene.background = sceneBgColor;
+    scene.fog = sceneFog;
+    let themeBlend = stateRef.current.themeMode === 'learn' ? 1 : 0;
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmremGenerator.dispose();
+
+    // 4. Camera & Damped OrbitControls
+    const camera = new THREE.PerspectiveCamera(
+      48,
+      (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
+      0.1,
+      120
+    );
+    camera.position.set(0, 4.2, 12.5);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = !isSoftwareGl;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 1.5;
+    controls.maxDistance = 24.0;
+    controls.maxPolarAngle = Math.PI * 0.88;
+    controls.minPolarAngle = Math.PI * 0.08;
+
+    controls.addEventListener('start', () => {
+      stateRef.current.cameraTransitionActive = false;
+    });
+
+    // 5. Balanced 3-Point Studio & Endovascular Lighting Rig
+    const keyLight = new THREE.DirectionalLight('#fff1e6', 2.4);
+    keyLight.position.set(8, 14, 10);
+    keyLight.castShadow = !isSoftwareGl;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 35;
+    const d = 12;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.02;
+    scene.add(keyLight);
+
+    const hemiFill = new THREE.HemisphereLight('#fda4af', '#1e1b4b', 0.95);
+    scene.add(hemiFill);
+
+    const rimLight = new THREE.DirectionalLight('#38bdf8', 1.35);
+    rimLight.position.set(-10, -6, -12);
+    scene.add(rimLight);
+
+    // 6. Procedural Assets & Custom Shaders
+    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+    const membraneNormalMap = createMembraneNormalTexture(maxAnisotropy);
+    const assetLib = new HemoAssetLibrary();
+
+    // Group containers for the 3 view modes
+    const vesselEnvGroup = new THREE.Group();
+    const wellsEnvGroup = new THREE.Group();
+    const cellsGroup = new THREE.Group();
+    const antibodiesGroup = new THREE.Group();
+    scene.add(vesselEnvGroup, wellsEnvGroup, cellsGroup, antibodiesGroup);
+
+    // --- A. Intravascular Endothelial Vessel Tunnel ---
+    const vesselGeo = new THREE.CylinderGeometry(4.6, 4.6, 28, 36, 24, true);
+    vesselGeo.rotateZ(Math.PI / 2);
+    const { material: vesselWallMat, uniforms: vesselUniforms } = createVesselWallMaterial();
+    const vesselMesh = new THREE.Mesh(vesselGeo, vesselWallMat);
+    vesselEnvGroup.add(vesselMesh);
+
+    // Ambient Plasma Colloid / Platelet Micro-Particles
+    const plasmaCount = 160;
+    const plasmaPositions = new Float32Array(plasmaCount * 3);
+    for (let i = 0; i < plasmaCount; i++) {
+      const r = Math.random() * 4.1;
+      const theta = Math.random() * Math.PI * 2;
+      plasmaPositions[i * 3] = (Math.random() - 0.5) * 24;
+      plasmaPositions[i * 3 + 1] = Math.cos(theta) * r;
+      plasmaPositions[i * 3 + 2] = Math.sin(theta) * r;
+    }
+    const plasmaGeo = new THREE.BufferGeometry();
+    plasmaGeo.setAttribute('position', new THREE.BufferAttribute(plasmaPositions, 3));
+    const plasmaMat = new THREE.PointsMaterial({
+      color: '#fda4af',
+      size: 0.08,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false
+    });
+    const plasmaPoints = new THREE.Points(plasmaGeo, plasmaMat);
+    vesselEnvGroup.add(plasmaPoints);
+
+    // --- B. 3D Laboratory Slide & 3 Forward-Typing Wells ---
+    const wellCentersX = [-5.6, 0, 5.6];
+    const wellColors = ['#3b82f6', '#eab308', '#10b981']; // Anti-A (Blue), Anti-B (Yellow), Anti-D (Emerald)
+    const dropletMeshes: THREE.Mesh[] = [];
+
+    // Slide Glass Base
+    const slideBaseGeo = new THREE.BoxGeometry(17.6, 0.36, 6.6);
+    const slideBaseMat = new THREE.MeshPhysicalMaterial({
+      color: '#0f172a',
+      roughness: 0.15,
+      metalness: 0.1,
+      transmission: isSoftwareGl ? 0 : 0.72,
+      transparent: true,
+      opacity: isSoftwareGl ? 0.85 : 1.0,
+      clearcoat: 1.0
+    });
+    const slideBaseMesh = new THREE.Mesh(slideBaseGeo, slideBaseMat);
+    slideBaseMesh.position.set(0, -1.05, 0);
+    slideBaseMesh.receiveShadow = true;
+    wellsEnvGroup.add(slideBaseMesh);
+
+    // 3 Recessed Concavity Wells + Reagent Pipette Droppers
+    wellCentersX.forEach((wx, idx) => {
+      // Anodized Rim Ring
+      const rimGeo = new THREE.TorusGeometry(2.25, 0.09, 14, 48);
+      rimGeo.rotateX(Math.PI / 2);
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: wellColors[idx],
+        emissive: wellColors[idx],
+        emissiveIntensity: 0.28,
+        roughness: 0.25,
+        metalness: 0.75
+      });
+      const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+      rimMesh.position.set(wx, -0.82, 0);
+      wellsEnvGroup.add(rimMesh);
+
+      // Well Floor Disc
+      const floorGeo = new THREE.CylinderGeometry(2.2, 2.2, 0.05, 40);
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: '#16070a',
+        roughness: 0.4,
+        metalness: 0.15,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      floorMesh.position.set(wx, -0.86, 0);
+      floorMesh.receiveShadow = true;
+      wellsEnvGroup.add(floorMesh);
+      if (stateRef.current.themeMode === 'learn') {
+        floorMat.color.copy(wellFloorStudy);
+        slideBaseMat.color.copy(slideStudy);
+      }
+      wellFloorMats.push(floorMat);
+
+      // Falling Reagent Droplet
+      const dropGeo = new THREE.SphereGeometry(0.24, 16, 14);
+      dropGeo.scale(0.85, 1.35, 0.85);
+      const dropMat = new THREE.MeshStandardMaterial({
+        color: wellColors[idx],
+        emissive: wellColors[idx],
+        emissiveIntensity: 0.45,
+        roughness: 0.12,
+        metalness: 0.2
+      });
+      const dropMesh = new THREE.Mesh(dropGeo, dropMat);
+      dropMesh.position.set(wx, 3.5, 0);
+      dropMesh.visible = false;
+      wellsEnvGroup.add(dropMesh);
+      dropletMeshes.push(dropMesh);
+    });
+
+    // --- C. Dynamic Cross-Link Fibrin/Antibody Bridge Lines ---
+    const maxLines = 180;
+    const linePositions = new Float32Array(maxLines * 6);
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+    const lineMat = new THREE.LineBasicMaterial({
+      color: '#fbbf24',
+      transparent: true,
+      opacity: 0.65
+    });
+    const crossLinkLines = new THREE.LineSegments(lineGeo, lineMat);
+    crossLinkLines.frustumCulled = false;
+    scene.add(crossLinkLines);
+
+    // --- D. Erythrocyte Hemodynamic Particle Trails (Laminar vs Turbulent Streamlines) ---
+    const maxTrailCells = 36;
+    const trailSteps = 22; // 21 segments per RBC
+    const segmentsPerCell = trailSteps - 1;
+    const totalTrailSegments = maxTrailCells * segmentsPerCell;
+    const trailHistory = new Float32Array(maxTrailCells * trailSteps * 3);
+    const trailPositions = new Float32Array(totalTrailSegments * 6);
+    const trailColors = new Float32Array(totalTrailSegments * 6);
+
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+    trailGeo.setAttribute('color', new THREE.BufferAttribute(trailColors, 3));
+    const trailMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false
+    });
+    const trailLines = new THREE.LineSegments(trailGeo, trailMat);
+    trailLines.frustumCulled = false;
+    scene.add(trailLines);
+
+    const resetCellTrail = (cellIdx: number, x: number, y: number, z: number) => {
+      const baseOffset = cellIdx * trailSteps * 3;
+      for (let s = 0; s < trailSteps; s++) {
+        trailHistory[baseOffset + s * 3] = x;
+        trailHistory[baseOffset + s * 3 + 1] = y;
+        trailHistory[baseOffset + s * 3 + 2] = z;
+      }
+    };
+
+    // --- E. 3D Pulsing Halo & Optical Target Reticle Group for Locked-On Cell ---
+    const lockOnHaloGroup = new THREE.Group();
+    lockOnHaloGroup.visible = false;
+    scene.add(lockOnHaloGroup);
+
+    const haloUniforms = {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uColor: { value: new THREE.Color('#38bdf8') }
+    };
+
+    const haloPlaneGeo = new THREE.PlaneGeometry(3.1, 3.1);
+    const haloShaderMat = new THREE.ShaderMaterial({
+      uniforms: haloUniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+
+        void main() {
+          vec2 centered = (vUv - 0.5) * 2.0;
+          float r = length(centered);
+          if (r > 1.0) discard;
+
+          // Dual concentric breathing wave rings + soft inner aura
+          float outerRing = smoothstep(0.72, 0.84, r) * (1.0 - smoothstep(0.84, 0.96, r));
+          float pulseWave = fract(r * 2.2 - uTime * 0.85);
+          float ripple = smoothstep(0.0, 0.25, pulseWave) * (1.0 - smoothstep(0.25, 0.65, pulseWave)) * (1.0 - r);
+          float innerGlow = (1.0 - smoothstep(0.15, 0.88, r)) * 0.28;
+
+          float alpha = (outerRing * 0.85 + ripple * 0.45 + innerGlow) * uOpacity;
+          gl_FragColor = vec4(uColor, clamp(alpha, 0.0, 0.9));
+        }
+      `
+    });
+    const haloDiscMesh = new THREE.Mesh(haloPlaneGeo, haloShaderMat);
+    lockOnHaloGroup.add(haloDiscMesh);
+
+    // Segmented counter-rotating optical reticle arcs around the halo
+    const outerReticleGeo = new THREE.TorusGeometry(1.18, 0.018, 8, 48, Math.PI * 1.35);
+    const outerReticleMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false
+    });
+    const outerReticleMesh = new THREE.Mesh(outerReticleGeo, outerReticleMat);
+    lockOnHaloGroup.add(outerReticleMesh);
+
+    const innerReticleGeo = new THREE.TorusGeometry(0.96, 0.014, 8, 40, Math.PI * 1.15);
+    const innerReticleMat = new THREE.MeshBasicMaterial({
+      color: '#f43f5e',
+      transparent: true,
+      opacity: 0.75,
+      depthWrite: false
+    });
+    const innerReticleMesh = new THREE.Mesh(innerReticleGeo, innerReticleMat);
+    lockOnHaloGroup.add(innerReticleMesh);
+
+    // GSAP Animation Proxies for Smooth Lock-On Camera Glide & Pulsing Halo
+    const haloGsapProxy = {
+      baseScale: 1.0,
+      pulseBoost: 0.0,
+      opacity: 0.0
+    };
+    const cameraGsapProxy = {
+      dist: 11.5,
+      fov: 48,
+      targetLerpSpeed: 8.0
+    };
+
+    const triggerCellLockOn = (targetCell: RBCInstance, zoomDist = 2.65) => {
+      stateRef.current.selectedCellId = targetCell.id;
+      stateRef.current.cameraDistanceGoal = zoomDist;
+      stateRef.current.cameraTransitionActive = true;
+
+      // Kill existing GSAP tweens on proxies
+      gsap.killTweensOf(haloGsapProxy);
+      gsap.killTweensOf(cameraGsapProxy);
+
+      // 1. GSAP Smooth Camera Distance, Target Tracking & Subtle Optical FOV Transition
+      const currentDist = camera.position.distanceTo(controls.target);
+      cameraGsapProxy.dist = currentDist;
+      cameraGsapProxy.fov = camera.fov;
+      cameraGsapProxy.targetLerpSpeed = 4.0;
+
+      gsap.to(cameraGsapProxy, {
+        dist: zoomDist,
+        targetLerpSpeed: 14.0,
+        duration: 0.95,
+        ease: 'power3.inOut',
+        onUpdate: () => {
+          stateRef.current.cameraDistanceGoal = cameraGsapProxy.dist;
+          stateRef.current.cameraTransitionActive = true;
+        }
+      });
+
+      gsap.to(camera, {
+        fov: 42,
+        duration: 0.45,
+        ease: 'power2.out',
+        onUpdate: () => camera.updateProjectionMatrix(),
+        onComplete: () => {
+          gsap.to(camera, {
+            fov: 46,
+            duration: 0.55,
+            ease: 'sine.inOut',
+            onUpdate: () => camera.updateProjectionMatrix()
+          });
+        }
+      });
+
+      // 2. GSAP Halo Ring Entrance + Subtle Continuous Breathing Pulse
+      lockOnHaloGroup.visible = true;
+      haloGsapProxy.baseScale = 2.15;
+      haloGsapProxy.pulseBoost = 0.0;
+      haloGsapProxy.opacity = 0.0;
+
+      gsap.to(haloGsapProxy, {
+        baseScale: 1.0,
+        opacity: 0.92,
+        duration: 0.65,
+        ease: 'back.out(1.6)',
+        onUpdate: () => {
+          haloUniforms.uOpacity.value = haloGsapProxy.opacity;
+          outerReticleMat.opacity = haloGsapProxy.opacity * 0.85;
+          innerReticleMat.opacity = haloGsapProxy.opacity * 0.72;
+        },
+        onComplete: () => {
+          gsap.to(haloGsapProxy, {
+            pulseBoost: 0.12,
+            opacity: 0.62,
+            duration: 1.25,
+            repeat: -1,
+            yoyo: true,
+            ease: 'sine.inOut',
+            onUpdate: () => {
+              haloUniforms.uOpacity.value = haloGsapProxy.opacity;
+            }
+          });
+        }
+      });
+    };
+
+    const releaseCellLockOn = () => {
+      stateRef.current.selectedCellId = null;
+      onSelectCell(null);
+      gsap.killTweensOf(haloGsapProxy);
+      gsap.killTweensOf(cameraGsapProxy);
+
+      gsap.to(haloGsapProxy, {
+        baseScale: 1.65,
+        opacity: 0.0,
+        duration: 0.35,
+        ease: 'power2.in',
+        onUpdate: () => {
+          haloUniforms.uOpacity.value = haloGsapProxy.opacity;
+          outerReticleMat.opacity = haloGsapProxy.opacity;
+          innerReticleMat.opacity = haloGsapProxy.opacity;
+        },
+        onComplete: () => {
+          lockOnHaloGroup.visible = false;
+        }
+      });
+
+      gsap.to(camera, {
+        fov: 48,
+        duration: 0.55,
+        ease: 'power2.out',
+        onUpdate: () => camera.updateProjectionMatrix()
+      });
+    };
+
+    // 7. Cannon.js Physics World Initialization
+    const world = new CANNON.World();
+    world.gravity.set(0, 0, 0); // Buoyant neutral suspension in plasma
+    world.broadphase = new CANNON.SAPBroadphase(world);
+
+    const rbcPhysMat = new CANNON.Material('rbcMaterial');
+    const rbcContactMat = new CANNON.ContactMaterial(rbcPhysMat, rbcPhysMat, {
+      friction: 0.15,
+      restitution: 0.45
+    });
+    world.addContactMaterial(rbcContactMat);
+
+    const rbcInstances: RBCInstance[] = [];
+    const antibodyInstances: AntibodyInstance[] = [];
+    const clickables: THREE.Object3D[] = [];
+
+    // Cluster attractor centers inside each well or vessel segment
+    const wellClusterOffsets = [
+      new THREE.Vector3(-0.65, 0, -0.55),
+      new THREE.Vector3(0.68, 0, 0.52),
+      new THREE.Vector3(0.0, 0, 0.0)
+    ];
+
+    // Function to populate/rebuild RBCs & Antibodies when blood type or mode changes
+    const populateSimulationEntities = () => {
+      // Clear previous meshes & bodies
+      rbcInstances.forEach((inst) => {
+        cellsGroup.remove(inst.group);
+        world.removeBody(inst.body);
+        inst.material.dispose();
+      });
+      rbcInstances.length = 0;
+
+      antibodyInstances.forEach((ab) => {
+        antibodiesGroup.remove(ab.group);
+        world.removeBody(ab.body);
+      });
+      antibodyInstances.length = 0;
+      clickables.length = 0;
+
+      const currentMode = stateRef.current.viewMode;
+      const primaryBT = stateRef.current.bloodType;
+      const donorBT = stateRef.current.donorBloodType;
+
+      const cellCount = currentMode === 'inspector' ? 1 : 36;
+      const shape = new CANNON.Sphere(0.72);
+
+      for (let i = 0; i < cellCount; i++) {
+        const isDonor = Boolean(donorBT && currentMode === 'vessel' && i % 3 === 0);
+        const cellBT = isDonor && donorBT ? donorBT : primaryBT;
+        const spec = BLOOD_DATA[cellBT];
+
+        const { material: cellMat, uniforms: cellUniforms } = createErythrocyteMaterial(
+          membraneNormalMap,
+          isSoftwareGl
+        );
+        // Tint donor cells slightly warmer/brighter so user can distinguish donor vs recipient cells
+        if (isDonor) {
+          cellMat.color.set('#ef4444');
+        }
+
+        const detailScale = currentMode === 'inspector' ? 1.5 : 1.0;
+        const rbcGroup = buildCompositeErythrocyteGroup(
+          assetLib,
+          cellMat,
+          spec.antigens,
+          detailScale
+        );
+
+        const scaleFactor = currentMode === 'inspector' ? 1.45 : currentMode === 'wells' ? 0.52 : 0.78;
+        rbcGroup.scale.setScalar(scaleFactor);
+
+        const wellIndex = i % 3; // 0 = Anti-A, 1 = Anti-B, 2 = Anti-D
+        const body = new CANNON.Body({
+          mass: currentMode === 'inspector' ? 0 : 1.0,
+          material: rbcPhysMat,
+          linearDamping: currentMode === 'wells' ? 0.65 : 0.35,
+          angularDamping: 0.45
+        });
+        body.addShape(shape);
+
+        if (currentMode === 'inspector') {
+          body.position.set(0, 0, 0);
+          rbcGroup.position.set(0, 0, 0);
+        } else if (currentMode === 'wells') {
+          const wx = wellCentersX[wellIndex];
+          const angle = ((i / 3) / 12) * Math.PI * 2 + Math.random() * 0.3;
+          const r = 0.35 + Math.random() * 1.25;
+          body.position.set(wx + Math.cos(angle) * r, -0.58 + (Math.random() - 0.5) * 0.14, Math.sin(angle) * r);
+          body.quaternion.setFromEuler(
+            (Math.random() - 0.5) * 0.4,
+            Math.random() * Math.PI * 2,
+            (Math.random() - 0.5) * 0.4
+          );
+        } else {
+          // Vessel mode
+          const x = (Math.random() - 0.5) * 16;
+          const r = Math.random() * 2.9;
+          const theta = Math.random() * Math.PI * 2;
+          body.position.set(x, Math.cos(theta) * r, Math.sin(theta) * r);
+          body.quaternion.setFromEuler(
+            Math.random() * Math.PI,
+            Math.random() * Math.PI,
+            Math.random() * Math.PI
+          );
+        }
+
+        world.addBody(body);
+        cellsGroup.add(rbcGroup);
+
+        resetCellTrail(i, body.position.x, body.position.y, body.position.z);
+
+        const hullMesh = rbcGroup.getObjectByName('rbc-hull') || rbcGroup.children[0];
+        hullMesh.userData.cellId = i + 1;
+        clickables.push(hullMesh);
+
+        rbcInstances.push({
+          id: i + 1,
+          group: rbcGroup,
+          body,
+          bloodType: cellBT,
+          antigens: spec.antigens,
+          isDonorCell: isDonor,
+          wellIndex,
+          clusterAnchorIndex: i % wellClusterOffsets.length,
+          isAgglutinated: false,
+          isHemolyzed: false,
+          material: cellMat,
+          uniforms: cellUniforms
+        });
+      }
+
+      // Create floating 3D Antibodies (Pentameric IgM Anti-A / Anti-B and Monomeric IgG Anti-D)
+      const abTypes: ('Anti-A' | 'Anti-B' | 'Anti-D')[] = ['Anti-A', 'Anti-B', 'Anti-D'];
+      const abCount = currentMode === 'inspector' ? 6 : 24;
+      const abShape = new CANNON.Sphere(0.28);
+
+      for (let j = 0; j < abCount; j++) {
+        const wellIndex = j % 3;
+        const abType = abTypes[wellIndex];
+        const isPentamer = abType !== 'Anti-D';
+        const abGroup = buildAntibodyGroup(assetLib, abType, isPentamer);
+
+        const abScale = currentMode === 'inspector' ? 1.15 : currentMode === 'wells' ? 0.58 : 0.82;
+        abGroup.scale.setScalar(abScale);
+
+        const abBody = new CANNON.Body({
+          mass: 0.25,
+          linearDamping: 0.55,
+          angularDamping: 0.4
+        });
+        abBody.addShape(abShape);
+
+        if (currentMode === 'inspector') {
+          const angle = (j / abCount) * Math.PI * 2;
+          abBody.position.set(Math.cos(angle) * 1.85, (j % 2 === 0 ? 1 : -1) * 0.45, Math.sin(angle) * 1.85);
+        } else if (currentMode === 'wells') {
+          const wx = wellCentersX[wellIndex];
+          const angle = (j / abCount) * Math.PI * 2;
+          const r = 0.3 + Math.random() * 1.2;
+          abBody.position.set(wx + Math.cos(angle) * r, -0.45, Math.sin(angle) * r);
+        } else {
+          const x = (Math.random() - 0.5) * 15;
+          const r = Math.random() * 3.1;
+          const theta = Math.random() * Math.PI * 2;
+          abBody.position.set(x, Math.cos(theta) * r, Math.sin(theta) * r);
+        }
+
+        world.addBody(abBody);
+        antibodiesGroup.add(abGroup);
+
+        antibodyInstances.push({
+          id: j + 1,
+          type: abType,
+          group: abGroup,
+          body: abBody,
+          wellIndex
+        });
+      }
+
+      // Toggle environment visibility
+      vesselEnvGroup.visible = currentMode !== 'wells';
+      wellsEnvGroup.visible = currentMode === 'wells';
+
+      // Set natural camera framing for mode
+      if (currentMode === 'wells') {
+        stateRef.current.cameraTargetGoal.set(0, -0.6, 0);
+        stateRef.current.cameraDistanceGoal = 15.2;
+        camera.position.set(0, 9.5, 11.8);
+      } else if (currentMode === 'inspector') {
+        stateRef.current.cameraTargetGoal.set(0, 0, 0);
+        stateRef.current.cameraDistanceGoal = 3.2;
+        camera.position.set(0, 1.4, 3.2);
+      } else {
+        stateRef.current.cameraTargetGoal.set(0, 0, 0);
+        stateRef.current.cameraDistanceGoal = 11.5;
+        camera.position.set(0, 3.2, 11.5);
+      }
+      stateRef.current.cameraTransitionActive = true;
+    };
+
+    rebuildCellsRef.current = populateSimulationEntities;
+    populateSimulationEntities();
+
+    // 8. External Camera Command Handler (Gesture Gimbal & Presets)
+    execCameraCommandRef.current = (cmd: CameraCommand) => {
+      const offset = _v1.copy(camera.position).sub(controls.target);
+      const spherical = new THREE.Spherical().setFromVector3(offset);
+
+      switch (cmd.type) {
+        case 'zoom-in':
+          stateRef.current.cameraDistanceGoal = Math.max(1.6, spherical.radius * 0.72);
+          stateRef.current.cameraTransitionActive = true;
+          break;
+        case 'zoom-out':
+          stateRef.current.cameraDistanceGoal = Math.min(20.0, spherical.radius * 1.35);
+          stateRef.current.cameraTransitionActive = true;
+          break;
+        case 'orbit-left':
+          spherical.theta -= 0.35;
+          offset.setFromSpherical(spherical);
+          camera.position.copy(controls.target).add(offset);
+          break;
+        case 'orbit-right':
+          spherical.theta += 0.35;
+          offset.setFromSpherical(spherical);
+          camera.position.copy(controls.target).add(offset);
+          break;
+        case 'orbit-up':
+          spherical.phi = Math.max(0.2, spherical.phi - 0.25);
+          offset.setFromSpherical(spherical);
+          camera.position.copy(controls.target).add(offset);
+          break;
+        case 'orbit-down':
+          spherical.phi = Math.min(Math.PI * 0.85, spherical.phi + 0.25);
+          offset.setFromSpherical(spherical);
+          camera.position.copy(controls.target).add(offset);
+          break;
+        case 'reset':
+          releaseCellLockOn();
+          stateRef.current.cameraTargetGoal.set(0, stateRef.current.viewMode === 'wells' ? -0.6 : 0, 0);
+          stateRef.current.cameraDistanceGoal = stateRef.current.viewMode === 'wells' ? 15.2 : 11.5;
+          stateRef.current.cameraTransitionActive = true;
+          break;
+        case 'lock-cell': {
+          if (rbcInstances.length > 0) {
+            // Find the cell closest to the center of the vessel/view
+            let bestCell = rbcInstances[0];
+            let bestDist = 999;
+            for (const c of rbcInstances) {
+              const d = c.group.position.distanceTo(controls.target);
+              if (d < bestDist) {
+                bestDist = d;
+                bestCell = c;
+              }
+            }
+            triggerCellLockOn(bestCell, 2.55);
+            soundEngine.playZoomSound(3);
+          }
+          break;
+        }
+      }
+    };
+
+    // 9. Raycasting Click / Double-Tap Cell Selection
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    const onPointerDown = (e: PointerEvent) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (moveDist > 6) return; // Ignore drag gestures
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const intersects = raycaster.intersectObjects(clickables, false);
+
+      if (intersects.length > 0) {
+        const cellId = intersects[0].object.userData.cellId as number;
+        const found = rbcInstances.find((c) => c.id === cellId);
+        if (found) {
+          triggerCellLockOn(found, Math.min(stateRef.current.cameraDistanceGoal, 2.85));
+          soundEngine.playZoomSound(2);
+        }
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+    // 10. Adaptive Multi-Device Aspect Ratio & ViewOffset Handler (Shifts 3D framing away from open modals)
+    const viewOffsetProxy = { offsetX: 0, offsetY: 0 };
+
+    const applyCameraFraming = () => {
+      if (!container) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      if (Math.abs(viewOffsetProxy.offsetX) > 0.5 || Math.abs(viewOffsetProxy.offsetY) > 0.5) {
+        camera.setViewOffset(
+          w,
+          h,
+          Math.round(viewOffsetProxy.offsetX),
+          Math.round(viewOffsetProxy.offsetY),
+          w,
+          h
+        );
+      } else {
+        camera.clearViewOffset();
+      }
+      camera.updateProjectionMatrix();
+    };
+
+    const animateViewFraming = (inspectorOpen: boolean) => {
+      if (!container) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      const isDesktopOrTablet = w >= 768;
+      // On desktop/tablet: modal is on the right, so positive X offset shifts the 3D subject into the clear left-center area.
+      // On mobile: minimalist modal sits near the top, so negative Y offset shifts the 3D subject slightly downward/center.
+      const targetOffsetX = inspectorOpen && isDesktopOrTablet ? Math.min(w * 0.15, 210) : 0;
+      const targetOffsetY = inspectorOpen && !isDesktopOrTablet ? -Math.min(h * 0.07, 48) : 0;
+
+      gsap.killTweensOf(viewOffsetProxy);
+      gsap.to(viewOffsetProxy, {
+        offsetX: targetOffsetX,
+        offsetY: targetOffsetY,
+        duration: 0.55,
+        ease: 'power2.out',
+        onUpdate: applyCameraFraming
+      });
+    };
+
+    updateViewFramingRef.current = animateViewFraming;
+
+    const onResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      renderer.setSize(w, h);
+      // Re-adapt zoom distance for orientation changes (portrait <-> landscape)
+      const aspectMult = getAspectDistMultiplier();
+      const preset = stateRef.current.zoomPreset;
+      const distMap: Record<ZoomPreset, number> = {
+        '100x': (stateRef.current.viewMode === 'wells' ? 15.2 : 13.2) * aspectMult,
+        '400x': 8.2 * Math.min(1.35, aspectMult),
+        '1000x': 4.4 * Math.min(1.25, aspectMult),
+        '10000x': 2.15 * Math.min(1.18, aspectMult)
+      };
+      if (stateRef.current.selectedCellId === null) {
+        stateRef.current.cameraDistanceGoal = distMap[preset];
+        stateRef.current.cameraTransitionActive = true;
+      }
+      animateViewFraming(stateRef.current.isInspectorOpen);
+    };
+    window.addEventListener('resize', onResize);
+    animateViewFraming(stateRef.current.isInspectorOpen);
+
+    // 11. Pre-warm Shaders
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
+    // 12. Continuous Physics & Render Loop (with Software-WebGL fenceSync guard)
+    const startPerfMs = performance.now();
+    let lastPerfMs = startPerfMs;
+    let frameId = 0;
+    let lastMetricsEmit = 0;
+
+    function afterDraw(cb: () => void) {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 80);
+        }
+      };
+      frameId = window.setTimeout(poll, 5);
+    }
+
+    function tick() {
+      const curPerfMs = performance.now();
+      const rawDt = Math.max(0, (curPerfMs - lastPerfMs) / 1000);
+      lastPerfMs = curPerfMs;
+      const dt = Math.min(rawDt, 0.05);
+      const elapsed = (curPerfMs - startPerfMs) / 1000;
+      const st = stateRef.current;
+
+      // Update vessel wall pulse shader
+      vesselUniforms.uTime.value = elapsed;
+      vesselUniforms.uFlowSpeed.value = st.flowSpeedMultiplier;
+
+      // Animate plasma micro-particles in vessel mode
+      if (st.viewMode !== 'wells') {
+        const posAttr = plasmaGeo.getAttribute('position') as THREE.BufferAttribute;
+        const arr = posAttr.array as Float32Array;
+        const flowStep = dt * 3.8 * st.flowSpeedMultiplier;
+        for (let i = 0; i < plasmaCount; i++) {
+          arr[i * 3] += flowStep;
+          if (arr[i * 3] > 12) arr[i * 3] = -12;
+        }
+        posAttr.needsUpdate = true;
+      }
+
+      // Smooth darkfield <-> clinical pearl-sky studio theme blend
+      const targetBlend = st.themeMode === 'learn' ? 1 : 0;
+      if (Math.abs(themeBlend - targetBlend) > 0.002) {
+        themeBlend = THREE.MathUtils.lerp(themeBlend, targetBlend, isSoftwareGl ? 0.35 : Math.min(1, dt * 2.8));
+        if (Math.abs(themeBlend - targetBlend) <= 0.004) themeBlend = targetBlend;
+        const e = themeBlend < 0.5 ? 2 * themeBlend * themeBlend : 1 - Math.pow(-2 * themeBlend + 2, 2) / 2;
+        sceneBgColor.copy(bgLab).lerp(bgStudy, e);
+        sceneFog.color.copy(sceneBgColor);
+        sceneFog.density = THREE.MathUtils.lerp(0.028, 0.011, e);
+        renderer.toneMappingExposure = THREE.MathUtils.lerp(1.12, 0.96, e);
+        hemiFill.color.copy(hemiSkyLab).lerp(hemiSkyStudy, e);
+        hemiFill.groundColor.copy(hemiGroundLab).lerp(hemiGroundStudy, e);
+        hemiFill.intensity = THREE.MathUtils.lerp(0.95, 1.15, e);
+        keyLight.intensity = THREE.MathUtils.lerp(2.4, 2.0, e);
+        rimLight.color.copy(rimLab).lerp(rimStudy, e);
+        rimLight.intensity = THREE.MathUtils.lerp(1.35, 0.85, e);
+        slideBaseMat.color.copy(slideLab).lerp(slideStudy, e);
+        for (let fi = 0; fi < wellFloorMats.length; fi++) {
+          wellFloorMats[fi].color.copy(wellFloorLab).lerp(wellFloorStudy, e);
+        }
+        plasmaMat.opacity = THREE.MathUtils.lerp(0.45, 0.25, e);
+      }
+
+      // Animate falling reagent droplets in Wells mode
+      const sinceDrop = performance.now() / 1000 - st.wellDropTime;
+      dropletMeshes.forEach((dropMesh, idx) => {
+        if (st.viewMode === 'wells' && sinceDrop >= 0 && sinceDrop < 0.85) {
+          dropMesh.visible = true;
+          const t = Math.min(1, sinceDrop / 0.75);
+          dropMesh.position.y = THREE.MathUtils.lerp(3.2, -0.55, t * t);
+          dropMesh.scale.setScalar(1.0 - t * 0.35);
+          dropMesh.position.x = wellCentersX[idx];
+        } else {
+          dropMesh.visible = false;
+        }
+      });
+
+      // Step Cannon.js Physics World
+      world.step(1 / 60, dt, 3);
+
+      // Determine active antibody-antigen reactions
+      const recipientSpec = BLOOD_DATA[st.bloodType];
+      const effectiveReagents = {
+        antiA: st.activeReagents.antiA || ( Boolean(st.donorBloodType) && recipientSpec.antibodies.includes('Anti-A') ),
+        antiB: st.activeReagents.antiB || ( Boolean(st.donorBloodType) && recipientSpec.antibodies.includes('Anti-B') ),
+        antiD: st.activeReagents.antiD || ( Boolean(st.donorBloodType) && recipientSpec.rh === '-' )
+      };
+
+      // Pulsatile systolic/diastolic cardiac cycle (72 BPM = 1.2 Hz)
+      const cardiacPulse = 1.0 + 0.38 * Math.pow(Math.max(0, Math.sin(elapsed * Math.PI * 2.4)), 2);
+
+      let clumpedCount = 0;
+      let hemolyzedCount = 0;
+      let velocitySum = 0;
+      let lineVertexIdx = 0;
+
+      const trailsActive = st.showParticleTrails && st.viewMode !== 'inspector';
+      trailLines.visible = trailsActive;
+
+      // Update RBC Physics Forces & Custom Shaders
+      for (let i = 0; i < rbcInstances.length; i++) {
+        const cell = rbcInstances[i];
+        const b = cell.body;
+
+        // Check if this cell reacts with active antibodies
+        let reactsA = false;
+        let reactsB = false;
+        let reactsD = false;
+
+        if (st.viewMode === 'wells') {
+          if (cell.wellIndex === 0 && st.activeReagents.antiA && cell.antigens.includes('A')) reactsA = true;
+          if (cell.wellIndex === 1 && st.activeReagents.antiB && cell.antigens.includes('B')) reactsB = true;
+          if (cell.wellIndex === 2 && st.activeReagents.antiD && cell.antigens.includes('D')) reactsD = true;
+        } else {
+          if (effectiveReagents.antiA && cell.antigens.includes('A')) reactsA = true;
+          if (effectiveReagents.antiB && cell.antigens.includes('B')) reactsB = true;
+          if (effectiveReagents.antiD && cell.antigens.includes('D')) reactsD = true;
+        }
+
+        const isReacting = reactsA || reactsB || reactsD;
+        cell.isAgglutinated = isReacting;
+        cell.isHemolyzed = isReacting && st.triggerHemolysis;
+
+        if (cell.isAgglutinated) clumpedCount++;
+        if (cell.isHemolyzed) hemolyzedCount++;
+
+        // Physics Forces by ViewMode
+        let wrappedVessel = false;
+        if (st.viewMode === 'inspector') {
+          // Gentle axial rotation for molecular inspection
+          cell.group.rotation.y += dt * 0.35 * st.flowSpeedMultiplier;
+          cell.group.rotation.x = Math.sin(elapsed * 0.8) * 0.18;
+        } else if (st.viewMode === 'wells') {
+          const wx = wellCentersX[cell.wellIndex];
+          const dx = b.position.x - wx;
+          const dz = b.position.z;
+          const distFromWellCenter = Math.hypot(dx, dz);
+
+          // Confine inside circular well wall (R = 1.95)
+          if (distFromWellCenter > 1.85) {
+            const pushIn = (distFromWellCenter - 1.85) * 18.0;
+            _cannonForce.set((-dx / distFromWellCenter) * pushIn, 0, (-dz / distFromWellCenter) * pushIn);
+            b.applyForce(_cannonForce);
+          }
+
+          // Confine vertical plane inside well
+          const dy = b.position.y - -0.58;
+          b.applyForce(new CANNON.Vec3(0, -dy * 22.0, 0));
+
+          if (isReacting) {
+            // Hookean Spring attraction toward cluster anchor inside well (Agglutination clumping!)
+            const anchor = wellClusterOffsets[cell.clusterAnchorIndex];
+            const tx = wx + anchor.x;
+            const tz = anchor.z;
+            _cannonForce.set((tx - b.position.x) * 8.5, (-0.58 - b.position.y) * 12.0, (tz - b.position.z) * 8.5);
+            b.applyForce(_cannonForce);
+          } else {
+            // Smooth orbital swirl + Brownian motion in non-agglutinated well
+            const swirlSpeed = 0.75 * st.flowSpeedMultiplier;
+            _cannonForce.set(
+              -dz * swirlSpeed + (Math.random() - 0.5) * 1.4,
+              0,
+              dx * swirlSpeed + (Math.random() - 0.5) * 1.4
+            );
+            b.applyForce(_cannonForce);
+          }
+        } else {
+          // Vessel Intravascular Hemodynamic Flow Mode
+          const radialDist = Math.hypot(b.position.y, b.position.z);
+          const maxR = 3.55;
+
+          // 1. Parabolic Poiseuille Laminar Flow along +X axis
+          const radialRatio = Math.min(1, radialDist / maxR);
+          const poiseuilleProfile = Math.max(0.2, 1.0 - radialRatio * radialRatio);
+          const targetVx = 2.8 * st.flowSpeedMultiplier * cardiacPulse * poiseuilleProfile * (isReacting ? 0.22 : 1.0);
+
+          _cannonForce.set((targetVx - b.velocity.x) * 3.2, 0, 0);
+
+          // 2. Fahraeus-Lindqvist Wall-Lift Force (keeps RBCs inside vessel lumen)
+          if (radialDist > 2.8) {
+            const wallPush = (radialDist - 2.8) * 14.0;
+            _cannonForce.y -= (b.position.y / radialDist) * wallPush;
+            _cannonForce.z -= (b.position.z / radialDist) * wallPush;
+          }
+
+          // 3. Shear-induced tank-treading torque + thermal Brownian motion
+          const thermalJitter = 0.8 + st.shearStressLevel * 1.6;
+          _cannonForce.y += (Math.random() - 0.5) * thermalJitter;
+          _cannonForce.z += (Math.random() - 0.5) * thermalJitter;
+          b.applyForce(_cannonForce);
+
+          b.angularVelocity.z = THREE.MathUtils.lerp(
+            b.angularVelocity.z,
+            -radialRatio * 2.2 * st.flowSpeedMultiplier,
+            dt * 3.0
+          );
+
+          // 4. Antibody-mediated Cross-Linking Spring Forces between reacting RBCs
+          if (isReacting) {
+            for (let j = i + 1; j < rbcInstances.length; j++) {
+              const other = rbcInstances[j];
+              if (!other.isAgglutinated) continue;
+              _cannonDiff.set(
+                other.body.position.x - b.position.x,
+                other.body.position.y - b.position.y,
+                other.body.position.z - b.position.z
+              );
+              const dist = _cannonDiff.length();
+              if (dist > 0.1 && dist < 3.4) {
+                // Pull cells together until resting contact distance (1.15)
+                const springMag = (dist - 1.15) * 5.5;
+                _cannonDiff.scale(springMag / dist, _cannonForce);
+                b.applyForce(_cannonForce);
+                other.body.applyForce(_cannonForce.scale(-1));
+
+                // Add visual cross-link bridge line
+                if (lineVertexIdx < maxLines * 6) {
+                  linePositions[lineVertexIdx++] = b.position.x;
+                  linePositions[lineVertexIdx++] = b.position.y;
+                  linePositions[lineVertexIdx++] = b.position.z;
+                  linePositions[lineVertexIdx++] = other.body.position.x;
+                  linePositions[lineVertexIdx++] = other.body.position.y;
+                  linePositions[lineVertexIdx++] = other.body.position.z;
+                }
+              }
+            }
+          }
+
+          // Wrap around toroidal vessel bounds (-10.5 to +10.5 on X)
+          if (b.position.x > 10.5) {
+            b.position.x = -10.5;
+            wrappedVessel = true;
+          } else if (b.position.x < -10.5) {
+            b.position.x = 10.5;
+            wrappedVessel = true;
+          }
+        }
+
+        // Update Particle Trail Streamlines for this RBC
+        if (i < maxTrailCells) {
+          if (wrappedVessel) {
+            resetCellTrail(i, b.position.x, b.position.y, b.position.z);
+          } else if (trailsActive) {
+            const histBase = i * trailSteps * 3;
+            // Shift history backward
+            for (let s = trailSteps - 1; s > 0; s--) {
+              trailHistory[histBase + s * 3] = trailHistory[histBase + (s - 1) * 3];
+              trailHistory[histBase + s * 3 + 1] = trailHistory[histBase + (s - 1) * 3 + 1];
+              trailHistory[histBase + s * 3 + 2] = trailHistory[histBase + (s - 1) * 3 + 2];
+            }
+            trailHistory[histBase] = b.position.x;
+            trailHistory[histBase + 1] = b.position.y;
+            trailHistory[histBase + 2] = b.position.z;
+
+            // Compute local turbulence index (ratio of lateral/radial velocity & clumping vs smooth axial flow)
+            const lateralSpeed = Math.hypot(b.velocity.y, b.velocity.z);
+            const axialSpeed = Math.max(0.2, Math.abs(b.velocity.x));
+            const turbulenceRatio = THREE.MathUtils.clamp(
+              (lateralSpeed / axialSpeed) * 1.4 + (isReacting ? 0.75 : 0) + st.shearStressLevel * 0.25,
+              0,
+              1
+            );
+
+            // Laminar color = Sky Cyan (#38bdf8), Turbulent/Clumped color = Amber-Orange (#f59e0b / #ef4444)
+            const headR = THREE.MathUtils.lerp(0.22, 0.98, turbulenceRatio);
+            const headG = THREE.MathUtils.lerp(0.74, 0.45, turbulenceRatio);
+            const headB = THREE.MathUtils.lerp(0.98, 0.12, turbulenceRatio);
+
+            const segBase = i * segmentsPerCell * 6;
+            for (let s = 0; s < segmentsPerCell; s++) {
+              const p0 = histBase + s * 3;
+              const p1 = histBase + (s + 1) * 3;
+              const outIdx = segBase + s * 6;
+
+              trailPositions[outIdx] = trailHistory[p0];
+              trailPositions[outIdx + 1] = trailHistory[p0 + 1];
+              trailPositions[outIdx + 2] = trailHistory[p0 + 2];
+              trailPositions[outIdx + 3] = trailHistory[p1];
+              trailPositions[outIdx + 4] = trailHistory[p1 + 1];
+              trailPositions[outIdx + 5] = trailHistory[p1 + 2];
+
+              const fade0 = Math.pow(1.0 - s / segmentsPerCell, 1.5);
+              const fade1 = Math.pow(1.0 - (s + 1) / segmentsPerCell, 1.5);
+
+              trailColors[outIdx] = headR * fade0;
+              trailColors[outIdx + 1] = headG * fade0;
+              trailColors[outIdx + 2] = headB * fade0;
+              trailColors[outIdx + 3] = headR * fade1;
+              trailColors[outIdx + 4] = headG * fade1;
+              trailColors[outIdx + 5] = headB * fade1;
+            }
+          }
+        }
+
+        // Draw cross-link lines in Wells mode too
+        if (st.viewMode === 'wells' && isReacting) {
+          for (let j = i + 1; j < rbcInstances.length; j++) {
+            const other = rbcInstances[j];
+            if (other.wellIndex === cell.wellIndex && other.isAgglutinated) {
+              const dist = b.position.distanceTo(other.body.position);
+              if (dist < 1.65 && lineVertexIdx < maxLines * 6) {
+                linePositions[lineVertexIdx++] = b.position.x;
+                linePositions[lineVertexIdx++] = b.position.y + 0.12;
+                linePositions[lineVertexIdx++] = b.position.z;
+                linePositions[lineVertexIdx++] = other.body.position.x;
+                linePositions[lineVertexIdx++] = other.body.position.y + 0.12;
+                linePositions[lineVertexIdx++] = other.body.position.z;
+              }
+            }
+          }
+        }
+
+        // Sync Three.js Group with Cannon.js Body
+        if (st.viewMode !== 'inspector') {
+          cell.group.position.set(b.position.x, b.position.y, b.position.z);
+          cell.group.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+        }
+
+        // Smoothly damp shader uniforms
+        cell.uniforms.uTime.value = elapsed;
+        cell.uniforms.uShearStress.value = THREE.MathUtils.damp(
+          cell.uniforms.uShearStress.value,
+          st.shearStressLevel * st.flowSpeedMultiplier,
+          6,
+          dt
+        );
+        cell.uniforms.uAgglutination.value = THREE.MathUtils.damp(
+          cell.uniforms.uAgglutination.value,
+          cell.isAgglutinated ? 1.0 : 0.0,
+          3.5,
+          dt
+        );
+        cell.uniforms.uHemolysis.value = THREE.MathUtils.damp(
+          cell.uniforms.uHemolysis.value,
+          cell.isHemolyzed ? 0.85 : 0.0,
+          2.2,
+          dt
+        );
+        cell.uniforms.uOxygenation.value = THREE.MathUtils.damp(
+          cell.uniforms.uOxygenation.value,
+          st.oxygenationLevel,
+          5,
+          dt
+        );
+        cell.uniforms.uSelected.value = THREE.MathUtils.damp(
+          cell.uniforms.uSelected.value,
+          st.selectedCellId === cell.id ? 1.0 : 0.0,
+          8,
+          dt
+        );
+
+        velocitySum += b.velocity.length() * 180; // Scale to physiological um/s readout
+      }
+
+      if (trailsActive) {
+        (trailGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+        (trailGeo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+      }
+
+      // Clear unused cross-link line segments
+      const activeCrossLinks = Math.floor(lineVertexIdx / 6);
+      for (let k = lineVertexIdx; k < maxLines * 6; k++) {
+        linePositions[k] = 0;
+      }
+      (lineGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+
+      // Update Floating Antibodies
+      for (let j = 0; j < antibodyInstances.length; j++) {
+        const ab = antibodyInstances[j];
+        const abBody = ab.body;
+
+        const isVisible =
+          st.viewMode === 'wells'
+            ? (ab.wellIndex === 0 && st.activeReagents.antiA) ||
+              (ab.wellIndex === 1 && st.activeReagents.antiB) ||
+              (ab.wellIndex === 2 && st.activeReagents.antiD)
+            : (ab.type === 'Anti-A' && effectiveReagents.antiA) ||
+              (ab.type === 'Anti-B' && effectiveReagents.antiB) ||
+              (ab.type === 'Anti-D' && effectiveReagents.antiD);
+
+        ab.group.visible = isVisible;
+        if (!isVisible) continue;
+
+        if (st.viewMode === 'inspector') {
+          const angle = elapsed * 0.55 + (j / antibodyInstances.length) * Math.PI * 2;
+          const r = 1.48 + Math.sin(elapsed * 2 + j) * 0.08;
+          ab.group.position.set(Math.cos(angle) * r, ((j % 2 === 0 ? 1 : -1) * 0.28), Math.sin(angle) * r);
+          ab.group.lookAt(0, 0, 0);
+        } else {
+          // Attract antibody toward nearest matching RBC
+          let nearestCell: RBCInstance | null = null;
+          let minDist = 999;
+          for (let cIdx = 0; cIdx < rbcInstances.length; cIdx++) {
+            const c = rbcInstances[cIdx];
+            if (st.viewMode === 'wells' && c.wellIndex !== ab.wellIndex) continue;
+            const matches =
+              (ab.type === 'Anti-A' && c.antigens.includes('A')) ||
+              (ab.type === 'Anti-B' && c.antigens.includes('B')) ||
+              (ab.type === 'Anti-D' && c.antigens.includes('D'));
+            if (!matches) continue;
+            const d = abBody.position.distanceTo(c.body.position);
+            if (d < minDist) {
+              minDist = d;
+              nearestCell = c;
+            }
+          }
+
+          if (nearestCell && minDist < 4.5) {
+            _cannonDiff.set(
+              nearestCell.body.position.x - abBody.position.x,
+              nearestCell.body.position.y - abBody.position.y,
+              nearestCell.body.position.z - abBody.position.z
+            );
+            const pull = (minDist - 0.85) * 3.8;
+            _cannonDiff.scale(pull / Math.max(0.1, minDist), _cannonForce);
+            abBody.applyForce(_cannonForce);
+          } else if (st.viewMode === 'vessel') {
+            abBody.velocity.x = THREE.MathUtils.lerp(abBody.velocity.x, 2.2 * st.flowSpeedMultiplier, dt * 2);
+            if (abBody.position.x > 10.5) abBody.position.x = -10.5;
+          }
+
+          ab.group.position.set(abBody.position.x, abBody.position.y, abBody.position.z);
+          ab.group.rotation.x += dt * 1.2;
+          ab.group.rotation.y += dt * 1.5;
+        }
+      }
+
+      // Track Selected Cell & Update 3D GSAP Pulsing Halo
+      if (st.selectedCellId !== null) {
+        const lockedCell = rbcInstances.find((c) => c.id === st.selectedCellId);
+        if (lockedCell) {
+          st.cameraTargetGoal.copy(lockedCell.group.position);
+          controls.target.lerp(st.cameraTargetGoal, 1 - Math.exp(-cameraGsapProxy.targetLerpSpeed * dt));
+
+          // Position and billboard the 3D pulsing halo around the locked cell
+          lockOnHaloGroup.visible = true;
+          lockOnHaloGroup.position.copy(lockedCell.group.position);
+          lockOnHaloGroup.lookAt(camera.position);
+
+          const haloScale = haloGsapProxy.baseScale + haloGsapProxy.pulseBoost;
+          lockOnHaloGroup.scale.setScalar(haloScale);
+          haloUniforms.uTime.value = elapsed;
+
+          // Shift halo color toward amber-crimson if the locked cell is agglutinated/hemolyzed
+          haloUniforms.uColor.value.set(
+            lockedCell.isHemolyzed ? '#ef4444' : lockedCell.isAgglutinated ? '#f59e0b' : '#38bdf8'
+          );
+
+          outerReticleMesh.rotation.z = elapsed * 0.85;
+          innerReticleMesh.rotation.z = -elapsed * 1.15;
+        }
+      } else if (st.cameraTransitionActive) {
+        controls.target.lerp(st.cameraTargetGoal, 1 - Math.exp(-6 * dt));
+      }
+
+      // Smooth Exponential Damping for Camera Zoom Distance Presets
+      if (st.cameraTransitionActive) {
+        const currentOffset = _v2.copy(camera.position).sub(controls.target);
+        const currentDist = currentOffset.length();
+        const nextDist = THREE.MathUtils.damp(currentDist, st.cameraDistanceGoal, 6.2, dt);
+        currentOffset.normalize().multiplyScalar(nextDist);
+        camera.position.copy(controls.target).add(currentOffset);
+
+        if (Math.abs(nextDist - st.cameraDistanceGoal) < 0.03) {
+          stateRef.current.cameraTransitionActive = false;
+        }
+      }
+
+      // Decaying Camera Shake on Reagent Drop / Hemolysis Shock
+      if (st.shakeIntensity > 0.002) {
+        camera.position.x += (Math.random() - 0.5) * st.shakeIntensity;
+        camera.position.y += (Math.random() - 0.5) * st.shakeIntensity;
+        st.shakeIntensity *= Math.exp(-7 * dt);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      // Emit telemetry & Hemodynamic metrics every 180ms so React UI stays crisp without 60fps re-renders
+      const nowMs = performance.now();
+      if (nowMs - lastMetricsEmit > 180) {
+        lastMetricsEmit = nowMs;
+        const count = Math.max(1, rbcInstances.length);
+        const camDist = camera.position.distanceTo(controls.target);
+        const mag = Math.round(THREE.MathUtils.clamp(14000 / Math.pow(camDist, 1.45), 100, 10000));
+
+        const meanVel = Math.round(velocitySum / count);
+        const agglutPct = Math.round((clumpedCount / count) * 100);
+        const hemolysisPct = Math.round((hemolyzedCount / count) * 100);
+        const shearRate = Math.max(12, Math.round((0.25 + st.shearStressLevel) * st.flowSpeedMultiplier * 280));
+
+        // Non-Newtonian Casson / Carreau-Yasuda Blood Viscosity (cP = mPa·s)
+        // Decreases with higher shear rate (shear-thinning), increases with deoxygenation (lower SpO2 increases membrane stiffness) and rouleaux/agglutination
+        const shearThinningTerm = 2.6 * Math.exp(-shearRate / 180);
+        const deoxygenationPenalty = (1.0 - st.oxygenationLevel) * 1.65;
+        const agglutinationViscosityPenalty = (agglutPct / 100) * 4.2;
+        const bloodViscosityCp = Number(
+          (3.2 + shearThinningTerm + deoxygenationPenalty + agglutinationViscosityPenalty).toFixed(2)
+        );
+
+        // Wall Shear Stress: WSS (dyn/cm²) = viscosity (Poise = cP * 0.01) * shearRate (s⁻¹)
+        const wssDynCm2 = Number((bloodViscosityCp * 0.01 * shearRate).toFixed(1));
+        const wssPa = Number((wssDynCm2 * 0.1).toFixed(2));
+
+        // Reynolds Number Re = (ρ * v * D) / μ scaled to small arterial/arteriolar conduit
+        const reynoldsNumber = Math.round(
+          ((1060 * (meanVel / 420) * 0.35 * st.flowSpeedMultiplier) / Math.max(1.5, bloodViscosityCp)) *
+            (1 + st.shearStressLevel * 0.45)
+        );
+
+        const flowRegime: 'LAMINAR' | 'TRANSITIONAL' | 'TURBULENT' =
+          agglutPct > 35 || st.shearStressLevel > 0.78 || reynoldsNumber > 180
+            ? 'TURBULENT'
+            : st.shearStressLevel > 0.48 || reynoldsNumber > 110
+              ? 'TRANSITIONAL'
+              : 'LAMINAR';
+
+        onMetricsUpdate({
+          meanVelocityUmSec: meanVel,
+          shearRateInverseSec: shearRate,
+          agglutinationIndexPct: agglutPct,
+          hemolysisIndexPct: hemolysisPct,
+          activeCrossLinks,
+          currentMagnification: mag,
+          reynoldsNumber,
+          wallShearStressDynCm2: wssDynCm2,
+          wallShearStressPa: wssPa,
+          bloodViscosityCp,
+          flowRegime
+        });
+
+        if (st.selectedCellId !== null) {
+          const sel = rbcInstances.find((c) => c.id === st.selectedCellId);
+          if (sel) {
+            const bound: string[] = [];
+            if (sel.isAgglutinated) {
+              if (sel.antigens.includes('A') && effectiveReagents.antiA) bound.push('IgM Anti-A');
+              if (sel.antigens.includes('B') && effectiveReagents.antiB) bound.push('IgM Anti-B');
+              if (sel.antigens.includes('D') && effectiveReagents.antiD) bound.push('IgG Anti-D');
+            }
+            onSelectCell({
+              id: sel.id,
+              bloodType: sel.bloodType,
+              antigens: sel.antigens,
+              isDonorCell: sel.isDonorCell,
+              isAgglutinated: sel.isAgglutinated,
+              isHemolyzed: sel.isHemolyzed,
+              velocityUmSec: Math.round(sel.body.velocity.length() * 180),
+              boundAntibodies: bound
+            });
+          }
+        }
+      }
+
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        frameId = requestAnimationFrame(tick);
+      }
+    }
+
+    frameId = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      gsap.killTweensOf(haloGsapProxy);
+      gsap.killTweensOf(cameraGsapProxy);
+      gsap.killTweensOf(viewOffsetProxy);
+      gsap.killTweensOf(camera);
+      window.removeEventListener('resize', onResize);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      controls.dispose();
+      assetLib.dispose();
+      membraneNormalMap.dispose();
+      vesselGeo.dispose();
+      vesselWallMat.dispose();
+      plasmaGeo.dispose();
+      plasmaMat.dispose();
+      lineGeo.dispose();
+      lineMat.dispose();
+      trailGeo.dispose();
+      trailMat.dispose();
+      haloPlaneGeo.dispose();
+      haloShaderMat.dispose();
+      outerReticleGeo.dispose();
+      outerReticleMat.dispose();
+      innerReticleGeo.dispose();
+      innerReticleMat.dispose();
+      renderer.dispose();
+      if (container.contains(renderer.domElement)) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, []);
+
+  return (
+    <div
+      ref={canvasMountRef}
+      className="fixed inset-0 w-screen h-screen overflow-hidden z-0 cursor-grab active:cursor-grabbing"
+      aria-label="Viewport Simulasi Sel Darah 3D Interaktif"
+    />
+  );
+};

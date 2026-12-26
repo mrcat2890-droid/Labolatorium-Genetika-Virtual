@@ -1,0 +1,6 @@
+{
+  "name": "HEMATO-LAB 3D: Blood Physics & Genetics Simulator",
+  "description": "Simulasi interaktif 3D penggolongan darah ABO & Rhesus dengan fisika aliran darah Cannon.js, shader membran eritrosit kustom, navigasi gestur seluler, pewarisan genetika Mendel, dan kompatibilitas transfusi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
