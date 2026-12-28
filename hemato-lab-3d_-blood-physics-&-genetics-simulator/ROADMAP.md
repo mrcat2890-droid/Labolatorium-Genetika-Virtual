@@ -89,11 +89,11 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
 - [x] **Studio Ekspor Mode Lab** (`LabExportTab.tsx`, `src/utils/labExport.ts`): Snapshot **`PNG 1× / 2×`** (render sinkron kanvas 3D murni tanpa `preserveDrawingBuffer`), **`.CSV`** telemetri hemodinamika (`Re`, `WSS`, `μ`, `CY`, `Casson`, aglutinasi, hemolisis), dan **`.JSON`** laporan parameter + hasil *crossmatch*.
 - [x] Audit Chrome DevTools (`1440×900` & `390×844` 5-tab `347 === 347`, seluruh API live UniProt/PDB/AlphaFold `200 OK`, overlap label SVG `γ̇` diperbaiki): **`28/28` test PASS**, dan **`0 error / 0 warning / 0 issue`**.
 
-### Fase 7 — PWA Offline, Audit Final 6 Viewport & Dokumentasi Produksi
-- [ ] Konfigurasi `base: './'` + aset PWA relatif (`public/icon.svg`, `public/manifest.webmanifest`, `public/sw.js` terdaftar hanya saat produksi).
-- [ ] Audit final Chrome DevTools (`0 error, 0 warning, 0 DevTools issue`) di semua 6 rasio layar + `npm run lint`, `npm test`, `npm run build`.
-- [ ] Pembaruan dokumentasi akhir: `README.md` & `CHANGELOG.md` (`v2.0.0`).
-- [ ] *(Tahap Akhir Terpisah)* Integrasi opsional ke `Labolatorium-Genetika-Virtual`.
+### Fase 7 — PWA Offline, Audit Final 6 Viewport & Dokumentasi Produksi *(✅ Selesai)*
+- [x] Konfigurasi `base: './'` + aset PWA relatif (`public/icon.svg`, `public/manifest.webmanifest`, `public/sw.js` `hemato-lab-v2.0.0`, terdaftar khusus produksi di `src/main.tsx`).
+- [x] Audit final Chrome DevTools (`0 error, 0 warning, 0 DevTools issue`, Service Worker `activated`, semua aset `200 OK`) di semua **6 rasio layar** (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`) + `npm run lint`, **`31/31` test PASS**, dan `npm run build` (`v2.0.0`).
+- [x] Pembaruan dokumentasi akhir: `README.md` & `CHANGELOG.md` (`v2.0.0`), `package.json` → `2.0.0`, dan `src/data/pwaAndRelease.test.ts`.
+- [x] *(Integrasi Portal GEN-OS)* Sudah terhubung dua arah dengan `Simulasi-Penggolongan-Darah.html` (`9ea1157`).
 
 ---
 
@@ -107,4 +107,4 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
 | **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Akses Guru Tersembunyi | ✅ Selesai |
 | **Fase 5** | Palet `Okabe-Ito` + Dual Sample Split View (1 `WebGLRenderer`) | ✅ Selesai |
 | **Fase 6** | *Reverse Typing* + Kurva Reologi SVG + Studio Ekspor `PNG/CSV/JSON` | ✅ Selesai |
-| **Fase 7** | PWA Offline + Audit Chrome 6 Rasio + `README`/`CHANGELOG` | ⏳ Belum dimulai |
+| **Fase 7** | PWA Offline + Audit Chrome 6 Rasio + `README`/`CHANGELOG` | ✅ Selesai |

@@ -1,0 +1,20 @@
+{
+  "name": "HEMATO-LAB 3D: Simulator Penggolongan Darah",
+  "short_name": "HEMATO-LAB 3D",
+  "description": "Simulasi 3D interaktif penggolongan darah ABO & Rhesus, fisika aliran darah Cannon.js, uji aglutinasi, Reverse Typing, reologi non-Newtonian, pewarisan genetik, dan bioinformatika PDB/UniProt.",
+  "lang": "id",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#080406",
+  "background_color": "#080406",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
