@@ -1,6 +1,10 @@
 {
   "pipeline": "blender-5.2.3-lts-headless",
-  "pack": "A",
+  "packs": [
+    "A",
+    "B",
+    "D"
+  ],
   "assets": [
     {
       "file": "rbc_evans_fung_hd.glb",
@@ -100,8 +104,133 @@
         "min": 0.6638136347750633,
         "max": 1.0
       }
+    },
+    {
+      "file": "antibody_igg_monomer_hd.glb",
+      "bytes": 16016,
+      "gzipBytes": 5299,
+      "tris": 360,
+      "submeshes": [
+        "igg_fc_stem",
+        "igg_fab_arms"
+      ],
+      "bboxThreeMin": [
+        -0.3019,
+        -0.3381,
+        -0.0547
+      ],
+      "bboxThreeMax": [
+        0.3034,
+        0.3122,
+        0.0493
+      ],
+      "sha256": "8d61ae9eaf7e",
+      "ao": {
+        "min": 0.6820826383315854,
+        "max": 1.0
+      }
+    },
+    {
+      "file": "antibody_igm_pentamer_hd.glb",
+      "bytes": 78164,
+      "gzipBytes": 23439,
+      "tris": 2016,
+      "submeshes": [
+        "igm_fc_jchain",
+        "igm_fab_arms"
+      ],
+      "bboxThreeMin": [
+        -0.4436,
+        -0.4606,
+        -0.0333
+      ],
+      "bboxThreeMax": [
+        0.44,
+        0.4607,
+        0.03
+      ],
+      "sha256": "fa18e1e43180",
+      "ao": {
+        "min": 0.6800304082371614,
+        "max": 1.0
+      }
+    },
+    {
+      "file": "slide_well_dish_hd.glb",
+      "bytes": 25976,
+      "gzipBytes": 9108,
+      "tris": 864,
+      "submeshes": [
+        "slide_well_rim_hd"
+      ],
+      "bboxThreeMin": [
+        -2.43,
+        -0.085,
+        -2.43
+      ],
+      "bboxThreeMax": [
+        2.43,
+        0.115,
+        2.43
+      ],
+      "sha256": "e3b0ee3fdf11",
+      "ao": {
+        "min": 0.9854181482593218,
+        "max": 1.0
+      }
+    },
+    {
+      "file": "mac_c5b9_pore_hd.glb",
+      "bytes": 54980,
+      "gzipBytes": 16381,
+      "tris": 1584,
+      "submeshes": [
+        "mac_c5b9_ring"
+      ],
+      "bboxThreeMin": [
+        -0.244,
+        -0.0602,
+        -0.2454
+      ],
+      "bboxThreeMax": [
+        0.244,
+        0.137,
+        0.2454
+      ],
+      "sha256": "eb6116b64ddc",
+      "ao": {
+        "min": 0.6631496514515893,
+        "max": 1.0
+      }
+    },
+    {
+      "file": "abo_transferase_schematic.glb",
+      "bytes": 84348,
+      "gzipBytes": 38438,
+      "tris": 2826,
+      "submeshes": [
+        "abo_core_domains",
+        "abo_donor_pocket",
+        "abo_specificity_pair",
+        "abo_mn_cofactor"
+      ],
+      "bboxThreeMin": [
+        -1.003,
+        -0.674,
+        -0.5888
+      ],
+      "bboxThreeMax": [
+        0.9298,
+        0.6384,
+        0.4602
+      ],
+      "sha256": "afd0aedad577",
+      "ao": {
+        "min": 0.6412107957030336,
+        "max": 1.0
+      }
     }
   ],
-  "totalBytes": 98348,
-  "totalGzipBytes": 31045
+  "totalBytes": 357832,
+  "totalGzipBytes": 123710
 }

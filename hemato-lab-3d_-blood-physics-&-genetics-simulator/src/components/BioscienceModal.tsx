@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BIOSCIENCE_TARGETS, BioscienceMoleculeTarget } from '../data/bloodSystem';
+import type { AboPreviewController } from '../three/BloodSimulationScene';
 import {
   ExternalLink,
   Dna,
@@ -12,6 +13,8 @@ import { ModalShell, ScrollableContentBox, useModalLayout } from './ModalShell';
 interface BioscienceModalProps {
   isOpen: boolean;
   onClose: () => void;
+  isBlenderHd?: boolean;
+  aboPreviewRef?: React.MutableRefObject<AboPreviewController | null>;
   onFocusEpitopeIn3D: (symbol: string) => void;
 }
 
@@ -73,6 +76,8 @@ const BioscienceModalInner: React.FC<{
   loading: boolean;
   fetchError: string | null;
   activeTab: BioTab;
+  isBlenderHd?: boolean;
+  aboPreviewRef?: React.MutableRefObject<AboPreviewController | null>;
 }> = ({
   selectedTarget,
   uniprotData,
@@ -80,9 +85,37 @@ const BioscienceModalInner: React.FC<{
   afData,
   loading,
   fetchError,
-  activeTab
+  activeTab,
+  isBlenderHd = false,
+  aboPreviewRef,
 }) => {
   const { isCompactView } = useModalLayout();
+  const [aboAllele, setAboAllele] = useState<'A' | 'B'>('A');
+  const previewBoxRef = useRef<HTMLCanvasElement | null>(null);
+  const dragRef = useRef<{ active: boolean; x: number; y: number }>({ active: false, x: 0, y: 0 });
+  const showAbo3d = isBlenderHd && selectedTarget.id === 'abo-transferase' && (!isCompactView || activeTab === 'identity' || activeTab === 'pdb');
+
+  useEffect(() => {
+    if (!aboPreviewRef) return;
+    if (showAbo3d && previewBoxRef.current) {
+      aboPreviewRef.current = {
+        active: true,
+        allele: aboAllele,
+        canvas: previewBoxRef.current,
+        yaw: aboPreviewRef.current?.yaw ?? 0.25,
+        pitch: aboPreviewRef.current?.pitch ?? 0.1,
+      };
+    } else if (aboPreviewRef.current) {
+      aboPreviewRef.current.active = false;
+      aboPreviewRef.current.canvas = null;
+    }
+    return () => {
+      if (aboPreviewRef.current) {
+        aboPreviewRef.current.active = false;
+        aboPreviewRef.current.canvas = null;
+      }
+    };
+  }, [showAbo3d, aboAllele, aboPreviewRef]);
 
   const showIdentity = !isCompactView || activeTab === 'identity';
   const showPdb = !isCompactView || activeTab === 'pdb';
@@ -95,6 +128,68 @@ const BioscienceModalInner: React.FC<{
         <div className="col-span-12 p-1.5 rounded-lg bg-amber-950/60 border border-amber-500/30 text-[9px] text-amber-200 flex items-center gap-1.5">
           <AlertTriangle className="w-3 h-3 shrink-0" />
           <span>Menampilkan anotasi referensi terkurasi ({fetchError}).</span>
+        </div>
+      )}
+
+      {showAbo3d && (
+        <div
+          data-testid="abo-transferase-preview-card"
+          className="col-span-12 hud-card rounded-xl p-2 space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[9.5px] font-display font-bold text-amber-300">
+              Pratinjau 3D GT-A Skematis (ref. PDB:1LZ0)
+            </span>
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-slate-800 text-[9px] font-mono">
+              <button
+                type="button"
+                data-testid="abo-allele-a-btn"
+                onClick={() => setAboAllele('A')}
+                className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                  aboAllele === 'A' ? 'bg-sky-600 text-white' : 'text-slate-300'
+                }`}
+              >
+                Iᴬ (Leu266/Gly268)
+              </button>
+              <button
+                type="button"
+                data-testid="abo-allele-b-btn"
+                onClick={() => setAboAllele('B')}
+                className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                  aboAllele === 'B' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
+                }`}
+              >
+                Iᴮ (Met266/Ala268)
+              </button>
+            </div>
+          </div>
+          <canvas
+            ref={previewBoxRef}
+            width={360}
+            height={144}
+            data-testid="abo-transferase-viewport"
+            onPointerDown={(e) => {
+              dragRef.current = { active: true, x: e.clientX, y: e.clientY };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (!dragRef.current.active || !aboPreviewRef?.current) return;
+              const dx = e.clientX - dragRef.current.x;
+              const dy = e.clientY - dragRef.current.y;
+              dragRef.current.x = e.clientX;
+              dragRef.current.y = e.clientY;
+              aboPreviewRef.current.yaw += dx * 0.012;
+              aboPreviewRef.current.pitch = Math.max(-1.0, Math.min(1.0, aboPreviewRef.current.pitch + dy * 0.01));
+            }}
+            onPointerUp={() => {
+              dragRef.current.active = false;
+            }}
+            className="w-full h-[126px] rounded-lg border border-sky-500/30 cursor-grab active:cursor-grabbing touch-none bg-[#0c1322]"
+            aria-label="Pratinjau 3D skematis enzim ABO transferase; seret untuk memutar 360 derajat"
+          />
+          <p className="text-[8.5px] font-mono text-slate-400 leading-snug">
+            Seret 360° · Biru/Kuning: donor {aboAllele === 'A' ? 'UDP-GalNAc' : 'UDP-D-Gal'} · Ungu: kofaktor Mn²⁺ (motif DVD Asp211–Val212–Asp213). Representasi skematis — bukan peta atomik PDB.
+          </p>
         </div>
       )}
 
@@ -326,6 +421,8 @@ const BioscienceModalInner: React.FC<{
 export const BioscienceModal: React.FC<BioscienceModalProps> = ({
   isOpen,
   onClose,
+  isBlenderHd = false,
+  aboPreviewRef,
   onFocusEpitopeIn3D
 }) => {
   const [selectedTarget, setSelectedTarget] = useState<BioscienceMoleculeTarget>(
@@ -525,6 +622,8 @@ export const BioscienceModal: React.FC<BioscienceModalProps> = ({
         loading={loading}
         fetchError={fetchError}
         activeTab={activeTab}
+        isBlenderHd={isBlenderHd}
+        aboPreviewRef={aboPreviewRef}
       />
     </ModalShell>
   );

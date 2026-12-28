@@ -10,7 +10,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "tsx --test 'src/**/*.test.ts'",
-    "build:blender": "blender --background --python scripts/blender/build_hemato_core_assets.py"
+    "build:blender": "blender --background --python scripts/blender/build_hemato_core_assets.py && blender --background --python scripts/blender/build_hemato_immuno_assets.py && blender --background --python scripts/blender/build_abo_transferase.py"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

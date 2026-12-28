@@ -59,7 +59,8 @@ export function createMembraneNormalTexture(maxAnisotropy = 4): THREE.CanvasText
 export function createErythrocyteMaterial(
   normalMap: THREE.Texture,
   isSoftwareGl: boolean,
-  useVertexColors = false
+  useVertexColors = false,
+  roughnessMap: THREE.Texture | null = null
 ): {
   material: THREE.MeshPhysicalMaterial;
   uniforms: ErythrocyteShaderUniforms;
@@ -75,12 +76,13 @@ export function createErythrocyteMaterial(
 
   const material = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#c81e2b'),
-    roughness: 0.28,
+    roughness: roughnessMap ? 1.0 : 0.28,
+    roughnessMap,
     metalness: 0.06,
     clearcoat: isSoftwareGl ? 0.3 : 0.85,
     clearcoatRoughness: 0.22,
     normalMap,
-    normalScale: new THREE.Vector2(0.18, 0.18),
+    normalScale: new THREE.Vector2(roughnessMap ? 0.24 : 0.18, roughnessMap ? 0.24 : 0.18),
     vertexColors: useVertexColors,
     side: THREE.DoubleSide
   });
@@ -195,6 +197,9 @@ export function createErythrocyteMaterial(
       float rNorm = clamp(length(vLocalPos.xz) / 0.95, 0.0, 1.0);
       float pallorMask = smoothstep(0.0, 0.58, rNorm);
       diffuseColor.rgb = mix(baseHb * 0.48, baseHb, pallorMask);
+      #ifdef USE_COLOR
+        diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, 0.85);
+      #endif
 
       // Subsurface Scattering (SSS) Fresnel Rim Glow (kept in linear ruby range to avoid pastel peach)
       float fresnel = pow(1.0 - max(0.0, dot(normalize(vViewDir), normalize(vWorldNormal))), 2.8);
@@ -220,11 +225,20 @@ export function createErythrocyteMaterial(
  */
 export function createVesselWallMaterial(): {
   material: THREE.ShaderMaterial;
-  uniforms: { uTime: { value: number }; uFlowSpeed: { value: number } };
+  uniforms: {
+    uTime: { value: number };
+    uFlowSpeed: { value: number };
+    uHasEndoMaps: { value: number };
+    uEndoNormal: { value: THREE.Texture | null };
+    uEndoRoughness: { value: THREE.Texture | null };
+  };
 } {
   const uniforms = {
     uTime: { value: 0 },
-    uFlowSpeed: { value: 1.0 }
+    uFlowSpeed: { value: 1.0 },
+    uHasEndoMaps: { value: 0.0 },
+    uEndoNormal: { value: null as THREE.Texture | null },
+    uEndoRoughness: { value: null as THREE.Texture | null },
   };
 
   const material = new THREE.ShaderMaterial({
@@ -255,19 +269,31 @@ export function createVesselWallMaterial(): {
     fragmentShader: `
       uniform float uTime;
       uniform float uFlowSpeed;
+      uniform float uHasEndoMaps;
+      uniform sampler2D uEndoNormal;
+      uniform sampler2D uEndoRoughness;
       varying vec2 vUv;
       varying vec3 vWorldNormal;
       varying vec3 vWorldPos;
 
       void main() {
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        float rim = 1.0 - abs(dot(viewDir, vWorldNormal));
+        vec3 surfN = normalize(vWorldNormal);
+        float roughSample = 0.45;
+        if (uHasEndoMaps > 0.5) {
+          vec2 tiledUv = vec2(vUv.x * 4.5, vUv.y * 2.5);
+          vec3 nMap = texture2D(uEndoNormal, tiledUv).xyz * 2.0 - 1.0;
+          surfN = normalize(surfN + vec3(nMap.x, nMap.y, 0.0) * 0.28);
+          roughSample = texture2D(uEndoRoughness, tiledUv).r;
+        }
+        float rim = 1.0 - abs(dot(viewDir, surfN));
         float striations = sin(vUv.x * 90.0 - uTime * 3.0 * uFlowSpeed) * 0.5 + 0.5;
         float ringWave = sin(vUv.y * 40.0) * 0.5 + 0.5;
 
         vec3 wallDeep = vec3(0.14, 0.02, 0.04);
         vec3 wallHighlight = vec3(0.52, 0.07, 0.12);
-        vec3 col = mix(wallDeep, wallHighlight, rim * 0.7 + striations * ringWave * 0.15);
+        float detailBoost = uHasEndoMaps > 0.5 ? (1.0 - roughSample) * 0.22 : striations * ringWave * 0.15;
+        vec3 col = mix(wallDeep, wallHighlight, rim * 0.7 + detailBoost);
 
         float alpha = clamp(rim * 0.38 + 0.06, 0.05, 0.42);
         gl_FragColor = vec4(col, alpha);

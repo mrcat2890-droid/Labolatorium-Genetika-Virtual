@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { ColorPaletteMode, HEMO_PALETTES } from '../utils/palette';
-import type { HematoBlenderCoreAssets } from './blenderAssetLoader';
+import type {
+  HematoBlenderCoreAssets,
+  HematoBlenderImmunoAssets,
+} from './blenderAssetLoader';
 
 /**
  * Generates an accurate mathematical Biconcave Discoid BufferGeometry (LatheGeometry)
@@ -67,6 +70,11 @@ export class HemoAssetLibrary {
   private readonly procAntigenDHelixGeo: THREE.CylinderGeometry;
   private readonly procAntigenDDomeGeo: THREE.SphereGeometry;
   public isUsingBlenderCore = false;
+
+  // Blender Paket B immuno & C5b-9 pore assets
+  public blenderImmuno: HematoBlenderImmunoAssets | null = null;
+  public isUsingBlenderImmuno = false;
+  public macPoreMat: THREE.MeshStandardMaterial;
 
   // Antibody geometries
   public fcStemGeo: THREE.CylinderGeometry;
@@ -203,6 +211,14 @@ export class HemoAssetLibrary {
       roughness: 0.18,
       metalness: 0.72
     });
+
+    this.macPoreMat = new THREE.MeshStandardMaterial({
+      color: '#f59e0b',
+      emissive: '#b45309',
+      emissiveIntensity: 0.42,
+      roughness: 0.32,
+      metalness: 0.58
+    });
   }
 
   public applyPalette(mode: ColorPaletteMode) {
@@ -225,6 +241,9 @@ export class HemoAssetLibrary {
     this.antiDMatFc.color.set(p.antigenD.fc);
     this.antiDMatFab.color.set(p.antigenD.fab);
     this.antiDMatFab.emissive.set(p.antigenD.fabEmissive);
+
+    this.macPoreMat.color.set(p.haloHemolyzed);
+    this.macPoreMat.emissive.set(p.statusLysisHex);
   }
 
   private syncVertexColorFlag(mat: THREE.MeshStandardMaterial, geo: THREE.BufferGeometry) {
@@ -267,6 +286,30 @@ export class HemoAssetLibrary {
     this.syncVertexColorFlag(this.antigenBMat, this.procAntigenBCapGeo);
     this.syncVertexColorFlag(this.antigenDMat, this.procAntigenDDomeGeo);
     this.syncVertexColorFlag(this.spectrinMat, this.rbcSpectrinRingGeo);
+  }
+
+  public applyBlenderImmunoAssets(assets: HematoBlenderImmunoAssets) {
+    this.blenderImmuno = assets;
+    this.isUsingBlenderImmuno = true;
+    const hasAbCol = Boolean(assets.iggFcGeo.attributes.color);
+    [this.antiAMatFc, this.antiAMatFab, this.antiBMatFc, this.antiBMatFab, this.antiDMatFc, this.antiDMatFab].forEach((m) => {
+      if (m.vertexColors !== hasAbCol) {
+        m.vertexColors = hasAbCol;
+        m.needsUpdate = true;
+      }
+    });
+    this.syncVertexColorFlag(this.macPoreMat, assets.macPoreGeo);
+  }
+
+  public resetImmunoToProcedural() {
+    this.blenderImmuno = null;
+    this.isUsingBlenderImmuno = false;
+    [this.antiAMatFc, this.antiAMatFab, this.antiBMatFc, this.antiBMatFab, this.antiDMatFc, this.antiDMatFab].forEach((m) => {
+      if (m.vertexColors) {
+        m.vertexColors = false;
+        m.needsUpdate = true;
+      }
+    });
   }
 
   public dispose() {
@@ -388,6 +431,25 @@ export function buildCompositeErythrocyteGroup(
     }
   }
 
+  // 5. Schematic C5b-9 Membrane Attack Complex pores (hidden until hemolysis activates!)
+  if (lib.isUsingBlenderImmuno && lib.blenderImmuno) {
+    const poreA = new THREE.Mesh(lib.blenderImmuno.macPoreGeo, lib.macPoreMat);
+    poreA.name = 'mac-pore';
+    poreA.position.set(0.32, 0.25, 0.14);
+    poreA.rotation.set(0.18, 0.0, -0.22);
+    poreA.scale.setScalar(0.82);
+    poreA.visible = false;
+
+    const poreB = new THREE.Mesh(lib.blenderImmuno.macPoreGeo, lib.macPoreMat);
+    poreB.name = 'mac-pore';
+    poreB.position.set(-0.28, -0.26, -0.18);
+    poreB.rotation.set(Math.PI - 0.16, 0.35, 0.20);
+    poreB.scale.setScalar(0.76);
+    poreB.visible = false;
+
+    group.add(poreA, poreB);
+  }
+
   return group;
 }
 
@@ -458,12 +520,28 @@ export function buildAntibodyGroup(
         : lib.antiDMatFab;
 
   if (!isPentamer) {
+    if (lib.isUsingBlenderImmuno && lib.blenderImmuno) {
+      const grp = new THREE.Group();
+      grp.add(
+        new THREE.Mesh(lib.blenderImmuno.iggFcGeo, fcMat),
+        new THREE.Mesh(lib.blenderImmuno.iggFabGeo, fabMat)
+      );
+      return grp;
+    }
     const monomer = buildSingleYMonomer(lib, fcMat, fabMat);
     monomer.scale.setScalar(1.15);
     return monomer;
   }
 
   // Pentameric IgM (5 Y-units arranged radially around a central J-chain ring)
+  if (lib.isUsingBlenderImmuno && lib.blenderImmuno) {
+    const pentamer = new THREE.Group();
+    pentamer.add(
+      new THREE.Mesh(lib.blenderImmuno.igmFcGeo, fcMat),
+      new THREE.Mesh(lib.blenderImmuno.igmFabGeo, fabMat)
+    );
+    return pentamer;
+  }
   const pentamer = new THREE.Group();
   const jChain = new THREE.Mesh(lib.jChainRingGeo, fcMat);
   pentamer.add(jChain);

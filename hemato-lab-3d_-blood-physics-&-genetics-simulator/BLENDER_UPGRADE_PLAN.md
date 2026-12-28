@@ -89,19 +89,21 @@ Dokumen ini merencanakan peningkatan kualitas visual **Mode Lab** pada **`HEMATO
 - [x] Tambahkan toggle **`Jalur Aset 3D` (`Auto / Three.js / Blender HD`)** dan lencana **`BLENDER HD / THREE.JS`** di `LabPhysicsTab.tsx` / `MobileShell.tsx` (`localStorage`).
 - [x] Audit Chrome DevTools `1440×900`: **Mode Belajar `0` GLB (`+0 KB`)**, **Mode Lab `4/4` GLB `200 OK`**, **`57–60 FPS`**, **`0` request ulang saat toggle**, **`Okabe-Ito`** berubah instan di GLB, dan **`0 error / 0 warning / 0 issue`**.
 
-### Fase B2 — Studio HDR, Peta PBR Seamless & Kalibrasi `cavity AO` (`Paket C`)
-- [ ] Buat `scripts/blender/generate_hemato_textures.py` (`numpy` + `PIL`) → `public/textures/lab/hemato_lab_studio.hdr` + 6 PNG PBR seamless + `manifest.json`.
-- [ ] Integrasikan **`HDRLoader`** (`three/addons/loaders/HDRLoader.js`) + `PMREMGenerator` dan *swap* mulus `RoomEnvironment ↔ hemato_lab_studio.hdr`.
-- [ ] Kalibrasi `normalScale`, `roughness`, dan `vertexColors` AO agar warna *crimson* hemoglobin, epitop `Okabe-Ito`, serta pantulan endotel tetap jernih & bebas faset.
+### Fase B2 — Studio HDR, Peta PBR Seamless & Kalibrasi `cavity AO` (`Paket C`) *(✅ Selesai)*
+- [x] Buat `scripts/blender/generate_hemato_textures.py` (`numpy` + `PIL`) → `public/textures/lab/hemato_lab_studio.hdr` + 6 PNG PBR seamless + `manifest.json` (**`468.8 KB` raw / `278.5 KB` gzip**; gabungan Paket A + C = **`309.5 KB` gz / `600 KB`**).
+- [x] Integrasikan **`HDRLoader`** (`three/addons/loaders/HDRLoader.js`, **`0` warning deprecated**) + `PMREMGenerator` dan *swap* mulus `RoomEnvironment ↔ hemato_lab_studio.hdr`.
+- [x] Kalibrasi `normalScale` (`0.24`), `roughnessMap`, `uHasEndoMaps` (`periodic_smooth=2`), `slide_glass_normal/roughness`, dan *multiplier* **`BVHTree` cavity AO** (`USE_COLOR` `0.85`) agar warna *crimson* hemoglobin, epitop `Okabe-Ito`, serta pantulan endotel jernih & bebas faset.
+- [x] Audit Chrome DevTools `1440×900`: **Mode Belajar `0` GLB / `0` tekstur**, **Mode Lab `4/4` GLB + `7/7` tekstur `200 OK`**, **`57 FPS`** di pembuluh (`35–42 FPS` di 3-sumur), **`0` request ulang saat toggle**, dan **`0 error / 0 warning / 0 issue`**.
 
-### Fase B3 — Antibodi `IgM/IgG`, Slide 3-Sumur & Pori `C5b-9` (`Paket B`)
-- [ ] Buat `scripts/blender/build_hemato_immuno_assets.py` → `antibody_igm_pentamer_hd.glb`, `antibody_igg_monomer_hd.glb`, `slide_well_dish_hd.glb`, dan `mac_c5b9_pore_hd.glb`.
-- [ ] Hubungkan `slide_well_dish_hd.glb` di **`Slide Aglutinasi 3D`**, serta `mac_c5b9_pore_hd.glb` hanya pada sel yang mengalami lisis (`triggerHemolysis === true` / `Split View` panel kanan `Lisis`).
-- [ ] Audit `Split View` (`1` `WebGLRenderer`), `Okabe-Ito`, dan `Mode Belajar` (`0` request aset Blender).
+### Fase B3 — Antibodi `IgM/IgG`, Slide 3-Sumur & Pori `C5b-9` (`Paket B`) *(✅ Selesai)*
+- [x] Buat `scripts/blender/build_hemato_immuno_assets.py` → `antibody_igm_pentamer_hd.glb` (`2.016` tris, `23.4 KB` gz), `antibody_igg_monomer_hd.glb` (`360` tris, `5.3 KB` gz), `slide_well_dish_hd.glb` (`864` tris, `9.1 KB` gz), dan `mac_c5b9_pore_hd.glb` (`1.584` tris, `16.4 KB` gz). Total **A + B + C = `361.8 KB` gz / `600 KB`** (sisa `238.2 KB` gz).
+- [x] Hubungkan `slide_well_dish_hd.glb` di **`Slide Aglutinasi 3D`** (+ perbaikan batas ketinggian sel `-0.58 → -0.42` agar bebas *clipping*), serta `mac_c5b9_pore_hd.glb` khusus pada sel lisis (`triggerHemolysis === true` / `Split View` panel kanan `Lisis`).
+- [x] Audit Chrome DevTools `1440×900`: **Mode Belajar `0` GLB / `0` tekstur**, **Mode Lab `8/8` GLB + `7/7` tekstur `200 OK`**, **`58–60 FPS`** (pembuluh & inspektor), **`0` request ulang saat toggle**, **`Split View` `<canvas> === 1`**, dan **`0 error / 0 warning / 0 issue`**.
 
-### Fase B4 — Referensi Kuaterner `ABO` Transferase Skematis (`Paket D`, *Opsional*)
-- [ ] Buat `scripts/blender/build_abo_transferase.py` → `abo_transferase_schematic.glb` (`α-1,3-transferase` dengan highlight celah `UDP-GalNAc` vs `UDP-Gal`).
-- [ ] Integrasikan pratinjau interaktif *lazy on-demand* di **`BioscienceModal.tsx`** (`setScissor` pada `1` `WebGLRenderer`, *fallback* bersih di jalur `THREE.JS` / Mode Belajar, berlabel *"skematis, bukan peta atomik PDB"*).
+### Fase B4 — Referensi Kuaterner `ABO` Transferase Skematis (`Paket D`, *✅ Selesai*)
+- [x] Buat `scripts/blender/build_abo_transferase.py` → `abo_transferase_schematic.glb` (`2.826` tris, `84.3 KB` raw / **`38.4 KB` gz**, `4` submesh: `abo_core_domains`, `abo_donor_pocket`, `abo_specificity_pair` **Leu266Met/Gly268Ala**, `abo_mn_cofactor` **Mn²⁺ motif DVD Asp211–Val212–Asp213**). Total **A+B+C+D = `818.2 KB` raw / `399.3 KB` gzip / `600 KB`** (sisa `200.7 KB` gz).
+- [x] Integrasikan pratinjau interaktif *drag 360°* (`Iᴬ` ↔ `Iᴮ`, *lazy on-demand* di **`BioscienceModal.tsx`**, **1 konteks WebGL** via *scissor + 2D blit*, *fallback* bersih tanpa `<canvas>` di jalur `THREE.JS` / Mode Belajar, berlabel *"skematis — bukan peta atomik PDB"*).
+- [x] Audit Chrome DevTools `1440×900`: **Mode Belajar `0` GLB / `0` tekstur**, **Mode Lab `8/8` → `9/9` GLB `200 OK`**, **`is2d: true` (`1` WebGL context)**, **`57 FPS`**, **`0` duplikat**, dan **`0 error / 0 warning / 0 issue`**.
 
 ### Fase B5 — Audit Budget, `sw.js v3.0.0`, 6 Viewport & Rilis `v3.0.0`
 - [ ] Audit ukuran total `public/models/lab/` + `public/textures/lab/` (**target `≤ 600 KB` gzip** tanpa Draco WASM).

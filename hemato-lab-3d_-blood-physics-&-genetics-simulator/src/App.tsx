@@ -34,6 +34,7 @@ import {
 import { SplitViewPreset } from './utils/splitView';
 import { SplitViewOverlay } from './components/SplitViewOverlay';
 import {
+  AboPreviewController,
   BloodSimulationScene,
   CameraCommand,
   SceneViewMode,
@@ -219,6 +220,7 @@ export default function App() {
   );
   const [perfStats, setPerfStats] = useState<ScenePerfStats | null>(null);
   const captureCanvasRef = useRef<((scale: 1 | 2) => string) | null>(null);
+  const aboPreviewRef = useRef<AboPreviewController | null>(null);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(max-width: 768px), (max-height: 500px) and (orientation: landscape)').matches
@@ -761,6 +763,7 @@ export default function App() {
         viewportTopInsetPx={viewportTopInsetPx}
         viewportBottomInsetPx={viewportBottomInsetPx}
         captureCanvasRef={captureCanvasRef}
+        aboPreviewRef={aboPreviewRef}
         onPerfUpdate={setPerfStats}
         onPipelineUpdate={setPipelineInfo}
         onSelectCell={setSelectedCell}
@@ -1762,6 +1765,8 @@ export default function App() {
       <BioscienceModal
         isOpen={openModal === 'bioscience'}
         onClose={() => setOpenModal(null)}
+        isBlenderHd={pipelineInfo?.pipeline === 'blender_hd'}
+        aboPreviewRef={aboPreviewRef}
         onFocusEpitopeIn3D={() => {
           setViewMode('inspector');
           setZoomPreset('10000x');

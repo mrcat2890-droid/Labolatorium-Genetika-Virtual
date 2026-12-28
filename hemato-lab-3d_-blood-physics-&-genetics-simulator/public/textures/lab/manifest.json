@@ -1,0 +1,61 @@
+{
+  "schema": "hemato-lab-textures/v1",
+  "hdrResolution": [
+    384,
+    192
+  ],
+  "pbrNormalResolution": [
+    320,
+    320
+  ],
+  "pbrRoughnessResolution": [
+    192,
+    192
+  ],
+  "totalRawBytes": 480032,
+  "totalGzipBytes": 285134,
+  "files": [
+    {
+      "file": "hemato_lab_studio.hdr",
+      "bytes": 294961,
+      "gzipBytes": 99885,
+      "sha256": "751cdd546d03"
+    },
+    {
+      "file": "rbc_lipid_normal.png",
+      "bytes": 40202,
+      "gzipBytes": 40235,
+      "sha256": "0f78ce154e41"
+    },
+    {
+      "file": "rbc_lipid_roughness.png",
+      "bytes": 9365,
+      "gzipBytes": 9388,
+      "sha256": "4f8de5995a1a"
+    },
+    {
+      "file": "endothelium_hd_normal.png",
+      "bytes": 71803,
+      "gzipBytes": 71846,
+      "sha256": "150197201400"
+    },
+    {
+      "file": "endothelium_hd_roughness.png",
+      "bytes": 13155,
+      "gzipBytes": 13178,
+      "sha256": "74afc1b8b3f4"
+    },
+    {
+      "file": "slide_glass_normal.png",
+      "bytes": 41617,
+      "gzipBytes": 41650,
+      "sha256": "a00b9020e1f2"
+    },
+    {
+      "file": "slide_glass_roughness.png",
+      "bytes": 8929,
+      "gzipBytes": 8952,
+      "sha256": "91a33a327f59"
+    }
+  ]
+}

@@ -24,7 +24,21 @@ import {
   LabDetailMode,
   resolveHematoRenderPipeline,
 } from './renderTierConfig';
-import { loadHematoBlenderCoreAssets } from './blenderAssetLoader';
+import {
+  HematoLabVisualBundle,
+  loadHematoBlenderAboAssets,
+  loadHematoBlenderCoreAssets,
+  loadHematoBlenderImmunoAssets,
+  loadHematoLabVisualBundle,
+} from './blenderAssetLoader';
+
+export interface AboPreviewController {
+  active: boolean;
+  allele: 'A' | 'B';
+  canvas: HTMLCanvasElement | null;
+  yaw: number;
+  pitch: number;
+}
 import {
   createErythrocyteMaterial,
   createMembraneNormalTexture,
@@ -97,6 +111,7 @@ interface BloodSimulationSceneProps {
   viewportTopInsetPx?: number;
   viewportBottomInsetPx?: number;
   captureCanvasRef?: React.MutableRefObject<((scale: 1 | 2) => string) | null>;
+  aboPreviewRef?: React.MutableRefObject<AboPreviewController | null>;
   onPerfUpdate?: (perf: ScenePerfStats) => void;
   onPipelineUpdate?: (res: HematoPipelineResolution) => void;
   onSelectCell: (telemetry: SelectedCellTelemetry | null) => void;
@@ -155,6 +170,7 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
   viewportTopInsetPx = 0,
   viewportBottomInsetPx = 0,
   captureCanvasRef,
+  aboPreviewRef,
   onPerfUpdate,
   onPipelineUpdate,
   onSelectCell,
@@ -379,8 +395,10 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     let themeBlend = stateRef.current.themeMode === 'learn' ? 1 : 0;
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    const proceduralEnvTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = proceduralEnvTexture;
     pmremGenerator.dispose();
+    let activeVisualBundle: HematoLabVisualBundle | null = null;
 
     // 4. Camera & Damped OrbitControls
     const camera = new THREE.PerspectiveCamera(
@@ -472,7 +490,10 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     const wellColors = [...HEMO_PALETTES[stateRef.current.colorPalette].wellColors];
     const dropletMeshes: THREE.Mesh[] = [];
     const wellRimMats: THREE.MeshStandardMaterial[] = [];
+    const wellRimMeshes: THREE.Mesh[] = [];
     const wellDropMats: THREE.MeshStandardMaterial[] = [];
+    const procWellRimGeo = new THREE.TorusGeometry(2.25, 0.09, 14, 48);
+    procWellRimGeo.rotateX(Math.PI / 2);
 
     // Slide Glass Base
     const slideBaseGeo = new THREE.BoxGeometry(17.6, 0.36, 6.6);
@@ -492,9 +513,7 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
 
     // 3 Recessed Concavity Wells + Reagent Pipette Droppers
     wellCentersX.forEach((wx, idx) => {
-      // Anodized Rim Ring
-      const rimGeo = new THREE.TorusGeometry(2.25, 0.09, 14, 48);
-      rimGeo.rotateX(Math.PI / 2);
+      // Anodized Rim Ring (swapped to beveled slide_well_dish_hd.glb in BLENDER HD)
       const rimMat = new THREE.MeshStandardMaterial({
         color: wellColors[idx],
         emissive: wellColors[idx],
@@ -502,9 +521,10 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
         roughness: 0.25,
         metalness: 0.75
       });
-      const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+      const rimMesh = new THREE.Mesh(procWellRimGeo, rimMat);
       rimMesh.position.set(wx, -0.82, 0);
       wellsEnvGroup.add(rimMesh);
+      wellRimMeshes.push(rimMesh);
       wellRimMats.push(rimMat);
 
       // Well Floor Disc
@@ -655,9 +675,10 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
         );
 
         const { material: cMat, uniforms: cUniforms } = createErythrocyteMaterial(
-          membraneNormalMap,
+          activeVisualBundle ? activeVisualBundle.maps.rbcNormal : membraneNormalMap,
           isSoftwareGl,
-          Boolean(assetLib.rbcHullGeo.attributes.color)
+          Boolean(assetLib.rbcHullGeo.attributes.color),
+          activeVisualBundle ? activeVisualBundle.maps.rbcRoughness : null
         );
         if (isDonor) {
           cMat.color.set('#ef4444');
@@ -763,6 +784,11 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
         c.uniforms.uAgglutination.value = c.isReacting ? 1.0 : 0.0;
         c.uniforms.uHemolysis.value = c.isHemolyzed ? 0.85 : 0.0;
         c.uniforms.uOxygenation.value = stateRef.current.oxygenationLevel;
+        if (c.isHemolyzed) {
+          c.group.children.forEach((ch) => {
+            if (ch.name === 'mac-pore') ch.visible = true;
+          });
+        }
 
         if (c.isReacting) {
           for (let j = i + 1; j < mini.cells.length && vIdx < mini.crossLinkPos.length; j++) {
@@ -1068,9 +1094,10 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
         const spec = BLOOD_DATA[cellBT];
 
         const { material: cellMat, uniforms: cellUniforms } = createErythrocyteMaterial(
-          membraneNormalMap,
+          activeVisualBundle ? activeVisualBundle.maps.rbcNormal : membraneNormalMap,
           isSoftwareGl,
-          Boolean(assetLib.rbcHullGeo.attributes.color)
+          Boolean(assetLib.rbcHullGeo.attributes.color),
+          activeVisualBundle ? activeVisualBundle.maps.rbcRoughness : null
         );
         // Tint donor cells slightly warmer/brighter so user can distinguish donor vs recipient cells
         if (isDonor) {
@@ -1104,7 +1131,7 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
           const wx = wellCentersX[wellIndex];
           const angle = ((i / 3) / 12) * Math.PI * 2 + Math.random() * 0.3;
           const r = 0.35 + Math.random() * 1.25;
-          body.position.set(wx + Math.cos(angle) * r, -0.58 + (Math.random() - 0.5) * 0.14, Math.sin(angle) * r);
+          body.position.set(wx + Math.cos(angle) * r, -0.42 + (Math.random() - 0.5) * 0.12, Math.sin(angle) * r);
           body.quaternion.setFromEuler(
             (Math.random() - 0.5) * 0.4,
             Math.random() * Math.PI * 2,
@@ -1220,6 +1247,111 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     rebuildCellsRef.current = populateSimulationEntities;
     populateSimulationEntities();
 
+    // --- G. Lazy On-Demand Paket D Scissor Preview (ABO Transferase, 1 WebGLRenderer) ---
+    let aboScene: THREE.Scene | null = null;
+    let aboCam: THREE.PerspectiveCamera | null = null;
+    let aboPivot: THREE.Group | null = null;
+    let aboDonorMat: THREE.MeshStandardMaterial | null = null;
+    let aboSpecMat: THREE.MeshStandardMaterial | null = null;
+    let aboSpecMesh: THREE.Mesh | null = null;
+    let aboLoading = false;
+
+    const ensureAboPreviewScene = () => {
+      if (aboScene || aboLoading) return;
+      aboLoading = true;
+      loadHematoBlenderAboAssets().then((assets) => {
+        aboLoading = false;
+        if (!assets || aboScene) return;
+        const sc = new THREE.Scene();
+        sc.background = new THREE.Color('#0c1322');
+        sc.environment = activeVisualBundle ? activeVisualBundle.envTexture : proceduralEnvTexture;
+        const k = new THREE.DirectionalLight('#fff5eb', 2.2);
+        k.position.set(3, 4, 5);
+        sc.add(k);
+        const h = new THREE.HemisphereLight('#bae6fd', '#1e1b4b', 0.9);
+        sc.add(h);
+        const r = new THREE.DirectionalLight('#38bdf8', 1.1);
+        r.position.set(-3, -2, -4);
+        sc.add(r);
+
+        const pivot = new THREE.Group();
+        const coreMat = new THREE.MeshStandardMaterial({
+          color: '#64748b',
+          roughness: 0.42,
+          metalness: 0.18,
+          vertexColors: Boolean(assets.coreGeo.attributes.color),
+        });
+        const donorMat = new THREE.MeshStandardMaterial({
+          color: '#38bdf8',
+          emissive: '#0284c7',
+          emissiveIntensity: 0.35,
+          roughness: 0.22,
+          metalness: 0.48,
+          vertexColors: Boolean(assets.donorGeo.attributes.color),
+        });
+        const specMat = new THREE.MeshStandardMaterial({
+          color: '#ef4444',
+          emissive: '#991b1b',
+          emissiveIntensity: 0.32,
+          roughness: 0.26,
+          metalness: 0.42,
+          vertexColors: Boolean(assets.specGeo.attributes.color),
+        });
+        const mnMat = new THREE.MeshStandardMaterial({
+          color: '#a855f7',
+          emissive: '#7e22ce',
+          emissiveIntensity: 0.55,
+          roughness: 0.18,
+          metalness: 0.85,
+          vertexColors: Boolean(assets.mnGeo.attributes.color),
+        });
+        const coreMesh = new THREE.Mesh(assets.coreGeo, coreMat);
+        const donorMesh = new THREE.Mesh(assets.donorGeo, donorMat);
+        const specMesh = new THREE.Mesh(assets.specGeo, specMat);
+        const mnMesh = new THREE.Mesh(assets.mnGeo, mnMat);
+        pivot.add(coreMesh, donorMesh, specMesh, mnMesh);
+        sc.add(pivot);
+
+        const cam = new THREE.PerspectiveCamera(42, 1.8, 0.1, 20);
+        cam.position.set(0, 0.15, 2.55);
+        cam.lookAt(0, 0, 0);
+
+        aboScene = sc;
+        aboCam = cam;
+        aboPivot = pivot;
+        aboDonorMat = donorMat;
+        aboSpecMat = specMat;
+        aboSpecMesh = specMesh;
+      });
+    };
+
+    const applyVisualEnvironment = (bundle: HematoLabVisualBundle | null) => {
+      activeVisualBundle = bundle;
+      const targetEnv = bundle ? bundle.envTexture : proceduralEnvTexture;
+      scene.environment = targetEnv;
+      if (splitLeft) splitLeft.scene.environment = targetEnv;
+      if (splitRight) splitRight.scene.environment = targetEnv;
+      if (aboScene) aboScene.environment = targetEnv;
+
+      if (bundle) {
+        vesselUniforms.uEndoNormal.value = bundle.maps.endoNormal;
+        vesselUniforms.uEndoRoughness.value = bundle.maps.endoRoughness;
+        vesselUniforms.uHasEndoMaps.value = 1.0;
+        slideBaseMat.normalMap = bundle.maps.slideNormal;
+        slideBaseMat.normalScale.set(0.14, 0.14);
+        slideBaseMat.roughnessMap = bundle.maps.slideRoughness;
+        slideBaseMat.roughness = 0.9;
+      } else {
+        vesselUniforms.uEndoNormal.value = null;
+        vesselUniforms.uEndoRoughness.value = null;
+        vesselUniforms.uHasEndoMaps.value = 0.0;
+        slideBaseMat.normalMap = null;
+        slideBaseMat.roughnessMap = null;
+        slideBaseMat.roughness = 0.15;
+      }
+      slideBaseMat.needsUpdate = true;
+    };
+
     let pipelineReqId = 0;
     const applyRenderPipeline = () => {
       const reqId = ++pipelineReqId;
@@ -1230,8 +1362,21 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
         { isSoftwareGl, isLowPowerGpu }
       );
       if (!resolution.wantsBlenderAssets) {
+        const hadBlender =
+          assetLib.isUsingBlenderCore || assetLib.isUsingBlenderImmuno || activeVisualBundle !== null;
+        applyVisualEnvironment(null);
         if (assetLib.isUsingBlenderCore) {
           assetLib.resetToProceduralGeometries();
+        }
+        if (assetLib.isUsingBlenderImmuno) {
+          assetLib.resetImmunoToProcedural();
+          wellRimMeshes.forEach((m, i) => {
+            m.geometry = procWellRimGeo;
+            wellRimMats[i].vertexColors = false;
+            wellRimMats[i].needsUpdate = true;
+          });
+        }
+        if (hadBlender) {
           populateSimulationEntities();
           if (stateRef.current.splitViewPreset !== 'off') {
             const p = stateRef.current.splitViewPreset;
@@ -1243,9 +1388,14 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
         return;
       }
 
-      loadHematoBlenderCoreAssets().then((assets) => {
+      Promise.all([
+        loadHematoBlenderCoreAssets(),
+        loadHematoBlenderImmunoAssets(),
+        loadHematoLabVisualBundle(renderer),
+      ]).then(([assets, immuno, visuals]) => {
         if (reqId !== pipelineReqId) return;
         if (!assets) {
+          applyVisualEnvironment(null);
           onPipelineUpdateRef.current?.({
             pipeline: 'three_procedural',
             wantsBlenderAssets: false,
@@ -1255,9 +1405,24 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
           });
           return;
         }
-        const changed = !assetLib.isUsingBlenderCore;
+        const changed =
+          !assetLib.isUsingBlenderCore ||
+          (Boolean(immuno) && !assetLib.isUsingBlenderImmuno) ||
+          (Boolean(visuals) && activeVisualBundle !== visuals);
         assetLib.applyBlenderCoreAssets(assets);
+        if (immuno) {
+          assetLib.applyBlenderImmunoAssets(immuno);
+          wellRimMeshes.forEach((m, i) => {
+            m.geometry = immuno.wellRimGeo;
+            const hasCol = Boolean(immuno.wellRimGeo.attributes.color);
+            if (wellRimMats[i].vertexColors !== hasCol) {
+              wellRimMats[i].vertexColors = hasCol;
+              wellRimMats[i].needsUpdate = true;
+            }
+          });
+        }
         assetLib.applyPalette(stateRef.current.colorPalette);
+        applyVisualEnvironment(visuals);
         if (changed) {
           populateSimulationEntities();
           if (stateRef.current.splitViewPreset !== 'off') {
@@ -1266,7 +1431,13 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
             rebuildSplitScenes(p);
           }
         }
-        onPipelineUpdateRef.current?.(resolution);
+        onPipelineUpdateRef.current?.({
+          ...resolution,
+          label: visuals ? 'Blender HD · HDR' : 'Blender HD',
+          reason: visuals
+            ? 'Blender HD · HDR: GLB Paket A+B, hemato_lab_studio.hdr & PBR seamless aktif.'
+            : resolution.reason,
+        });
       });
     };
 
@@ -1663,16 +1834,16 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
             b.applyForce(_cannonForce);
           }
 
-          // Confine vertical plane inside well
-          const dy = b.position.y - -0.58;
-          b.applyForce(new CANNON.Vec3(0, -dy * 22.0, 0));
+          // Confine vertical plane safely above the glass slide well floor (prevents RBC clipping)
+          const dy = b.position.y - -0.42;
+          b.applyForce(new CANNON.Vec3(0, -dy * 24.0, 0));
 
           if (isReacting) {
             // Hookean Spring attraction toward cluster anchor inside well (Agglutination clumping!)
             const anchor = wellClusterOffsets[cell.clusterAnchorIndex];
             const tx = wx + anchor.x;
             const tz = anchor.z;
-            _cannonForce.set((tx - b.position.x) * 8.5, (-0.58 - b.position.y) * 12.0, (tz - b.position.z) * 8.5);
+            _cannonForce.set((tx - b.position.x) * 8.5, (-0.42 - b.position.y) * 14.0, (tz - b.position.z) * 8.5);
             b.applyForce(_cannonForce);
           } else {
             // Smooth orbital swirl + Brownian motion in non-agglutinated well
@@ -1857,6 +2028,12 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
           2.2,
           dt
         );
+        // Toggle schematic C5b-9 MAC ring pores on hemolyzing RBCs
+        cell.group.children.forEach((ch) => {
+          if (ch.name === 'mac-pore') {
+            ch.visible = cell.isHemolyzed;
+          }
+        });
         cell.uniforms.uOxygenation.value = THREE.MathUtils.damp(
           cell.uniforms.uOxygenation.value,
           st.oxygenationLevel,
@@ -1998,6 +2175,46 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
       controls.update();
       const cw = container?.clientWidth || window.innerWidth;
       const ch = container?.clientHeight || window.innerHeight;
+      // Render Paket D ABO Transferase preview BEFORE main scene and blit into in-modal 2D canvas
+      // (strictly 1 WebGL context — zero occlusion by opaque modal card surfaces!)
+      const aboCtrl = aboPreviewRef?.current;
+      if (aboCtrl?.active && aboCtrl.canvas && assetLib.isUsingBlenderCore) {
+        ensureAboPreviewScene();
+        if (aboScene && aboCam && aboPivot && aboDonorMat && aboSpecMat && aboSpecMesh) {
+          const outCanvas = aboCtrl.canvas;
+          const outCtx = outCanvas.getContext('2d');
+          const dpr = renderer.getPixelRatio();
+          const sw = Math.min(cw, Math.max(120, Math.round(outCanvas.width / Math.max(1, dpr))));
+          const sh = Math.min(ch, Math.max(80, Math.round(outCanvas.height / Math.max(1, dpr))));
+          if (outCtx && sw > 16 && sh > 16) {
+            const pal = HEMO_PALETTES[st.colorPalette];
+            const isB = aboCtrl.allele === 'B';
+            aboDonorMat.color.set(isB ? pal.antigenB.color : pal.antigenA.color);
+            aboDonorMat.emissive.set(isB ? pal.antigenB.emissive : pal.antigenA.emissive);
+            aboSpecMat.color.set(isB ? pal.statusWarnHex : pal.antigenD.color);
+            aboSpecMat.emissive.set(isB ? pal.statusWarnHex : pal.antigenD.emissive);
+            aboSpecMesh.scale.setScalar(isB ? 1.18 : 0.96);
+
+            aboPivot.rotation.y = aboCtrl.yaw + elapsed * 0.25;
+            aboPivot.rotation.x = THREE.MathUtils.clamp(aboCtrl.pitch, -1.0, 1.0);
+            aboCam.aspect = outCanvas.width / Math.max(1, outCanvas.height);
+            aboCam.updateProjectionMatrix();
+
+            renderer.setScissorTest(true);
+            renderer.setViewport(0, 0, sw, sh);
+            renderer.setScissor(0, 0, sw, sh);
+            renderer.render(aboScene, aboCam);
+            renderer.setScissorTest(false);
+
+            const srcW = Math.round(sw * dpr);
+            const srcH = Math.round(sh * dpr);
+            const srcY = Math.max(0, renderer.domElement.height - srcH);
+            outCtx.clearRect(0, 0, outCanvas.width, outCanvas.height);
+            outCtx.drawImage(renderer.domElement, 0, srcY, srcW, srcH, 0, 0, outCanvas.width, outCanvas.height);
+          }
+        }
+      }
+
       if (st.splitViewPreset !== 'off' && splitLeft && splitRight) {
         const vp = computeSplitViewports(cw, ch);
         updateMiniSplit(splitLeft, elapsed, dt, st.flowSpeedMultiplier);
