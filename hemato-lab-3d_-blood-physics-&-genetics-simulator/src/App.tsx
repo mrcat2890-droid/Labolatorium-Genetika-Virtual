@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AboGenotype,
   BLOOD_DATA,
@@ -54,7 +54,10 @@ import {
   buildBloodPlainNarration,
 } from './utils/learningMode';
 import { QualityTier, ScenePerfStats } from './utils/qualityTier';
+import { computeTypingConfirmation } from './utils/rheologyAndCrossmatch';
+import { LabExportPayload } from './utils/labExport';
 import { LabBloodTab } from './components/dock/LabBloodTab';
+import { LabExportTab } from './components/dock/LabExportTab';
 import { LabPhysicsTab } from './components/dock/LabPhysicsTab';
 import { LabTriageTab } from './components/dock/LabTriageTab';
 import { LabZoomTab } from './components/dock/LabZoomTab';
@@ -201,6 +204,7 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false,
   );
   const [perfStats, setPerfStats] = useState<ScenePerfStats | null>(null);
+  const captureCanvasRef = useRef<((scale: 1 | 2) => string) | null>(null);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(max-width: 768px), (max-height: 500px) and (orientation: landscape)').matches
@@ -613,6 +617,43 @@ export default function App() {
     activeReagents,
     triggerHemolysis,
   );
+  const handleCaptureCanvasPng = useCallback((scale: 1 | 2): string => {
+    return captureCanvasRef.current ? captureCanvasRef.current(scale) : '';
+  }, []);
+
+  const typingReport = useMemo(
+    () => computeTypingConfirmation(bloodType),
+    [bloodType],
+  );
+
+  const exportPayload: LabExportPayload = useMemo(
+    () => ({
+      timestampIso: new Date().toISOString(),
+      bloodType,
+      donorBloodType,
+      activeReagents,
+      oxygenationLevel,
+      flowSpeedMultiplier,
+      shearStressLevel,
+      triggerHemolysis,
+      colorPalette,
+      metrics,
+      typing: typingReport,
+    }),
+    [
+      bloodType,
+      donorBloodType,
+      activeReagents,
+      oxygenationLevel,
+      flowSpeedMultiplier,
+      shearStressLevel,
+      triggerHemolysis,
+      colorPalette,
+      metrics,
+      typingReport,
+    ],
+  );
+
   const viewportTopInsetPx = showModeGate || zenMode ? 0 : isMobileViewport ? 56 : 74;
   const viewportBottomInsetPx =
     showModeGate || zenMode
@@ -695,6 +736,7 @@ export default function App() {
         qualityTier={qualityTier}
         viewportTopInsetPx={viewportTopInsetPx}
         viewportBottomInsetPx={viewportBottomInsetPx}
+        captureCanvasRef={captureCanvasRef}
         onPerfUpdate={setPerfStats}
         onSelectCell={setSelectedCell}
         onMetricsUpdate={setMetrics}
@@ -1221,10 +1263,12 @@ export default function App() {
                   if (v === 'inspector') setZoomPreset('10000x');
                 }}
                 onOpenModal={(m) => setOpenModal(m)}
+                exportPayload={exportPayload}
+                onCaptureCanvasPng={handleCaptureCanvasPng}
               />
             )
           ) : (
-          <div className="w-full max-w-[1140px] mx-auto px-3 pb-2.5 flex flex-col items-center pointer-events-none">
+          <div className="w-full max-w-[1260px] mx-auto px-3 pb-2.5 flex flex-col items-center pointer-events-none">
             {/* 3D SLIDE WELLS COMPACT STRIP (Anchored neatly above dock when in 'wells' mode) */}
             {viewMode === 'wells' && (
               <div className="w-full max-w-2xl mb-2 grid grid-cols-3 gap-2 text-center pointer-events-none">
@@ -1556,6 +1600,18 @@ export default function App() {
                     >
                       4. Kuis Triage
                     </button>
+                    <button
+                      type="button"
+                      data-testid="lab-tab-export"
+                      onClick={() => setDockTab('export')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-display font-bold tracking-wide transition-colors cursor-pointer whitespace-nowrap ${
+                        dockTab === 'export'
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-slate-900 text-sky-400 hover:bg-slate-800'
+                      }`}
+                    >
+                      5. Ekspor
+                    </button>
                   </div>
 
                   <div className="hidden xl:flex items-center gap-3 text-[11px] font-mono text-slate-400">
@@ -1580,6 +1636,7 @@ export default function App() {
                     bloodType={bloodType}
                     donorBloodType={donorBloodType}
                     activeReagents={activeReagents}
+                    typingReport={typingReport}
                     onSelectBloodType={handleSelectBloodType}
                     onToggleReagent={handleToggleReagent}
                     onRunForwardTypingTest={handleRunForwardTypingTest}
@@ -1622,6 +1679,13 @@ export default function App() {
                     quizFeedback={quizFeedback}
                     onSubmitAnswer={submitQuizAnswer}
                     onNextPatient={nextQuizPatient}
+                  />
+                )}
+
+                {dockTab === 'export' && (
+                  <LabExportTab
+                    payload={exportPayload}
+                    onCaptureCanvasPng={handleCaptureCanvasPng}
                   />
                 )}
               </div>

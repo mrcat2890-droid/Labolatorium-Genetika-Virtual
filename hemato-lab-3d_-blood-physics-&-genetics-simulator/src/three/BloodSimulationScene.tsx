@@ -18,6 +18,7 @@ import {
   SplitViewPreset,
   computeSplitViewports,
 } from '../utils/splitView';
+import { computeCarreauYasudaCp } from '../utils/rheologyAndCrossmatch';
 import {
   createErythrocyteMaterial,
   createMembraneNormalTexture,
@@ -88,6 +89,7 @@ interface BloodSimulationSceneProps {
   qualityTier?: QualityTier;
   viewportTopInsetPx?: number;
   viewportBottomInsetPx?: number;
+  captureCanvasRef?: React.MutableRefObject<((scale: 1 | 2) => string) | null>;
   onPerfUpdate?: (perf: ScenePerfStats) => void;
   onSelectCell: (telemetry: SelectedCellTelemetry | null) => void;
   onMetricsUpdate: (metrics: SimulationMetrics) => void;
@@ -143,6 +145,7 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
   qualityTier = 'auto',
   viewportTopInsetPx = 0,
   viewportBottomInsetPx = 0,
+  captureCanvasRef,
   onPerfUpdate,
   onSelectCell,
   onMetricsUpdate
@@ -1367,6 +1370,46 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     applyQualityTierRef.current = applyQualityTier;
     applyQualityTier(stateRef.current.qualityTier);
 
+    const captureFramePng = (scale: 1 | 2): string => {
+      try {
+        const prevRatio = renderer.getPixelRatio();
+        const cw = container?.clientWidth || window.innerWidth;
+        const ch = container?.clientHeight || window.innerHeight;
+        const targetRatio = scale === 2 ? Math.min(3, Math.max(2, prevRatio * 2)) : prevRatio;
+        if (targetRatio !== prevRatio) {
+          renderer.setPixelRatio(targetRatio);
+          renderer.setSize(cw, ch, false);
+        }
+        const st = stateRef.current;
+        if (st.splitViewPreset !== 'off' && splitLeft && splitRight) {
+          const vp = computeSplitViewports(cw, ch);
+          renderer.setScissorTest(true);
+          renderer.setViewport(vp.left.x, vp.left.y, vp.left.w, vp.left.h);
+          renderer.setScissor(vp.left.x, vp.left.y, vp.left.w, vp.left.h);
+          renderer.render(splitLeft.scene, splitLeft.camera);
+          renderer.setViewport(vp.right.x, vp.right.y, vp.right.w, vp.right.h);
+          renderer.setScissor(vp.right.x, vp.right.y, vp.right.w, vp.right.h);
+          renderer.render(splitRight.scene, splitRight.camera);
+          renderer.setScissorTest(false);
+        } else {
+          renderer.setScissorTest(false);
+          renderer.setViewport(0, 0, cw, ch);
+          renderer.render(scene, camera);
+        }
+        const url = renderer.domElement.toDataURL('image/png');
+        if (targetRatio !== prevRatio) {
+          renderer.setPixelRatio(prevRatio);
+          renderer.setSize(cw, ch, false);
+        }
+        return url;
+      } catch {
+        return '';
+      }
+    };
+    if (captureCanvasRef) {
+      captureCanvasRef.current = captureFramePng;
+    }
+
     const onResize = () => {
       if (!container) return;
       const w = container.clientWidth || window.innerWidth;
@@ -1962,13 +2005,13 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
         const hemolysisPct = Math.round((hemolyzedCount / count) * 100);
         const shearRate = Math.max(12, Math.round((0.25 + st.shearStressLevel) * st.flowSpeedMultiplier * 280));
 
-        // Non-Newtonian Casson / Carreau-Yasuda Blood Viscosity (cP = mPa·s)
-        // Decreases with higher shear rate (shear-thinning), increases with deoxygenation (lower SpO2 increases membrane stiffness) and rouleaux/agglutination
-        const shearThinningTerm = 2.6 * Math.exp(-shearRate / 180);
+        // Non-Newtonian Carreau-Yasuda whole blood viscosity (Hct 45%, 37°C, cP = mPa·s)
+        // Adjusted for deoxygenation membrane stiffness and antibody-mediated agglutination
+        const baseCyCp = computeCarreauYasudaCp(shearRate);
         const deoxygenationPenalty = (1.0 - st.oxygenationLevel) * 1.65;
         const agglutinationViscosityPenalty = (agglutPct / 100) * 4.2;
         const bloodViscosityCp = Number(
-          (3.2 + shearThinningTerm + deoxygenationPenalty + agglutinationViscosityPenalty).toFixed(2)
+          (baseCyCp + deoxygenationPenalty + agglutinationViscosityPenalty).toFixed(2)
         );
 
         // Wall Shear Stress: WSS (dyn/cm²) = viscosity (Poise = cP * 0.01) * shearRate (s⁻¹)
@@ -2045,6 +2088,9 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
+      if (captureCanvasRef) {
+        captureCanvasRef.current = null;
+      }
       disposeMiniSplit(splitLeft);
       disposeMiniSplit(splitRight);
       assetLib.dispose();

@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import {
   Activity,
   BookOpen,
+  Download,
   Droplets,
   EyeOff,
   FlaskConical,
@@ -17,7 +18,9 @@ import {
 } from '../three/BloodSimulationScene';
 import { ExperienceMode } from '../utils/learningMode';
 import { QualityTier, ScenePerfStats } from '../utils/qualityTier';
+import { LabExportPayload } from '../utils/labExport';
 import { LabBloodTab } from './dock/LabBloodTab';
+import { LabExportTab } from './dock/LabExportTab';
 import { LabPhysicsTab } from './dock/LabPhysicsTab';
 import { LabTriageTab } from './dock/LabTriageTab';
 import { LabZoomTab } from './dock/LabZoomTab';
@@ -64,6 +67,8 @@ interface MobileShellProps {
   onToggleZen: () => void;
   onSelectView?: (v: 'vessel' | 'wells' | 'inspector') => void;
   onOpenModal?: (m: 'genetics' | 'transfusion' | 'bioscience') => void;
+  exportPayload?: LabExportPayload;
+  onCaptureCanvasPng?: (scale: 1 | 2) => string;
 }
 
 export const MobileShell: React.FC<MobileShellProps> = ({
@@ -107,6 +112,8 @@ export const MobileShell: React.FC<MobileShellProps> = ({
   onToggleZen,
   onSelectView,
   onOpenModal,
+  exportPayload,
+  onCaptureCanvasPng,
 }) => {
   const dragStartYRef = useRef<number | null>(null);
   const dragMovedRef = useRef<boolean>(false);
@@ -232,6 +239,7 @@ export const MobileShell: React.FC<MobileShellProps> = ({
                 { id: 'physics', label: 'Fisika', Icon: Activity },
                 { id: 'zoom', label: 'Lensa', Icon: ZoomIn },
                 { id: 'quiz', label: 'Triage', Icon: Trophy },
+                { id: 'export', label: 'Ekspor', Icon: Download },
               ] as const).map(({ id, label, Icon }) => (
                 <button
                   key={id}
@@ -263,6 +271,7 @@ export const MobileShell: React.FC<MobileShellProps> = ({
                 bloodType={bloodType}
                 donorBloodType={donorBloodType}
                 activeReagents={activeReagents}
+                typingReport={exportPayload?.typing}
                 onSelectBloodType={onSelectBloodType}
                 onToggleReagent={onToggleReagent}
                 onRunForwardTypingTest={onRunForwardTypingTest}
@@ -302,6 +311,12 @@ export const MobileShell: React.FC<MobileShellProps> = ({
                 quizFeedback={quizFeedback}
                 onSubmitAnswer={onSubmitQuizAnswer}
                 onNextPatient={onNextQuizPatient}
+              />
+            )}
+            {activeTab === 'export' && exportPayload && onCaptureCanvasPng && (
+              <LabExportTab
+                payload={exportPayload}
+                onCaptureCanvasPng={onCaptureCanvasPng}
               />
             )}
           </div>

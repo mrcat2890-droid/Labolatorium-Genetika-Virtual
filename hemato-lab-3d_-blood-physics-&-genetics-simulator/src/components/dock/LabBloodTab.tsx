@@ -1,12 +1,14 @@
 import React from 'react';
-import { FlaskConical } from 'lucide-react';
+import { CheckCircle2, FlaskConical, ShieldAlert } from 'lucide-react';
 import { BT_ORDER, BloodType } from '../../data/bloodSystem';
+import { ForwardReverseTypingReport } from '../../utils/rheologyAndCrossmatch';
 import { soundEngine } from '../../utils/soundEngine';
 
 interface LabBloodTabProps {
   bloodType: BloodType;
   donorBloodType: BloodType | null;
   activeReagents: { antiA: boolean; antiB: boolean; antiD: boolean };
+  typingReport?: ForwardReverseTypingReport;
   onSelectBloodType: (bt: BloodType) => void;
   onToggleReagent: (key: 'antiA' | 'antiB' | 'antiD') => void;
   onRunForwardTypingTest: () => void;
@@ -17,13 +19,15 @@ export const LabBloodTab: React.FC<LabBloodTabProps> = ({
   bloodType,
   donorBloodType,
   activeReagents,
+  typingReport,
   onSelectBloodType,
   onToggleReagent,
   onRunForwardTypingTest,
   onClearSample,
 }) => {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-1.5 flex-wrap">
         <span className="text-xs font-mono text-slate-400 mr-1">Darah:</span>
         {BT_ORDER.map((bt) => (
@@ -106,6 +110,43 @@ export const LabBloodTab: React.FC<LabBloodTabProps> = ({
           </button>
         )}
       </div>
+      </div>
+
+      {typingReport && (
+        <div
+          data-testid="reverse-typing-strip"
+          className="pt-1.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-slate-400 font-bold">Reverse Typing (Plasma Pasien):</span>
+            <span className={`px-1.5 py-0.5 rounded border ${typingReport.reverseObserved.cellA1 ? 'bg-sky-600/20 text-sky-300 border-sky-500/40' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
+              Sel A₁: {typingReport.reverseObserved.cellA1 ? '(+)' : '(−)'}
+            </span>
+            <span className={`px-1.5 py-0.5 rounded border ${typingReport.reverseObserved.cellB ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
+              Sel B: {typingReport.reverseObserved.cellB ? '(+)' : '(−)'}
+            </span>
+            <span className={`px-1.5 py-0.5 rounded border ${typingReport.reverseObserved.cellOControl ? 'bg-red-600/20 text-red-300 border-red-500/40' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
+              Sel O Kontrol: {typingReport.reverseObserved.cellOControl ? '(+)' : '(−)'}
+            </span>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1 font-bold ${
+              typingReport.isConcordant ? 'text-emerald-400' : 'text-red-400'
+            }`}
+          >
+            {typingReport.isConcordant ? (
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {typingReport.isConcordant
+                ? `Konkordan (${typingReport.reverseObserved.inferredAbo})`
+                : 'Diskrepansi ABO'}
+            </span>
+          </span>
+        </div>
+      )}
     </div>
   );
 };

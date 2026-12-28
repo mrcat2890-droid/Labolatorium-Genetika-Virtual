@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Activity } from 'lucide-react';
 import { SimulationMetrics } from '../../three/BloodSimulationScene';
 import {
   QUALITY_TIER_OPTIONS,
@@ -7,6 +8,7 @@ import {
   getFpsToneClass,
 } from '../../utils/qualityTier';
 import { soundEngine } from '../../utils/soundEngine';
+import { RheologyCurveSvg } from '../RheologyCurveSvg';
 
 interface LabPhysicsTabProps {
   flowSpeedMultiplier: number;
@@ -41,6 +43,8 @@ export const LabPhysicsTab: React.FC<LabPhysicsTabProps> = ({
   onToggleHemolysis,
   onQualityTierChange,
 }) => {
+  const [showRheologyCurve, setShowRheologyCurve] = useState(false);
+
   return (
     <div className="space-y-2.5">
       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3 items-center">
@@ -217,8 +221,30 @@ export const LabPhysicsTab: React.FC<LabPhysicsTabProps> = ({
             <span className="text-slate-400">γ̇: </span>
             <strong className="text-white">{metrics.shearRateInverseSec} s⁻¹</strong>
           </div>
+          <button
+            type="button"
+            data-testid="toggle-rheology-curve-btn"
+            aria-pressed={showRheologyCurve}
+            onClick={() => setShowRheologyCurve((p) => !p)}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border cursor-pointer transition-colors whitespace-nowrap ${
+              showRheologyCurve
+                ? 'bg-sky-600 text-white border-sky-400'
+                : 'bg-slate-900 text-sky-300 border-slate-700 hover:border-sky-500/50'
+            }`}
+          >
+            <Activity className="w-3 h-3" aria-hidden="true" />
+            <span>{showRheologyCurve ? 'Tutup Kurva' : 'Kurva μ(γ̇)'}</span>
+          </button>
         </div>
       </div>
+
+      {showRheologyCurve && (
+        <RheologyCurveSvg
+          shearRate={metrics.shearRateInverseSec}
+          simViscosityCp={metrics.bloodViscosityCp}
+          onSelectShearRate={(_g, stressSlider) => onShearStressChange(stressSlider)}
+        />
+      )}
     </div>
   );
 };

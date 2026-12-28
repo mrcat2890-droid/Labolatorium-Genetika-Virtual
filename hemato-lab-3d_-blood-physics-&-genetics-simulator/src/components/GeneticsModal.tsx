@@ -10,6 +10,7 @@ import {
 } from '../data/bloodSystem';
 import { AlertTriangle, ShieldCheck, Play, Dna } from 'lucide-react';
 import { ModalShell, ScrollableContentBox, useModalLayout } from './ModalShell';
+import { calibrateHdnRisk } from '../utils/rheologyAndCrossmatch';
 
 interface GeneticsModalProps {
   isOpen: boolean;
@@ -321,39 +322,68 @@ const GeneticsModalInner: React.FC<{
         </>
       )}
 
-      {showHdn && (
-        <div
-          className={`col-span-12 rounded-xl p-2.5 border ${
-            analysis.erythroblastosisRisk.hasRisk
-              ? 'bg-red-950/40 border-red-500/40'
-              : 'bg-emerald-950/30 border-emerald-500/30'
-          }`}
-        >
-          <div className="flex items-start gap-2">
-            {analysis.erythroblastosisRisk.hasRisk ? (
-              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-            ) : (
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            )}
-            <div className="min-w-0 flex-1 space-y-1">
-              <h4
-                className={`text-[10px] font-display font-bold ${
-                  analysis.erythroblastosisRisk.hasRisk ? 'text-red-300' : 'text-emerald-300'
-                }`}
-              >
-                {analysis.erythroblastosisRisk.hasRisk
-                  ? `PERINGATAN KLINIS: Risiko Eritroblastosis Fetalis (Janin Rh+ ${analysis.erythroblastosisRisk.fetusRhPosChancePct}%)`
-                  : 'STATUS MATERNAL-FETAL: Aman dari Inkompatibilitas Rhesus'}
-              </h4>
-              <ScrollableContentBox maxHeightClass="max-h-20">
-                <p className="text-[10px] text-slate-300 leading-relaxed">
-                  {analysis.erythroblastosisRisk.explanation}
-                </p>
-              </ScrollableContentBox>
+      {showHdn && (() => {
+        const hdnCal = calibrateHdnRisk(analysis.motherPheno.endsWith('-'), fatherRh);
+        return (
+          <div
+            data-testid="hdn-calibrated-card"
+            className={`col-span-12 rounded-xl p-2.5 border space-y-2 ${
+              analysis.erythroblastosisRisk.hasRisk
+                ? 'bg-red-950/40 border-red-500/40'
+                : 'bg-emerald-950/30 border-emerald-500/30'
+            }`}
+          >
+            <div className="flex items-start gap-2">
+              {analysis.erythroblastosisRisk.hasRisk ? (
+                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+              ) : (
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              )}
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h4
+                    className={`text-[10px] font-display font-bold ${
+                      analysis.erythroblastosisRisk.hasRisk ? 'text-red-300' : 'text-emerald-300'
+                    }`}
+                  >
+                    {analysis.erythroblastosisRisk.hasRisk
+                      ? `Risiko Eritroblastosis Fetalis (${hdnCal.level} · Janin Rh+ ${hdnCal.scorePct}%)`
+                      : 'STATUS MATERNAL-FETAL: Aman dari Inkompatibilitas Rhesus'}
+                  </h4>
+                  <span className="text-[9.5px] font-mono font-bold text-white">
+                    {hdnCal.scorePct}%
+                  </span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${
+                      hdnCal.level === 'HIGH'
+                        ? 'bg-red-500'
+                        : hdnCal.level === 'MODERATE'
+                          ? 'bg-amber-400'
+                          : 'bg-emerald-500'
+                    }`}
+                    style={{ width: `${Math.max(4, hdnCal.scorePct)}%` }}
+                  />
+                </div>
+                <ScrollableContentBox maxHeightClass="max-h-24" className="space-y-1">
+                  <p className="text-[10px] text-slate-300 leading-relaxed">
+                    {hdnCal.antiDNote}
+                  </p>
+                  <div className="space-y-0.5 pt-0.5">
+                    {hdnCal.milestones.map((ms) => (
+                      <div key={ms.timing} className="text-[9.5px] font-mono text-slate-200 flex gap-1.5">
+                        <span className="text-sky-300 font-bold shrink-0">{ms.timing}:</span>
+                        <span className="text-slate-300 font-sans">{ms.action}</span>
+                      </div>
+                    ))}
+                  </div>
+                </ScrollableContentBox>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </>
   );
 };

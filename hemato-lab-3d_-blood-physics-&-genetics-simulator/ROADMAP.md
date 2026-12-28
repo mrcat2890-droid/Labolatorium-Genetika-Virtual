@@ -82,11 +82,12 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
   - Auto-collapse panel/sheet; kiri–kanan di desktop/landscape, atas–bawah di HP portrait (`<canvas> === 1` terverifikasi).
 - [x] Audit Chrome DevTools (`1440×900`, `390×844`, `360×640` header `358 === 358`): **`23/23` test PASS**, dan **`0 error / 0 warning / 0 issue`**.
 
-### Fase 6 — Peningkatan Sains Mode Lab *(Riset Literatur Wajib Sebelum Coding)*
-- [ ] **Uji Silang *Reverse Typing* (Serum/Plasma)** melengkapi *Forward Typing* 3-sumur (`Sel A + Plasma Pasien` & `Sel B + Plasma Pasien`) untuk menjelaskan konfirmasi laboratorium bank darah standar.
-- [ ] **Kurva Reologi Darah Non-Newtonian Interaktif (SVG)** (*Casson / Carreau-Yasuda*: Viskositas `μ` vs Laju Geser `γ̇`) — klik/geser untuk mengatur `flowSpeedMultiplier` / `shearStress` pembuluh 3D.
-- [ ] **Indikator Risiko `HDN` / *Crossmatch* Terkalibrasi** & pembaruan catatan klinis `BioscienceModal.tsx` (status struktur eksperimental `3HD6` RhCG vs AlphaFold `Q02161`).
-- [ ] **Studio Ekspor Mode Lab**: Snapshot **`PNG 1× / 2×`** (kanvas 3D murni), **`.CSV`** telemetri hemodinamika (`Re`, `WSS`, `μ`, aglutinasi, hemolisis), dan **`.JSON`** laporan parameter + hasil *crossmatch*.
+### Fase 6 — Peningkatan Sains Mode Lab *(✅ Selesai)*
+- [x] **Uji Silang *Reverse Typing* (Serum/Plasma)** melengkapi *Forward Typing* 3-sumur (`Sel A₁`, `Sel B`, `Kontrol Sel O`) di `src/utils/rheologyAndCrossmatch.ts`, strip ringkas `LabBloodTab.tsx`, serta simulator diskrepansi interaktif di `TransfusionModal.tsx` (*Grup I antibodi hilang/lemah*, *reaktivitas tak terduga*, & *kontrol O positif*).
+- [x] **Kurva Reologi Darah Non-Newtonian Interaktif (SVG)** (`RheologyCurveSvg.tsx`): **Carreau-Yasuda** (`μ₀=56 cP`, `μ∞=3.45 cP`, `λ=3.313 s`, `n=0.3568`, `a=2.0`, Hct 45%, 37°C) & **Casson** (`τ_y=0.004 Pa`, `μ_c=3.2 cP`) — klik/geser untuk mengatur `shearStressLevel` pembuluh 3D; kalkulasi live `bloodViscosityCp` di `BloodSimulationScene.tsx` diselaraskan ke model Carreau-Yasuda.
+- [x] **Indikator Risiko `HDN` / *Crossmatch* Terkalibrasi** (`calibrateHdnRisk`: jadwal **`Minggu 12–16`**, **`Minggu 28` RhoGAM `300 μg`**, **`≤72 Jam Pasca Lahir`** di `GeneticsModal.tsx`) & pembaruan catatan klinis `BioscienceModal.tsx` (status struktur eksperimental **`3HD6` RhCG** Gruswitz 2010 PNAS `2,1 Å` vs prediksi **AlphaFold `Q02161`** `pLDDT 85.1`).
+- [x] **Studio Ekspor Mode Lab** (`LabExportTab.tsx`, `src/utils/labExport.ts`): Snapshot **`PNG 1× / 2×`** (render sinkron kanvas 3D murni tanpa `preserveDrawingBuffer`), **`.CSV`** telemetri hemodinamika (`Re`, `WSS`, `μ`, `CY`, `Casson`, aglutinasi, hemolisis), dan **`.JSON`** laporan parameter + hasil *crossmatch*.
+- [x] Audit Chrome DevTools (`1440×900` & `390×844` 5-tab `347 === 347`, seluruh API live UniProt/PDB/AlphaFold `200 OK`, overlap label SVG `γ̇` diperbaiki): **`28/28` test PASS**, dan **`0 error / 0 warning / 0 issue`**.
 
 ### Fase 7 — PWA Offline, Audit Final 6 Viewport & Dokumentasi Produksi
 - [ ] Konfigurasi `base: './'` + aset PWA relatif (`public/icon.svg`, `public/manifest.webmanifest`, `public/sw.js` terdaftar hanya saat produksi).
@@ -105,5 +106,5 @@ Dokumen ini mencatat rencana perombakan dan peningkatan **HEMATO-LAB 3D** (`/hom
 | **Fase 3** | Pecah `App.tsx` + UI HP/Landscape + `setViewOffset` + Adaptive DPR | ✅ Selesai |
 | **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Akses Guru Tersembunyi | ✅ Selesai |
 | **Fase 5** | Palet `Okabe-Ito` + Dual Sample Split View (1 `WebGLRenderer`) | ✅ Selesai |
-| **Fase 6** | *Reverse Typing* + Kurva Reologi SVG + Studio Ekspor `PNG/CSV/JSON` | ⏳ Belum dimulai |
+| **Fase 6** | *Reverse Typing* + Kurva Reologi SVG + Studio Ekspor `PNG/CSV/JSON` | ✅ Selesai |
 | **Fase 7** | PWA Offline + Audit Chrome 6 Rasio + `README`/`CHANGELOG` | ⏳ Belum dimulai |

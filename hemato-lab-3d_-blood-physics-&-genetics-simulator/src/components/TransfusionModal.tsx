@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BLOOD_DATA,
   BloodType,
@@ -6,9 +6,10 @@ import {
   getTransfusionConflicts,
   isTransfusionCompatible
 } from '../data/bloodSystem';
-import { CheckCircle2, ShieldAlert, Play, Droplets } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, Play, Droplets, RotateCcw } from 'lucide-react';
 import { ModalShell, ScrollableContentBox, useModalLayout } from './ModalShell';
 import { ColorPaletteMode } from '../utils/palette';
+import { computeTypingConfirmation } from '../utils/rheologyAndCrossmatch';
 
 interface TransfusionModalProps {
   isOpen: boolean;
@@ -30,6 +31,9 @@ const TransfusionModalInner: React.FC<{
   conflicts: string[];
   activeTab: TransfusionTab;
   colorPalette?: ColorPaletteMode;
+  reverseOverride: { cellA1?: boolean; cellB?: boolean; cellOControl?: boolean };
+  onToggleReverseCell: (key: 'cellA1' | 'cellB' | 'cellOControl') => void;
+  onResetReverse: () => void;
 }> = ({
   selectedDonor,
   setSelectedDonor,
@@ -39,10 +43,17 @@ const TransfusionModalInner: React.FC<{
   conflicts,
   activeTab,
   colorPalette = 'default',
+  reverseOverride,
+  onToggleReverseCell,
+  onResetReverse,
 }) => {
   const { isCompactView } = useModalLayout();
   const donorSpec = BLOOD_DATA[selectedDonor];
   const recipSpec = BLOOD_DATA[selectedRecipient];
+  const typing = useMemo(
+    () => computeTypingConfirmation(selectedRecipient, reverseOverride),
+    [selectedRecipient, reverseOverride],
+  );
 
   const showMatrix = !isCompactView || activeTab === 'matrix';
   const showAnalysis = !isCompactView || activeTab === 'analysis';
@@ -177,6 +188,72 @@ const TransfusionModalInner: React.FC<{
               </ScrollableContentBox>
             </div>
           )}
+
+          {/* Forward vs Reverse Typing (Bank Darah) */}
+          <div
+            data-testid="modal-reverse-typing-card"
+            className={`p-2 rounded-lg border text-[10px] space-y-1.5 ${
+              typing.isConcordant
+                ? 'bg-emerald-950/30 border-emerald-500/30'
+                : 'bg-red-950/35 border-red-500/40'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display font-bold text-white">
+                Konfirmasi Forward vs Reverse Typing ({selectedRecipient})
+              </span>
+              <button
+                type="button"
+                onClick={onResetReverse}
+                className="inline-flex items-center gap-0.5 text-[9px] font-mono text-slate-300 hover:text-white cursor-pointer"
+                title="Reset ke hasil serum alami"
+              >
+                <RotateCcw className="w-2.5 h-2.5" aria-hidden="true" />
+                Reset
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1 font-mono text-[9.5px]">
+              <button
+                type="button"
+                data-testid="rev-cell-a1-btn"
+                onClick={() => onToggleReverseCell('cellA1')}
+                className={`py-1 px-1.5 rounded border text-center font-bold cursor-pointer ${
+                  typing.reverseObserved.cellA1
+                    ? 'bg-sky-600 text-white border-sky-400'
+                    : 'bg-slate-900 text-slate-300 border-slate-700'
+                }`}
+              >
+                Sel A₁: {typing.reverseObserved.cellA1 ? '(+)' : '(−)'}
+              </button>
+              <button
+                type="button"
+                data-testid="rev-cell-b-btn"
+                onClick={() => onToggleReverseCell('cellB')}
+                className={`py-1 px-1.5 rounded border text-center font-bold cursor-pointer ${
+                  typing.reverseObserved.cellB
+                    ? 'bg-amber-500 text-slate-950 border-amber-300'
+                    : 'bg-slate-900 text-slate-300 border-slate-700'
+                }`}
+              >
+                Sel B: {typing.reverseObserved.cellB ? '(+)' : '(−)'}
+              </button>
+              <button
+                type="button"
+                data-testid="rev-cell-o-btn"
+                onClick={() => onToggleReverseCell('cellOControl')}
+                className={`py-1 px-1.5 rounded border text-center font-bold cursor-pointer ${
+                  typing.reverseObserved.cellOControl
+                    ? 'bg-red-600 text-white border-red-400'
+                    : 'bg-slate-900 text-slate-300 border-slate-700'
+                }`}
+              >
+                Sel O: {typing.reverseObserved.cellOControl ? '(+)' : '(−)'}
+              </button>
+            </div>
+            <p className={`leading-snug ${typing.isConcordant ? 'text-emerald-300' : 'text-red-200'}`}>
+              <strong>{typing.summary}</strong> {typing.resolutionTip}
+            </p>
+          </div>
         </div>
       )}
     </>
@@ -194,9 +271,22 @@ export const TransfusionModal: React.FC<TransfusionModalProps> = ({
   const [selectedDonor, setSelectedDonor] = useState<BloodType>(currentDonor || 'O-');
   const [selectedRecipient, setSelectedRecipient] = useState<BloodType>(currentRecipient || 'A+');
   const [activeTab, setActiveTab] = useState<TransfusionTab>('matrix');
+  const [reverseOverride, setReverseOverride] = useState<{
+    cellA1?: boolean;
+    cellB?: boolean;
+    cellOControl?: boolean;
+  }>({});
 
   const compatible = isTransfusionCompatible(selectedDonor, selectedRecipient);
   const conflicts = getTransfusionConflicts(selectedDonor, selectedRecipient);
+
+  const handleToggleReverseCell = (key: 'cellA1' | 'cellB' | 'cellOControl') => {
+    const base = computeTypingConfirmation(selectedRecipient, reverseOverride);
+    setReverseOverride((prev) => ({
+      ...prev,
+      [key]: !base.reverseObserved[key],
+    }));
+  };
 
   return (
     <ModalShell
@@ -279,6 +369,9 @@ export const TransfusionModal: React.FC<TransfusionModalProps> = ({
         conflicts={conflicts}
         activeTab={activeTab}
         colorPalette={colorPalette}
+        reverseOverride={reverseOverride}
+        onToggleReverseCell={handleToggleReverseCell}
+        onResetReverse={() => setReverseOverride({})}
       />
     </ModalShell>
   );

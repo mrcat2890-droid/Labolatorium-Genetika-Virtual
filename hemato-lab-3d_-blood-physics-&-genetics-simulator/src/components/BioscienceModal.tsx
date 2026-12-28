@@ -169,7 +169,9 @@ const BioscienceModalInner: React.FC<{
         <div className="col-span-12 hud-card rounded-xl p-2 grid grid-cols-12 gap-2 items-center">
           <div className="col-span-6 space-y-1">
             <div className="flex items-center justify-between text-[9px] font-mono">
-              <span className="text-emerald-400">RCSB PDB</span>
+              <span className="text-emerald-400">
+                {selectedTarget.id === 'rhd-polypeptide' ? 'TEMPLAT HOMOLOG PDB' : 'RCSB PDB'}
+              </span>
               <span className="text-slate-400">{selectedTarget.pdbId}</span>
             </div>
             {loading ? (
@@ -185,16 +187,28 @@ const BioscienceModalInner: React.FC<{
               </div>
             ) : (
               <p className="text-[9px] text-slate-400 font-mono">
-                Kristalografi PDB {selectedTarget.pdbId}
+                {selectedTarget.id === 'rhd-polypeptide'
+                  ? '3HD6 (Human RhCG, 2,1 Å · ~31,6% identitas, Gruswitz 2010 PNAS)'
+                  : `Kristalografi PDB ${selectedTarget.pdbId}`}
+              </p>
+            )}
+            {selectedTarget.id === 'rhd-polypeptide' && (
+              <p
+                data-testid="rhd-homology-note"
+                className="text-[8.5px] leading-snug text-amber-300 font-mono"
+              >
+                Catatan: Belum ada kristal eksperimental langsung RHD manusia; dibandingkan antara homolog 3HD6 (RhCG) &amp; prediksi AlphaFold Q02161.
               </p>
             )}
           </div>
 
           <div className="col-span-6 pl-2 border-l border-slate-800 space-y-1">
             <div className="flex items-center justify-between text-[9px] font-mono">
-              <span className="text-sky-400">ALPHAFOLD pLDDT</span>
+              <span className="text-sky-400">
+                {afData?.meanPlddt ? 'ALPHAFOLD pLDDT' : 'AF (PREDIKSI AI)'}
+              </span>
               <span className="text-white font-bold">
-                {afData?.meanPlddt ? afData.meanPlddt.toFixed(1) : '89.4'}
+                {afData?.meanPlddt ? afData.meanPlddt.toFixed(1) : 'Q02161 / Ref'}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-0.5 text-[8px] font-mono">
