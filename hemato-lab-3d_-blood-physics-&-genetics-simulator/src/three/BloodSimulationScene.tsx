@@ -20,6 +20,12 @@ import {
 } from '../utils/splitView';
 import { computeCarreauYasudaCp } from '../utils/rheologyAndCrossmatch';
 import {
+  HematoPipelineResolution,
+  LabDetailMode,
+  resolveHematoRenderPipeline,
+} from './renderTierConfig';
+import { loadHematoBlenderCoreAssets } from './blenderAssetLoader';
+import {
   createErythrocyteMaterial,
   createMembraneNormalTexture,
   createVesselWallMaterial,
@@ -87,10 +93,12 @@ interface BloodSimulationSceneProps {
   colorPalette?: ColorPaletteMode;
   splitViewPreset?: SplitViewPreset;
   qualityTier?: QualityTier;
+  labDetailMode?: LabDetailMode;
   viewportTopInsetPx?: number;
   viewportBottomInsetPx?: number;
   captureCanvasRef?: React.MutableRefObject<((scale: 1 | 2) => string) | null>;
   onPerfUpdate?: (perf: ScenePerfStats) => void;
+  onPipelineUpdate?: (res: HematoPipelineResolution) => void;
   onSelectCell: (telemetry: SelectedCellTelemetry | null) => void;
   onMetricsUpdate: (metrics: SimulationMetrics) => void;
 }
@@ -143,10 +151,12 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
   colorPalette = 'default',
   splitViewPreset = 'off',
   qualityTier = 'auto',
+  labDetailMode = 'auto',
   viewportTopInsetPx = 0,
   viewportBottomInsetPx = 0,
   captureCanvasRef,
   onPerfUpdate,
+  onPipelineUpdate,
   onSelectCell,
   onMetricsUpdate
 }) => {
@@ -176,6 +186,7 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     colorPalette,
     splitViewPreset,
     qualityTier,
+    labDetailMode,
     viewportTopInsetPx,
     viewportBottomInsetPx,
     selectedCellId: null as number | null,
@@ -188,10 +199,13 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
 
   const updateViewFramingRef = useRef<((inspectorOpen: boolean) => void) | null>(null);
   const applyQualityTierRef = useRef<((tier: QualityTier) => void) | null>(null);
+  const applyPipelineRef = useRef<(() => void) | null>(null);
   const applyPaletteRef = useRef<((mode: ColorPaletteMode) => void) | null>(null);
   const rebuildSplitViewRef = useRef<((preset: SplitViewPreset) => void) | null>(null);
   const onPerfUpdateRef = useRef(onPerfUpdate);
+  const onPipelineUpdateRef = useRef(onPipelineUpdate);
   onPerfUpdateRef.current = onPerfUpdate;
+  onPipelineUpdateRef.current = onPipelineUpdate;
 
   useEffect(() => {
     stateRef.current.viewMode = viewMode;
@@ -208,6 +222,7 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     stateRef.current.colorPalette = colorPalette;
     stateRef.current.splitViewPreset = splitViewPreset;
     stateRef.current.qualityTier = qualityTier;
+    stateRef.current.labDetailMode = labDetailMode;
     stateRef.current.viewportTopInsetPx = viewportTopInsetPx;
     stateRef.current.viewportBottomInsetPx = viewportBottomInsetPx;
     if (updateViewFramingRef.current) {
@@ -215,6 +230,9 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     }
     if (applyQualityTierRef.current) {
       applyQualityTierRef.current(qualityTier);
+    }
+    if (applyPipelineRef.current) {
+      applyPipelineRef.current();
     }
     if (applyPaletteRef.current) {
       applyPaletteRef.current(colorPalette);
@@ -237,6 +255,7 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
     colorPalette,
     splitViewPreset,
     qualityTier,
+    labDetailMode,
     viewportTopInsetPx,
     viewportBottomInsetPx
   ]);
@@ -637,7 +656,8 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
 
         const { material: cMat, uniforms: cUniforms } = createErythrocyteMaterial(
           membraneNormalMap,
-          isSoftwareGl
+          isSoftwareGl,
+          Boolean(assetLib.rbcHullGeo.attributes.color)
         );
         if (isDonor) {
           cMat.color.set('#ef4444');
@@ -1049,7 +1069,8 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
 
         const { material: cellMat, uniforms: cellUniforms } = createErythrocyteMaterial(
           membraneNormalMap,
-          isSoftwareGl
+          isSoftwareGl,
+          Boolean(assetLib.rbcHullGeo.attributes.color)
         );
         // Tint donor cells slightly warmer/brighter so user can distinguish donor vs recipient cells
         if (isDonor) {
@@ -1198,6 +1219,59 @@ export const BloodSimulationScene: React.FC<BloodSimulationSceneProps> = ({
 
     rebuildCellsRef.current = populateSimulationEntities;
     populateSimulationEntities();
+
+    let pipelineReqId = 0;
+    const applyRenderPipeline = () => {
+      const reqId = ++pipelineReqId;
+      const resolution = resolveHematoRenderPipeline(
+        stateRef.current.themeMode,
+        stateRef.current.labDetailMode,
+        stateRef.current.qualityTier,
+        { isSoftwareGl, isLowPowerGpu }
+      );
+      if (!resolution.wantsBlenderAssets) {
+        if (assetLib.isUsingBlenderCore) {
+          assetLib.resetToProceduralGeometries();
+          populateSimulationEntities();
+          if (stateRef.current.splitViewPreset !== 'off') {
+            const p = stateRef.current.splitViewPreset;
+            activeSplitPreset = 'off';
+            rebuildSplitScenes(p);
+          }
+        }
+        onPipelineUpdateRef.current?.(resolution);
+        return;
+      }
+
+      loadHematoBlenderCoreAssets().then((assets) => {
+        if (reqId !== pipelineReqId) return;
+        if (!assets) {
+          onPipelineUpdateRef.current?.({
+            pipeline: 'three_procedural',
+            wantsBlenderAssets: false,
+            label: 'Three.js Fallback',
+            shortBadge: 'THREE.JS',
+            reason: 'Aset Blender gagal dimuat — kembali ke Three.js.',
+          });
+          return;
+        }
+        const changed = !assetLib.isUsingBlenderCore;
+        assetLib.applyBlenderCoreAssets(assets);
+        assetLib.applyPalette(stateRef.current.colorPalette);
+        if (changed) {
+          populateSimulationEntities();
+          if (stateRef.current.splitViewPreset !== 'off') {
+            const p = stateRef.current.splitViewPreset;
+            activeSplitPreset = 'off';
+            rebuildSplitScenes(p);
+          }
+        }
+        onPipelineUpdateRef.current?.(resolution);
+      });
+    };
+
+    applyPipelineRef.current = applyRenderPipeline;
+    applyRenderPipeline();
 
     // 8. External Camera Command Handler (Gesture Gimbal & Presets)
     execCameraCommandRef.current = (cmd: CameraCommand) => {

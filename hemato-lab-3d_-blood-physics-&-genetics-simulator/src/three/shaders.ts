@@ -58,7 +58,8 @@ export function createMembraneNormalTexture(maxAnisotropy = 4): THREE.CanvasText
  */
 export function createErythrocyteMaterial(
   normalMap: THREE.Texture,
-  isSoftwareGl: boolean
+  isSoftwareGl: boolean,
+  useVertexColors = false
 ): {
   material: THREE.MeshPhysicalMaterial;
   uniforms: ErythrocyteShaderUniforms;
@@ -80,6 +81,7 @@ export function createErythrocyteMaterial(
     clearcoatRoughness: 0.22,
     normalMap,
     normalScale: new THREE.Vector2(0.18, 0.18),
+    vertexColors: useVertexColors,
     side: THREE.DoubleSide
   });
 

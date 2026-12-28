@@ -7,6 +7,11 @@ import {
   ScenePerfStats,
   getFpsToneClass,
 } from '../../utils/qualityTier';
+import {
+  HematoPipelineResolution,
+  LAB_DETAIL_OPTIONS,
+  LabDetailMode,
+} from '../../three/renderTierConfig';
 import { soundEngine } from '../../utils/soundEngine';
 import { RheologyCurveSvg } from '../RheologyCurveSvg';
 
@@ -18,6 +23,8 @@ interface LabPhysicsTabProps {
   triggerHemolysis: boolean;
   metrics: SimulationMetrics;
   qualityTier: QualityTier;
+  labDetailMode?: LabDetailMode;
+  pipelineInfo?: HematoPipelineResolution | null;
   perfStats: ScenePerfStats | null;
   onFlowSpeedChange: (val: number) => void;
   onShearStressChange: (val: number) => void;
@@ -25,6 +32,7 @@ interface LabPhysicsTabProps {
   onToggleParticleTrails: () => void;
   onToggleHemolysis: () => void;
   onQualityTierChange: (tier: QualityTier) => void;
+  onLabDetailModeChange?: (mode: LabDetailMode) => void;
 }
 
 export const LabPhysicsTab: React.FC<LabPhysicsTabProps> = ({
@@ -35,6 +43,8 @@ export const LabPhysicsTab: React.FC<LabPhysicsTabProps> = ({
   triggerHemolysis,
   metrics,
   qualityTier,
+  labDetailMode = 'auto',
+  pipelineInfo,
   perfStats,
   onFlowSpeedChange,
   onShearStressChange,
@@ -42,6 +52,7 @@ export const LabPhysicsTab: React.FC<LabPhysicsTabProps> = ({
   onToggleParticleTrails,
   onToggleHemolysis,
   onQualityTierChange,
+  onLabDetailModeChange,
 }) => {
   const [showRheologyCurve, setShowRheologyCurve] = useState(false);
 
@@ -182,6 +193,48 @@ export const LabPhysicsTab: React.FC<LabPhysicsTabProps> = ({
               title={`DPR efektif ${perfStats.effectiveDpr.toFixed(2)}×`}
             >
               {perfStats.fps} FPS
+            </span>
+          )}
+
+          {/* Dual-Pipeline Asset Switcher (THREE.JS vs BLENDER HD) */}
+          {onLabDetailModeChange && (
+            <div
+              data-testid="render-pipeline-control"
+              role="group"
+              aria-label="Jalur aset 3D Mode Lab"
+              className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-900 border border-slate-800"
+            >
+              {LAB_DETAIL_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-lab-detail={opt.id}
+                  aria-pressed={labDetailMode === opt.id}
+                  title={opt.title}
+                  onClick={() => onLabDetailModeChange(opt.id)}
+                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                    labDetailMode === opt.id
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {pipelineInfo && (
+            <span
+              data-testid="render-pipeline-badge"
+              title={pipelineInfo.reason}
+              className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold border whitespace-nowrap ${
+                pipelineInfo.pipeline === 'blender_hd'
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                  : 'bg-slate-800 text-slate-300 border-slate-700'
+              }`}
+            >
+              {pipelineInfo.shortBadge}
             </span>
           )}
         </div>

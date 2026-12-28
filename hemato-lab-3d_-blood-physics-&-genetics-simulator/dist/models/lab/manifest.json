@@ -1,0 +1,107 @@
+{
+  "pipeline": "blender-5.2.3-lts-headless",
+  "pack": "A",
+  "assets": [
+    {
+      "file": "rbc_evans_fung_hd.glb",
+      "bytes": 36628,
+      "gzipBytes": 12522,
+      "tris": 1224,
+      "submeshes": [
+        "rbc_evans_fung_hd"
+      ],
+      "bboxThreeMin": [
+        -1.0,
+        -0.3228,
+        -1.0
+      ],
+      "bboxThreeMax": [
+        1.0,
+        0.3228,
+        1.0
+      ],
+      "sha256": "421f28229796",
+      "ao": {
+        "min": 0.892937698626157,
+        "max": 1.0
+      }
+    },
+    {
+      "file": "antigen_a_galnac_hd.glb",
+      "bytes": 12176,
+      "gzipBytes": 4201,
+      "tris": 256,
+      "submeshes": [
+        "ag_a_stalk",
+        "ag_a_cap"
+      ],
+      "bboxThreeMin": [
+        -0.0494,
+        -0.015,
+        -0.0555
+      ],
+      "bboxThreeMax": [
+        0.0561,
+        0.2376,
+        0.0555
+      ],
+      "sha256": "7ff66c5c8620",
+      "ao": {
+        "min": 0.7066983492595942,
+        "max": 1.0
+      }
+    },
+    {
+      "file": "antigen_b_dgal_hd.glb",
+      "bytes": 13820,
+      "gzipBytes": 4099,
+      "tris": 276,
+      "submeshes": [
+        "ag_b_stalk",
+        "ag_b_cap"
+      ],
+      "bboxThreeMin": [
+        -0.0554,
+        -0.015,
+        -0.025
+      ],
+      "bboxThreeMax": [
+        0.0554,
+        0.252,
+        0.025
+      ],
+      "sha256": "72042ed60296",
+      "ao": {
+        "min": 0.7066983492595942,
+        "max": 1.0
+      }
+    },
+    {
+      "file": "antigen_d_rhd_complex_hd.glb",
+      "bytes": 35724,
+      "gzipBytes": 10223,
+      "tris": 984,
+      "submeshes": [
+        "ag_d_helices",
+        "ag_d_dome"
+      ],
+      "bboxThreeMin": [
+        -0.0716,
+        -0.055,
+        -0.0734
+      ],
+      "bboxThreeMax": [
+        0.0716,
+        0.1339,
+        0.0734
+      ],
+      "sha256": "96f7584368c5",
+      "ao": {
+        "min": 0.6638136347750633,
+        "max": 1.0
+      }
+    }
+  ],
+  "totalBytes": 98348,
+  "totalGzipBytes": 31045
+}

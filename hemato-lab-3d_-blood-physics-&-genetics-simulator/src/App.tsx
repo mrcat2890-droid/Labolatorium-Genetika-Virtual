@@ -54,6 +54,7 @@ import {
   buildBloodPlainNarration,
 } from './utils/learningMode';
 import { QualityTier, ScenePerfStats } from './utils/qualityTier';
+import { HematoPipelineResolution, LabDetailMode } from './three/renderTierConfig';
 import { computeTypingConfirmation } from './utils/rheologyAndCrossmatch';
 import { LabExportPayload } from './utils/labExport';
 import { LabBloodTab } from './components/dock/LabBloodTab';
@@ -94,6 +95,17 @@ import {
 const EXPERIENCE_MODE_KEY = 'hemato_experience_mode';
 const GLASS_LEVEL_KEY = 'hemato_glass_level';
 const QUALITY_TIER_KEY = 'hemato_quality_tier';
+const LAB_DETAIL_MODE_KEY = 'hemato_lab_detail_mode_v1';
+
+function readStoredLabDetailMode(): LabDetailMode {
+  try {
+    const saved = localStorage.getItem(LAB_DETAIL_MODE_KEY);
+    if (saved === 'auto' || saved === 'standard' || saved === 'blender') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'auto';
+}
 
 function readStoredQualityTier(): QualityTier {
   try {
@@ -198,6 +210,8 @@ export default function App() {
   const [dockTab, setDockTab] = useState<LabDockTab>('blood');
   const [zenMode, setZenMode] = useState<boolean>(false);
   const [qualityTier, setQualityTier] = useState<QualityTier>(() => readStoredQualityTier());
+  const [labDetailMode, setLabDetailMode] = useState<LabDetailMode>(() => readStoredLabDetailMode());
+  const [pipelineInfo, setPipelineInfo] = useState<HematoPipelineResolution | null>(null);
   const [colorPalette, setColorPalette] = useState<ColorPaletteMode>(() => readStoredColorPalette());
   const [splitViewPreset, setSplitViewPreset] = useState<SplitViewPreset>('off');
   const [isPortraitViewport, setIsPortraitViewport] = useState<boolean>(() =>
@@ -306,6 +320,15 @@ export default function App() {
     setQualityTier(tier);
     try {
       localStorage.setItem(QUALITY_TIER_KEY, tier);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleLabDetailModeChange = useCallback((mode: LabDetailMode) => {
+    setLabDetailMode(mode);
+    try {
+      localStorage.setItem(LAB_DETAIL_MODE_KEY, mode);
     } catch {
       // ignore storage errors
     }
@@ -734,10 +757,12 @@ export default function App() {
         colorPalette={colorPalette}
         splitViewPreset={splitViewPreset}
         qualityTier={qualityTier}
+        labDetailMode={labDetailMode}
         viewportTopInsetPx={viewportTopInsetPx}
         viewportBottomInsetPx={viewportBottomInsetPx}
         captureCanvasRef={captureCanvasRef}
         onPerfUpdate={setPerfStats}
+        onPipelineUpdate={setPipelineInfo}
         onSelectCell={setSelectedCell}
         onMetricsUpdate={setMetrics}
       />
@@ -1231,6 +1256,8 @@ export default function App() {
                 zoomPreset={zoomPreset}
                 metrics={metrics}
                 qualityTier={qualityTier}
+                labDetailMode={labDetailMode}
+                pipelineInfo={pipelineInfo}
                 perfStats={perfStats}
                 activeTab={dockTab}
                 detent={mobileSheetDetent}
@@ -1252,6 +1279,7 @@ export default function App() {
                 onToggleParticleTrails={() => setShowParticleTrails((p) => !p)}
                 onToggleHemolysis={handleToggleHemolysis}
                 onQualityTierChange={handleQualityTierChange}
+                onLabDetailModeChange={handleLabDetailModeChange}
                 onSelectZoom={setZoomPreset}
                 onCameraCommand={sendCameraCommand}
                 onStartQuiz={startClinicalQuizGame}
@@ -1653,6 +1681,8 @@ export default function App() {
                     triggerHemolysis={triggerHemolysis}
                     metrics={metrics}
                     qualityTier={qualityTier}
+                    labDetailMode={labDetailMode}
+                    pipelineInfo={pipelineInfo}
                     perfStats={perfStats}
                     onFlowSpeedChange={setFlowSpeedMultiplier}
                     onShearStressChange={setShearStressLevel}
@@ -1660,6 +1690,7 @@ export default function App() {
                     onToggleParticleTrails={() => setShowParticleTrails((p) => !p)}
                     onToggleHemolysis={handleToggleHemolysis}
                     onQualityTierChange={handleQualityTierChange}
+                    onLabDetailModeChange={handleLabDetailModeChange}
                   />
                 )}
 

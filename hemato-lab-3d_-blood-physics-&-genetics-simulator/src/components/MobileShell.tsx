@@ -18,6 +18,7 @@ import {
 } from '../three/BloodSimulationScene';
 import { ExperienceMode } from '../utils/learningMode';
 import { QualityTier, ScenePerfStats } from '../utils/qualityTier';
+import { HematoPipelineResolution, LabDetailMode } from '../three/renderTierConfig';
 import { LabExportPayload } from '../utils/labExport';
 import { LabBloodTab } from './dock/LabBloodTab';
 import { LabExportTab } from './dock/LabExportTab';
@@ -38,6 +39,8 @@ interface MobileShellProps {
   zoomPreset: ZoomPreset;
   metrics: SimulationMetrics;
   qualityTier: QualityTier;
+  labDetailMode?: LabDetailMode;
+  pipelineInfo?: HematoPipelineResolution | null;
   perfStats: ScenePerfStats | null;
   activeTab: LabDockTab;
   detent: MobileSheetDetent;
@@ -59,6 +62,7 @@ interface MobileShellProps {
   onToggleParticleTrails: () => void;
   onToggleHemolysis: () => void;
   onQualityTierChange: (tier: QualityTier) => void;
+  onLabDetailModeChange?: (mode: LabDetailMode) => void;
   onSelectZoom: (preset: ZoomPreset) => void;
   onCameraCommand: (type: CameraCommand['type']) => void;
   onStartQuiz: () => void;
@@ -83,6 +87,8 @@ export const MobileShell: React.FC<MobileShellProps> = ({
   zoomPreset,
   metrics,
   qualityTier,
+  labDetailMode,
+  pipelineInfo,
   perfStats,
   activeTab,
   detent,
@@ -104,6 +110,7 @@ export const MobileShell: React.FC<MobileShellProps> = ({
   onToggleParticleTrails,
   onToggleHemolysis,
   onQualityTierChange,
+  onLabDetailModeChange,
   onSelectZoom,
   onCameraCommand,
   onStartQuiz,
@@ -287,6 +294,8 @@ export const MobileShell: React.FC<MobileShellProps> = ({
                 triggerHemolysis={triggerHemolysis}
                 metrics={metrics}
                 qualityTier={qualityTier}
+                labDetailMode={labDetailMode}
+                pipelineInfo={pipelineInfo}
                 perfStats={perfStats}
                 onFlowSpeedChange={onFlowSpeedChange}
                 onShearStressChange={onShearStressChange}
@@ -294,6 +303,7 @@ export const MobileShell: React.FC<MobileShellProps> = ({
                 onToggleParticleTrails={onToggleParticleTrails}
                 onToggleHemolysis={onToggleHemolysis}
                 onQualityTierChange={onQualityTierChange}
+                onLabDetailModeChange={onLabDetailModeChange}
               />
             )}
             {activeTab === 'zoom' && (

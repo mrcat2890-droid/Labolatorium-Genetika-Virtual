@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ColorPaletteMode, HEMO_PALETTES } from '../utils/palette';
+import type { HematoBlenderCoreAssets } from './blenderAssetLoader';
 
 /**
  * Generates an accurate mathematical Biconcave Discoid BufferGeometry (LatheGeometry)
@@ -45,16 +46,27 @@ export function createBiconcaveErythrocyteGeometry(
  * generates zero redundant GPU buffers and maintains 60fps.
  */
 export class HemoAssetLibrary {
-  public rbcHullGeo: THREE.LatheGeometry;
+  // Active geometries (may point to procedural Three.js or Blender HD GLB assets)
+  public rbcHullGeo: THREE.BufferGeometry;
   public rbcSpectrinRingGeo: THREE.TorusGeometry;
   public rbcDimpleCapGeo: THREE.CylinderGeometry;
 
-  // Antigen geometries
-  public stalkGeo: THREE.CylinderGeometry;
-  public antigenACapGeo: THREE.ConeGeometry; // Pyramidal N-acetylgalactosamine (GalNAc)
-  public antigenBCapGeo: THREE.CylinderGeometry; // Hexagonal D-galactose ring (Gal)
-  public antigenDHelixGeo: THREE.CylinderGeometry; // 12-pass transmembrane bundle
-  public antigenDDomeGeo: THREE.SphereGeometry;
+  // Antigen geometries (active)
+  public agAStalkGeo: THREE.BufferGeometry;
+  public agBStalkGeo: THREE.BufferGeometry;
+  public antigenACapGeo: THREE.BufferGeometry; // Pyramidal N-acetylgalactosamine (GalNAc)
+  public antigenBCapGeo: THREE.BufferGeometry; // Hexagonal D-galactose ring (Gal)
+  public antigenDHelixGeo: THREE.BufferGeometry; // 12-pass transmembrane bundle
+  public antigenDDomeGeo: THREE.BufferGeometry;
+
+  // Immutable procedural fallbacks for instant THREE.JS <-> BLENDER HD switching
+  private readonly procRbcHullGeo: THREE.LatheGeometry;
+  private readonly procStalkGeo: THREE.CylinderGeometry;
+  private readonly procAntigenACapGeo: THREE.ConeGeometry;
+  private readonly procAntigenBCapGeo: THREE.CylinderGeometry;
+  private readonly procAntigenDHelixGeo: THREE.CylinderGeometry;
+  private readonly procAntigenDDomeGeo: THREE.SphereGeometry;
+  public isUsingBlenderCore = false;
 
   // Antibody geometries
   public fcStemGeo: THREE.CylinderGeometry;
@@ -78,25 +90,32 @@ export class HemoAssetLibrary {
   public antiDMatFab: THREE.MeshStandardMaterial;
 
   constructor() {
-    this.rbcHullGeo = createBiconcaveErythrocyteGeometry(26, 44, 1.0);
+    this.procRbcHullGeo = createBiconcaveErythrocyteGeometry(26, 44, 1.0);
+    this.rbcHullGeo = this.procRbcHullGeo;
     this.rbcSpectrinRingGeo = new THREE.TorusGeometry(0.68, 0.045, 10, 32);
     this.rbcSpectrinRingGeo.rotateX(Math.PI / 2);
     this.rbcDimpleCapGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.14, 20);
 
-    // Antigen parts
-    this.stalkGeo = new THREE.CylinderGeometry(0.016, 0.022, 0.16, 8);
-    this.stalkGeo.translate(0, 0.08, 0);
+    // Antigen parts (procedural defaults)
+    this.procStalkGeo = new THREE.CylinderGeometry(0.016, 0.022, 0.16, 8);
+    this.procStalkGeo.translate(0, 0.08, 0);
+    this.agAStalkGeo = this.procStalkGeo;
+    this.agBStalkGeo = this.procStalkGeo;
 
-    this.antigenACapGeo = new THREE.ConeGeometry(0.058, 0.11, 5);
-    this.antigenACapGeo.translate(0, 0.19, 0);
+    this.procAntigenACapGeo = new THREE.ConeGeometry(0.058, 0.11, 5);
+    this.procAntigenACapGeo.translate(0, 0.19, 0);
+    this.antigenACapGeo = this.procAntigenACapGeo;
 
-    this.antigenBCapGeo = new THREE.CylinderGeometry(0.058, 0.058, 0.05, 6);
-    this.antigenBCapGeo.rotateX(Math.PI / 2);
-    this.antigenBCapGeo.translate(0, 0.18, 0);
+    this.procAntigenBCapGeo = new THREE.CylinderGeometry(0.058, 0.058, 0.05, 6);
+    this.procAntigenBCapGeo.rotateX(Math.PI / 2);
+    this.procAntigenBCapGeo.translate(0, 0.18, 0);
+    this.antigenBCapGeo = this.procAntigenBCapGeo;
 
-    this.antigenDHelixGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.12, 10);
-    this.antigenDDomeGeo = new THREE.SphereGeometry(0.068, 12, 8);
-    this.antigenDDomeGeo.translate(0, 0.068, 0);
+    this.procAntigenDHelixGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.12, 10);
+    this.antigenDHelixGeo = this.procAntigenDHelixGeo;
+    this.procAntigenDDomeGeo = new THREE.SphereGeometry(0.068, 12, 8);
+    this.procAntigenDDomeGeo.translate(0, 0.068, 0);
+    this.antigenDDomeGeo = this.procAntigenDDomeGeo;
 
     // Antibody parts
     this.fcStemGeo = new THREE.CylinderGeometry(0.032, 0.038, 0.28, 10);
@@ -208,15 +227,57 @@ export class HemoAssetLibrary {
     this.antiDMatFab.emissive.set(p.antigenD.fabEmissive);
   }
 
+  private syncVertexColorFlag(mat: THREE.MeshStandardMaterial, geo: THREE.BufferGeometry) {
+    const hasCol = Boolean(geo.attributes.color);
+    if (mat.vertexColors !== hasCol) {
+      mat.vertexColors = hasCol;
+      mat.needsUpdate = true;
+    }
+  }
+
+  public applyBlenderCoreAssets(assets: HematoBlenderCoreAssets) {
+    this.rbcHullGeo = assets.rbcGeo;
+    this.agAStalkGeo = assets.agAStalkGeo;
+    this.agBStalkGeo = assets.agBStalkGeo;
+    this.antigenACapGeo = assets.agACapGeo;
+    this.antigenBCapGeo = assets.agBCapGeo;
+    this.antigenDHelixGeo = assets.agDHelixGeo;
+    this.antigenDDomeGeo = assets.agDDomeGeo;
+    this.isUsingBlenderCore = true;
+
+    this.syncVertexColorFlag(this.stalkMat, assets.agAStalkGeo);
+    this.syncVertexColorFlag(this.antigenAMat, assets.agACapGeo);
+    this.syncVertexColorFlag(this.antigenBMat, assets.agBCapGeo);
+    this.syncVertexColorFlag(this.antigenDMat, assets.agDDomeGeo);
+    this.syncVertexColorFlag(this.spectrinMat, this.rbcSpectrinRingGeo);
+  }
+
+  public resetToProceduralGeometries() {
+    this.rbcHullGeo = this.procRbcHullGeo;
+    this.agAStalkGeo = this.procStalkGeo;
+    this.agBStalkGeo = this.procStalkGeo;
+    this.antigenACapGeo = this.procAntigenACapGeo;
+    this.antigenBCapGeo = this.procAntigenBCapGeo;
+    this.antigenDHelixGeo = this.procAntigenDHelixGeo;
+    this.antigenDDomeGeo = this.procAntigenDDomeGeo;
+    this.isUsingBlenderCore = false;
+
+    this.syncVertexColorFlag(this.stalkMat, this.procStalkGeo);
+    this.syncVertexColorFlag(this.antigenAMat, this.procAntigenACapGeo);
+    this.syncVertexColorFlag(this.antigenBMat, this.procAntigenBCapGeo);
+    this.syncVertexColorFlag(this.antigenDMat, this.procAntigenDDomeGeo);
+    this.syncVertexColorFlag(this.spectrinMat, this.rbcSpectrinRingGeo);
+  }
+
   public dispose() {
-    this.rbcHullGeo.dispose();
+    this.procRbcHullGeo.dispose();
     this.rbcSpectrinRingGeo.dispose();
     this.rbcDimpleCapGeo.dispose();
-    this.stalkGeo.dispose();
-    this.antigenACapGeo.dispose();
-    this.antigenBCapGeo.dispose();
-    this.antigenDHelixGeo.dispose();
-    this.antigenDDomeGeo.dispose();
+    this.procStalkGeo.dispose();
+    this.procAntigenACapGeo.dispose();
+    this.procAntigenBCapGeo.dispose();
+    this.procAntigenDHelixGeo.dispose();
+    this.procAntigenDDomeGeo.dispose();
     this.fcStemGeo.dispose();
     this.fabArmGeo.dispose();
     this.hingeSphereGeo.dispose();
@@ -288,7 +349,10 @@ export function buildCompositeErythrocyteGroup(
       epitopeNode.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normalDir);
 
       // Oligosaccharide H-antigen stalk
-      const stalk = new THREE.Mesh(lib.stalkGeo, lib.stalkMat);
+      const stalk = new THREE.Mesh(
+        placeA ? lib.agAStalkGeo : lib.agBStalkGeo,
+        lib.stalkMat
+      );
       epitopeNode.add(stalk);
 
       // Terminal Sugar Head (GalNAc for A, D-Gal for B)
