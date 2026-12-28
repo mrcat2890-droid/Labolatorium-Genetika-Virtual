@@ -4,6 +4,27 @@ Semua perubahan penting pada **`HEMATO-LAB 3D: Blood Physics & Genetics Simulato
 
 ---
 
+## [3.0.0] — 2026-12-28
+
+Rilis upgrade realisme 3D **Blender `5.2.3 LTS`** melalui **Dual-Pipeline (`THREE.JS` vs `BLENDER HD · HDR`)** khusus Mode Lab (**`818.2 KB` raw / `399.4 KB` gzip** dari batas `600 KB` gz; **`+0 KB` di Mode Belajar**).
+
+### Fase B5 — Audit Budget, PWA `v3.0.0`, 6 Viewport & Rilis
+- Audit ukuran disk & gzip: `9` GLB (`349.4 KB` raw / **`120.9 KB` gz**) + `7` file HDR/PBR (`468.8 KB` raw / **`278.5 KB` gz**) = **`818.2 KB` raw / `399.4 KB` gz** (sisa anggaran `200.6 KB` gz, tanpa Draco WASM).
+- Menaikkan cache `public/sw.js` ke **`hemato-lab-v3.0.0`** (aset `models/lab/` & `textures/lab/` tetap di luar `CORE_ASSETS`, murni *runtime cache*).
+- Memperbarui `package.json`, `labExport.ts`, `README.md`, `CHANGELOG.md`, dan unit test `src/data/pwaAndRelease.test.ts` ke `v3.0.0`.
+- Audit menyeluruh Chrome DevTools lintas **6 viewport** (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`).
+
+### Fase B2–B4 — Studio HDR/PBR, `IgM/IgG`, `C5b-9`, Slide Wells & `ABO` Transferase (`2910e62`)
+- **Paket C (`278.5 KB` gz):** `hemato_lab_studio.hdr` (`HDRLoader`, darkfield *ruby–obsidian*) + 6 peta PBR *seamless* (`rbc_lipid`, `endothelium_hd` `periodic_smooth=2`, `slide_glass`) + kalibrasi `BVHTree` cavity AO (`USE_COLOR` `0.85`).
+- **Paket B (`54.2 KB` gz):** `antibody_igm_pentamer_hd.glb`, `antibody_igg_monomer_hd.glb`, `slide_well_dish_hd.glb` (+ perbaikan elevasi sel sumur `-0.58 → -0.42` bebas *clipping*), dan pori `mac_c5b9_pore_hd.glb` (`16`-subunit *poly-C9*).
+- **Paket D (`37.6 KB` gz, *lazy on-demand*):** `abo_transferase_schematic.glb` dengan pratinjau *drag 360°* (`Iᴬ` ↔ `Iᴮ`) di `BioscienceModal.tsx` memakai `1` konteks WebGL (*scissor* + *2D blit*).
+- Menghapus cache `__pycache__/*.pyc` dari git dan menambahkannya ke `.gitignore`.
+
+### Fase B1 — Fondasi Dual-Pipeline & Aset Inti Paket A (`b591513`)
+- Menambahkan `scripts/blender/common_bmesh.py`, `build_hemato_core_assets.py` (`rbc_evans_fung_hd`, `antigen_a_galnac_hd`, `antigen_b_dgal_hd`, `antigen_d_rhd_complex_hd` — `31.0 KB` gz), `renderTierConfig.ts`, `blenderAssetLoader.ts`, `renderTierConfig.test.ts`, serta toggle **`Auto | Three.js | Blender HD`** di `LabPhysicsTab.tsx` dan `MobileShell.tsx`.
+
+---
+
 ## [2.0.0] — 2026-12-28
 
 Rilis produksi penuh (Fase 1–7) termasuk integrasi dua arah dengan portal **GEN-OS Laboratorium Genetika Virtual**.

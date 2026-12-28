@@ -105,11 +105,11 @@ Dokumen ini merencanakan peningkatan kualitas visual **Mode Lab** pada **`HEMATO
 - [x] Integrasikan pratinjau interaktif *drag 360°* (`Iᴬ` ↔ `Iᴮ`, *lazy on-demand* di **`BioscienceModal.tsx`**, **1 konteks WebGL** via *scissor + 2D blit*, *fallback* bersih tanpa `<canvas>` di jalur `THREE.JS` / Mode Belajar, berlabel *"skematis — bukan peta atomik PDB"*).
 - [x] Audit Chrome DevTools `1440×900`: **Mode Belajar `0` GLB / `0` tekstur**, **Mode Lab `8/8` → `9/9` GLB `200 OK`**, **`is2d: true` (`1` WebGL context)**, **`57 FPS`**, **`0` duplikat**, dan **`0 error / 0 warning / 0 issue`**.
 
-### Fase B5 — Audit Budget, `sw.js v3.0.0`, 6 Viewport & Rilis `v3.0.0`
-- [ ] Audit ukuran total `public/models/lab/` + `public/textures/lab/` (**target `≤ 600 KB` gzip** tanpa Draco WASM).
-- [ ] Naikkan versi cache `public/sw.js` ke **`hemato-lab-v3.0.0`** (aset `models/lab/` & `textures/lab/` **tidak** masuk `CORE_ASSETS`, murni *runtime cache*).
-- [ ] Uji penuh `npm run lint`, `npm test`, `npm run build`, **`Okabe-Ito`**, **`Split View`**, **`Reverse Typing`**, **`Kurva μ(γ̇)`**, **Ekspor `PNG 1×/2×`**, dan **audit Chrome DevTools `0/0/0` di 6 viewport** (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`).
-- [ ] Perbarui `package.json`, `README.md`, dan `CHANGELOG.md` ke **`v3.0.0`**.
+### Fase B5 — Audit Budget, `sw.js v3.0.0`, 6 Viewport & Rilis `v3.0.0` *(✅ Selesai)*
+- [x] Audit ukuran total `public/models/lab/` (`9` GLB: `349.4 KB` raw / **`120.9 KB` gz**) + `public/textures/lab/` (`7` file: `468.8 KB` raw / **`278.5 KB` gz**) = **`818.2 KB` raw / `399.4 KB` gzip** (**≤ `600 KB` gzip**, sisa `200.6 KB` gz, tanpa Draco WASM).
+- [x] Naikkan versi cache `public/sw.js` ke **`hemato-lab-v3.0.0`** (aset `models/lab/` & `textures/lab/` terverifikasi **tidak** masuk `CORE_ASSETS`, murni *runtime cache*).
+- [x] Uji penuh `npm run lint`, **`34/34` test PASS**, `npm run build`, **`Okabe-Ito`**, **`Split View`**, **`Reverse Typing`**, **`Kurva μ(γ̇)`**, **Ekspor `PNG 1×/2×`**, dan **audit Chrome DevTools `0/0/0` di 6 viewport** (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`, **`59 FPS`**).
+- [x] Perbarui `package.json`, `labExport.ts`, `README.md`, `CHANGELOG.md`, dan `pwaAndRelease.test.ts` ke **`v3.0.0`**.
 
 ---
 

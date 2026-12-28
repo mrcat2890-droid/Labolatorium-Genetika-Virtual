@@ -76,7 +76,7 @@ export function buildLabReportJson(payload: LabExportPayload): string {
 
   const report = {
     app: 'HEMATO-LAB 3D',
-    version: '2.0-fase6',
+    version: '3.0.0',
     generatedAt: payload.timestampIso,
     palette: payload.colorPalette,
     sample: {

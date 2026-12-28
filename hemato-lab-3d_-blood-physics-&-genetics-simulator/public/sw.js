@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hemato-lab-v2.0.0';
+const CACHE_NAME = 'hemato-lab-v3.0.0';
 const CORE_ASSETS = [
   './',
   './index.html',
