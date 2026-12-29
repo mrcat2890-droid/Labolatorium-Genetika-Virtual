@@ -1,0 +1,452 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-display: 'Orbitron', 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Scene Canvas Backdrops (Pearl-Indigo Daylight vs Obsidian-Indigo Darkfield)
+   ========================================================================== */
+.app-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  transition: background 0.45s ease, color 0.3s ease;
+}
+
+.app-shell.theme-lab {
+  background: radial-gradient(ellipse at 50% 42%, #13163a 0%, #07081c 56%, #03040f 100%);
+  color: #f1f5f9;
+}
+
+.app-shell.theme-study {
+  background: radial-gradient(ellipse at 50% 34%, #ffffff 0%, #edf1ff 52%, #dce3f9 100%);
+  color: #101b3d;
+}
+
+/* ==========================================================================
+   HUD Panels — Mode Lab (Crisp high-contrast darkfield, zero heavy blur lag)
+   ========================================================================== */
+.hud-surface {
+  background-color: rgba(11, 14, 34, 0.90);
+  border: 1px solid rgba(129, 140, 248, 0.28);
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.72);
+  color: #eef2ff;
+}
+
+.hud-surface-subtle {
+  background-color: rgba(15, 19, 44, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.20);
+  box-shadow: 0 10px 26px -10px rgba(0, 0, 0, 0.6);
+  color: #eef2ff;
+}
+
+.hud-card {
+  background-color: rgba(20, 25, 56, 0.82);
+  border: 1px solid rgba(129, 140, 248, 0.22);
+  color: #e2e8f0;
+}
+
+.hud-muted {
+  color: #a5b4cf;
+}
+
+.hud-divider {
+  height: 1px;
+  background: rgba(148, 163, 184, 0.18);
+  margin: 0.75rem 0;
+}
+
+/* ==========================================================================
+   HUD Panels — Mode Belajar (iOS Smooth Frosted Glass, 3 Tiers)
+   ========================================================================== */
+.theme-study {
+  --study-panel-bg: rgba(255, 255, 255, 0.48);
+  --study-subtle-bg: rgba(255, 255, 255, 0.56);
+  --study-card-bg: rgba(255, 255, 255, 0.66);
+  --study-blur: blur(16px) saturate(180%);
+}
+
+.theme-study[data-glass='clear'] {
+  --study-panel-bg: rgba(255, 255, 255, 0.28);
+  --study-subtle-bg: rgba(255, 255, 255, 0.34);
+  --study-card-bg: rgba(255, 255, 255, 0.40);
+  --study-blur: blur(12px) saturate(185%);
+}
+
+.theme-study[data-glass='solid'] {
+  --study-panel-bg: rgba(255, 255, 255, 0.82);
+  --study-subtle-bg: rgba(255, 255, 255, 0.86);
+  --study-card-bg: rgba(255, 255, 255, 0.92);
+  --study-blur: blur(20px) saturate(160%);
+}
+
+.theme-study .hud-surface {
+  background-color: var(--study-panel-bg);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    0 18px 36px -14px rgba(30, 41, 90, 0.22);
+  -webkit-backdrop-filter: var(--study-blur);
+  backdrop-filter: var(--study-blur);
+  color: #101b3d;
+}
+
+.theme-study .hud-surface-subtle {
+  background-color: var(--study-subtle-bg);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow: 0 8px 22px -10px rgba(30, 41, 90, 0.16);
+  -webkit-backdrop-filter: var(--study-blur);
+  backdrop-filter: var(--study-blur);
+  color: #101b3d;
+}
+
+.theme-study .hud-card {
+  background-color: var(--study-card-bg);
+  border: 1px solid rgba(49, 46, 129, 0.12);
+  color: #152147;
+}
+
+.theme-study .hud-muted {
+  color: #3f4f73;
+}
+
+.theme-study .hud-divider {
+  background: rgba(30, 41, 90, 0.12);
+}
+
+/* Custom thin scrollbars */
+.thin-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(129, 140, 248, 0.42);
+  border-radius: 999px;
+}
+
+/* ==========================================================================
+   ModeSelectModal (Live-preview welcome gate)
+   ========================================================================== */
+.mode-gate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(6, 10, 26, 0.30);
+}
+
+.theme-study .mode-gate-overlay {
+  background: rgba(235, 240, 255, 0.22);
+}
+
+.mode-gate-card {
+  width: 100%;
+  max-width: 680px;
+  border-radius: 24px;
+  padding: 1.5rem;
+  background: rgba(13, 16, 38, 0.84);
+  border: 1px solid rgba(165, 180, 252, 0.28);
+  box-shadow: 0 28px 70px -18px rgba(0, 0, 0, 0.65);
+  color: #eef2ff;
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.theme-study .mode-gate-card {
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 28px 70px -18px rgba(30, 41, 90, 0.28);
+  color: #101b3d;
+}
+
+.mode-gate-head {
+  text-align: center;
+  margin-bottom: 1.2rem;
+}
+
+.mode-gate-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #a5b4fc;
+  margin-bottom: 0.35rem;
+}
+
+.theme-study .mode-gate-kicker {
+  color: #4338ca;
+}
+
+.mode-gate-title {
+  font-size: clamp(1.2rem, 2.8vw, 1.55rem);
+  font-weight: 800;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.mode-gate-sub {
+  font-size: 0.82rem;
+  opacity: 0.82;
+  margin: 0.35rem 0 0;
+}
+
+.mode-gate-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+@media (max-width: 600px) {
+  .mode-gate-grid {
+    grid-template-columns: 1fr;
+  }
+  .mode-gate-card {
+    padding: 1.1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+  }
+}
+
+.mode-gate-box {
+  text-align: left;
+  border-radius: 18px;
+  padding: 1rem;
+  cursor: pointer;
+  border: 1.5px solid rgba(148, 163, 184, 0.25);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  transition: transform 0.18s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.theme-study .mode-gate-box {
+  background: rgba(255, 255, 255, 0.52);
+  border-color: rgba(67, 56, 202, 0.16);
+}
+
+.mode-gate-box:hover {
+  transform: translateY(-2px);
+}
+
+.mode-gate-box.is-study.is-selected {
+  border-color: #4f46e5;
+  background: rgba(238, 242, 255, 0.88);
+  box-shadow: 0 12px 26px -12px rgba(79, 70, 229, 0.42);
+  color: #101b3d;
+}
+
+.mode-gate-box.is-lab.is-selected {
+  border-color: #a78bfa;
+  background: rgba(30, 27, 75, 0.90);
+  box-shadow: 0 12px 26px -12px rgba(139, 92, 246, 0.55);
+  color: #f8fafc;
+}
+
+.mode-gate-box-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.65rem;
+}
+
+.mode-gate-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mode-gate-icon.is-study {
+  background: rgba(79, 70, 229, 0.22);
+  color: #c7d2fe;
+}
+
+.theme-study .mode-gate-icon.is-study,
+.mode-gate-box.is-study.is-selected .mode-gate-icon.is-study {
+  background: rgba(79, 70, 229, 0.14);
+  color: #3730a3;
+}
+
+.mode-gate-icon.is-lab {
+  background: rgba(167, 139, 250, 0.22);
+  color: #ddd6fe;
+}
+
+.theme-study .mode-gate-icon.is-lab {
+  background: rgba(109, 40, 217, 0.14);
+  color: #5b21b6;
+}
+
+.mode-gate-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+
+/* High-contrast adaptive badges across both darkfield and daylight previews */
+.mode-gate-badge.is-study {
+  background: rgba(129, 140, 248, 0.24);
+  color: #e0e7ff;
+}
+
+.theme-study .mode-gate-badge.is-study,
+.mode-gate-box.is-study.is-selected .mode-gate-badge.is-study {
+  background: rgba(79, 70, 229, 0.14);
+  color: #312e81;
+}
+
+.mode-gate-badge.is-lab {
+  background: rgba(139, 92, 246, 0.28);
+  color: #ede9fe;
+}
+
+.theme-study .mode-gate-badge.is-lab {
+  background: rgba(109, 40, 217, 0.14);
+  color: #4c1d95;
+}
+
+.mode-gate-box-title {
+  display: block;
+  font-size: 1.02rem;
+  margin-bottom: 0.25rem;
+}
+
+.mode-gate-box-desc {
+  font-size: 0.78rem;
+  line-height: 1.4;
+  opacity: 0.85;
+  margin: 0 0 0.65rem;
+}
+
+.mode-gate-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.28rem;
+  font-size: 0.73rem;
+  opacity: 0.9;
+}
+
+.mode-gate-list li::before {
+  content: '• ';
+  font-weight: 700;
+  color: #6366f1;
+}
+
+.mode-gate-box.is-lab .mode-gate-list li::before {
+  color: #a78bfa;
+}
+
+.mode-gate-actions {
+  margin-top: 1.15rem;
+  display: flex;
+  justify-content: center;
+}
+
+.mode-gate-enter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.5rem;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  color: #ffffff;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.mode-gate-enter:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.mode-gate-enter.is-study {
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  box-shadow: 0 10px 24px -8px rgba(79, 70, 229, 0.55);
+}
+
+.mode-gate-enter.is-lab {
+  background: linear-gradient(135deg, #7c3aed, #2563eb);
+  box-shadow: 0 10px 24px -8px rgba(124, 58, 237, 0.62);
+}
+
+/* Annotation callout tags — guaranteed legible over dark G-bands even on Bening glass tier */
+.callout-pill {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1.25;
+  padding: 0.28rem 0.58rem;
+  border-radius: 10px;
+  white-space: nowrap;
+  transition: transform 0.15s ease, opacity 0.2s ease;
+}
+
+.theme-study .callout-pill {
+  background-color: rgba(255, 255, 255, 0.86);
+  color: #0f172a;
+}
+
+.theme-lab .callout-pill {
+  background-color: rgba(11, 14, 34, 0.90);
+  color: #f1f5f9;
+}
+
+.callout-pill:hover {
+  transform: translate(-50%, -50%) scale(1.05);
+}
+
+/* Solid readable modal cards over active 3D scene */
+.tutorial-card-surface {
+  background-color: rgba(11, 14, 34, 0.96);
+  border: 1px solid rgba(129, 140, 248, 0.34);
+  box-shadow: 0 26px 64px -14px rgba(0, 0, 0, 0.78);
+  color: #eef2ff;
+}
+
+.theme-study .tutorial-card-surface {
+  background-color: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(79, 70, 229, 0.20);
+  box-shadow: 0 26px 64px -14px rgba(30, 41, 90, 0.30);
+  color: #101b3d;
+}

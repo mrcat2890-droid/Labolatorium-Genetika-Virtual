@@ -1,0 +1,1269 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CHROMOSOME_PARTS, MORPHOLOGY_CONFIGS } from '../data/chromosomeData';
+import type {
+  AssemblyState,
+  ChromosomePartId,
+  ExperienceMode,
+  FilterId,
+  MorphologyId,
+  ScreenAnnotation,
+  VisualModeId,
+} from '../types/chromosome';
+import { createArmColorTexture, createChromatinMicroTextures } from './chromatinTextures';
+
+export interface ChromosomeSceneCallbacks {
+  onSelectPart: (partId: ChromosomePartId) => void;
+  onAnnotationsUpdate: (items: ScreenAnnotation[]) => void;
+  onHoverPart?: (partId: ChromosomePartId | null) => void;
+}
+
+interface ManagedMeshRecord {
+  mesh: THREE.Mesh;
+  partId: ChromosomePartId;
+  strand: 1 | 2;
+  baseOpacity: number;
+  baseTransparent: boolean;
+  baseEmissiveIntensity: number;
+  basePos: THREE.Vector3;
+  baseRot: THREE.Euler;
+  material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial | THREE.MeshBasicMaterial;
+  explodeOffset: THREE.Vector3;
+}
+
+interface TweenEntry {
+  update: (now: number) => boolean;
+}
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function easeOutBack(t: number): number {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
+/**
+ * Builds an organically sculpted mitotic chromatid arm with clustered chromatin-loop relief
+ * and tapered centromere/telomere ends. UV.y runs 0 (centromere) → 1 (telomere).
+ */
+function createOrganicArmGeometry(
+  curve: THREE.CatmullRomCurve3,
+  baseRadius: number,
+  tubularSegments: number,
+  radialSegments: number,
+  seed: number,
+  isHierarchical: boolean,
+): THREE.BufferGeometry {
+  const frames = curve.computeFrenetFrames(tubularSegments, false);
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= tubularSegments; i++) {
+    const t = i / tubularSegments;
+    const p = curve.getPointAt(t);
+    const N = frames.normals[i];
+    const B = frames.binormals[i];
+
+    // Natural mitotic profile: pinched near centromere (t=0), plump body, rounded tip (t=1)
+    let profile = 1.0;
+    if (t < 0.16) {
+      profile = 0.62 + 0.38 * Math.sin((t / 0.16) * (Math.PI / 2));
+    } else if (t > 0.88) {
+      profile = 0.86 + 0.14 * Math.cos(((t - 0.88) / 0.12) * (Math.PI / 2));
+    }
+    const baseR = baseRadius * profile;
+
+    for (let j = 0; j <= radialSegments; j++) {
+      const u = j / radialSegments;
+      const theta = u * Math.PI * 2;
+      const sin = Math.sin(theta);
+      const cos = Math.cos(theta);
+
+      // Multi-harmonic relief suggesting radial chromatin loops (dampened for translucent shell)
+      const amp = isHierarchical ? 0.035 : 0.085;
+      const wave1 = Math.sin(theta * 5 + t * 24 + seed) * 0.45;
+      const wave2 = Math.cos(theta * 9 - t * 39 + seed * 2.1) * 0.32;
+      const wave3 = Math.sin(theta * 3 + t * 14 + seed * 0.7) * 0.23;
+      const r = baseR * (1 + amp * (wave1 + wave2 + wave3));
+
+      const vx = p.x + r * (cos * N.x + sin * B.x);
+      const vy = p.y + r * (cos * N.y + sin * B.y);
+      const vz = p.z + r * (cos * N.z + sin * B.z);
+      positions.push(vx, vy, vz);
+      uvs.push(u, t);
+    }
+  }
+
+  const stride = radialSegments + 1;
+  for (let i = 0; i < tubularSegments; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * stride + j;
+      const b = (i + 1) * stride + j;
+      const c = (i + 1) * stride + (j + 1);
+      const d = i * stride + (j + 1);
+      indices.push(a, b, d);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export class ChromosomeScene {
+  private container: HTMLElement;
+  private callbacks: ChromosomeSceneCallbacks;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private renderer: THREE.WebGLRenderer;
+  private controls: OrbitControls;
+  private pmrem: THREE.PMREMGenerator;
+  private envRT: THREE.WebGLRenderTarget;
+  private timer = new THREE.Timer();
+  private rafId = 0;
+  private disposed = false;
+
+  // Lights
+  private ambientLight: THREE.AmbientLight;
+  private hemiLight: THREE.HemisphereLight;
+  private keyLight: THREE.DirectionalLight;
+  private fillLight: THREE.DirectionalLight;
+  private rimLight: THREE.DirectionalLight;
+  private rimLight2: THREE.DirectionalLight;
+
+  // Groups
+  private bokehGroup = new THREE.Group();
+  private chromosomeGroup = new THREE.Group();
+  private spindleGroup = new THREE.Group();
+  private chromatid1Group = new THREE.Group();
+  private chromatid2Group = new THREE.Group();
+  private cohesinGroup = new THREE.Group();
+  private centrosomeLeft = new THREE.Group();
+  private centrosomeRight = new THREE.Group();
+
+  // State
+  private experienceMode: ExperienceMode = 'learn';
+  private themeBlend = 0; // 0 = learn daylight, 1 = lab darkfield
+  private targetThemeBlend = 0;
+  private morphology: MorphologyId = 'metacentric';
+  private visualMode: VisualModeId = 'sem';
+  private assemblyState: AssemblyState = 'assembled';
+  private activeFilter: FilterId = 'all';
+  private labelsVisible = true;
+  private spindleVisible = true;
+  private thermalActive = true;
+  private autoRotateActive = true;
+
+  // Textures cached across rebuilds
+  private microBumpMap: THREE.CanvasTexture;
+  private microRoughnessMap: THREE.CanvasTexture;
+  private modelTextures: THREE.Texture[] = [];
+  private modelGeometries: THREE.BufferGeometry[] = [];
+  private records: ManagedMeshRecord[] = [];
+  private cohesinMeshes: THREE.Mesh[] = [];
+  private spindleFibers: THREE.Mesh[] = [];
+  private tweens: TweenEntry[] = [];
+  private annotationAnchors: Partial<Record<ChromosomePartId, THREE.Vector3>> = {};
+  private lastAnnotationEmit = 0;
+  private projectedVec = new THREE.Vector3();
+
+  // Interaction
+  private raycaster = new THREE.Raycaster();
+  private pointer = new THREE.Vector2();
+  private pointerDownPos = { x: 0, y: 0, time: 0 };
+
+  constructor(container: HTMLElement, callbacks: ChromosomeSceneCallbacks, initialMode: ExperienceMode) {
+    this.container = container;
+    this.callbacks = callbacks;
+    this.experienceMode = initialMode;
+    this.themeBlend = initialMode === 'lab' ? 1 : 0;
+    this.targetThemeBlend = this.themeBlend;
+
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(initialMode === 'lab' ? 0x06081a : 0xe9eefb, 0.0052);
+
+    const w = Math.max(1, container.clientWidth);
+    const h = Math.max(1, container.clientHeight);
+    this.camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 400);
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(w, h);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = initialMode === 'lab' ? 1.08 : 1.02;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.domElement.style.touchAction = 'none';
+    container.appendChild(this.renderer.domElement);
+
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this.envRT.texture;
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.065;
+    this.controls.rotateSpeed = 0.85;
+    this.controls.zoomSpeed = 1.0;
+    this.controls.panSpeed = 0.8;
+    this.controls.minDistance = 14;
+    this.controls.maxDistance = 120;
+    this.controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
+
+    this.ambientLight = new THREE.AmbientLight(0xdbeafe, 0.85);
+    this.hemiLight = new THREE.HemisphereLight(0xc7d2fe, 0x312e81, 0.65);
+    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.55);
+    this.keyLight.position.set(-22, 32, 34);
+    this.fillLight = new THREE.DirectionalLight(0x38bdf8, 0.68);
+    this.fillLight.position.set(32, -16, 26);
+    this.rimLight = new THREE.DirectionalLight(0xa78bfa, 1.25);
+    this.rimLight.position.set(12, 28, -32);
+    this.rimLight2 = new THREE.DirectionalLight(0xe879f9, 0.62);
+    this.rimLight2.position.set(-24, -26, -24);
+
+    this.scene.add(
+      this.ambientLight,
+      this.hemiLight,
+      this.keyLight,
+      this.fillLight,
+      this.rimLight,
+      this.rimLight2,
+    );
+
+    const micro = createChromatinMicroTextures();
+    this.microBumpMap = micro.bumpMap;
+    this.microRoughnessMap = micro.roughnessMap;
+
+    this.buildAmbientBokeh();
+    this.scene.add(this.bokehGroup);
+
+    this.chromosomeGroup.rotation.z = 0.06;
+    this.chromosomeGroup.add(this.chromatid1Group, this.chromatid2Group, this.cohesinGroup);
+    this.scene.add(this.chromosomeGroup);
+    this.scene.add(this.spindleGroup);
+
+    this.applyThemeVisuals(this.themeBlend);
+    this.adjustCameraForViewport();
+    this.rebuildModel();
+
+    this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
+    window.addEventListener('resize', this.handleResize);
+
+    this.timer.connect(document);
+    this.animate();
+  }
+
+  private buildAmbientBokeh(): void {
+    const colors = [0x1e1b4b, 0x312e81, 0x4c1d95, 0x164e63];
+    for (let i = 0; i < 18; i++) {
+      const r = 4.5 + (i % 5) * 2.6;
+      const geo = new THREE.SphereGeometry(r, 14, 14);
+      const mat = new THREE.MeshBasicMaterial({
+        color: colors[i % colors.length],
+        transparent: true,
+        opacity: 0.09,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      const angle = (i / 18) * Math.PI * 2;
+      mesh.position.set(
+        Math.cos(angle) * (24 + (i % 4) * 10),
+        Math.sin(angle * 1.7) * 28,
+        -38 - (i % 6) * 8,
+      );
+      mesh.userData = { baseY: mesh.position.y, speed: 0.25 + (i % 5) * 0.08, phase: i * 1.3 };
+      this.bokehGroup.add(mesh);
+    }
+  }
+
+  public adjustCameraForViewport(): void {
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+
+    const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+    const topY = cfg.pLength + (cfg.hasSatellite ? cfg.satelliteOffset + 1.4 : 1.2);
+    const botY = -(cfg.qLength + 1.2);
+    const centerY = (topY + botY) / 2;
+    const totalHeight = topY - botY;
+
+    // Fit full chromosome height (including acrocentric q-arm + satellite) with generous margin
+    let fov = 38;
+    let margin = 1.42;
+    if (aspect < 0.6) {
+      fov = 52;
+      margin = 1.52;
+    } else if (aspect < 0.85) {
+      fov = 46;
+      margin = 1.48;
+    } else if (aspect < 1.15) {
+      fov = 42;
+      margin = 1.44;
+    }
+    const halfFovRad = THREE.MathUtils.degToRad(fov / 2);
+    const fitZ = ((totalHeight * margin) / 2) / Math.tan(halfFovRad);
+    const minDist = aspect < 0.85 ? 54 : 52;
+    const zDist = Math.max(minDist, fitZ);
+
+    this.camera.fov = fov;
+    this.camera.position.set(0, centerY + 2.2, zDist);
+    this.controls.target.set(0, centerY, 0);
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+  }
+
+  private handleResize = (): void => {
+    if (this.disposed) return;
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  };
+
+  private handlePointerDown = (e: PointerEvent): void => {
+    this.pointerDownPos = { x: e.clientX, y: e.clientY, time: performance.now() };
+  };
+
+  private handlePointerUp = (e: PointerEvent): void => {
+    const dt = performance.now() - this.pointerDownPos.time;
+    const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
+    if (dt > 420 || dist > 8) return;
+
+    const hit = this.pickPartAt(e.clientX, e.clientY);
+    if (!hit) return;
+
+    this.callbacks.onSelectPart(hit.partId);
+    const s0 = hit.mesh.scale.clone();
+    const s1 = s0.clone().multiplyScalar(1.14);
+    this.animateVector(hit.mesh.scale, s1, 140, easeOutBack, () => {
+      this.animateVector(hit.mesh.scale, s0, 220, easeInOutCubic);
+    });
+  };
+
+  private handlePointerMove = (e: PointerEvent): void => {
+    const hit = this.pickPartAt(e.clientX, e.clientY);
+    this.renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
+    if (this.callbacks.onHoverPart) {
+      this.callbacks.onHoverPart(hit ? hit.partId : null);
+    }
+  };
+
+  private pickPartAt(
+    clientX: number,
+    clientY: number,
+  ): { mesh: THREE.Mesh; partId: ChromosomePartId } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+
+    const targets = this.records.map((r) => r.mesh).filter((m) => m.visible);
+    const hits = this.raycaster.intersectObjects(targets, false);
+    if (hits.length === 0) return null;
+
+    const first = hits[0];
+    const rec = this.records.find((r) => r.mesh === first.object);
+    if (!rec) return null;
+
+    // Detect click directly on a Giemsa dark G-band on an arm texture
+    if ((rec.partId === 'parm' || rec.partId === 'qarm') && first.uv) {
+      const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+      const bands = rec.partId === 'parm' ? cfg.pBands : cfg.qBands;
+      const t = first.uv.y;
+      const onBand = bands.some((b) => b.stain !== 'gneg' && t >= b.tStart && t <= b.tEnd);
+      if (onBand && this.activeFilter === 'bands') {
+        return { mesh: rec.mesh, partId: 'bands' };
+      }
+      if (onBand && first.uv.y > 0.05 && first.uv.y < 0.95 && this.visualMode === 'fluorescent') {
+        return { mesh: rec.mesh, partId: 'bands' };
+      }
+    }
+
+    return { mesh: rec.mesh, partId: rec.partId };
+  }
+
+  private animateVector(
+    target: THREE.Vector3 | THREE.Euler,
+    dest: { x?: number; y?: number; z?: number },
+    durationMs: number,
+    easing: (t: number) => number = easeInOutCubic,
+    onDone?: () => void,
+  ): void {
+    const startX = target.x;
+    const startY = target.y;
+    const startZ = target.z;
+    const destX = dest.x ?? startX;
+    const destY = dest.y ?? startY;
+    const destZ = dest.z ?? startZ;
+    const start = performance.now();
+
+    this.tweens.push({
+      update: (now) => {
+        const p = Math.min((now - start) / durationMs, 1);
+        const e = easing(p);
+        target.x = startX + (destX - startX) * e;
+        target.y = startY + (destY - startY) * e;
+        target.z = startZ + (destZ - startZ) * e;
+        if (p >= 1) {
+          onDone?.();
+          return true;
+        }
+        return false;
+      },
+    });
+  }
+
+  private clearGroup(group: THREE.Group): void {
+    while (group.children.length > 0) {
+      group.remove(group.children[0]);
+    }
+  }
+
+  private registerMesh(
+    mesh: THREE.Mesh,
+    partId: ChromosomePartId,
+    strand: 1 | 2,
+    explodeOffset: THREE.Vector3,
+    material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial | THREE.MeshBasicMaterial,
+  ): void {
+    mesh.userData = { partId, strand };
+    const baseEmissiveIntensity =
+      'emissiveIntensity' in material ? material.emissiveIntensity : 0;
+    this.records.push({
+      mesh,
+      partId,
+      strand,
+      baseOpacity: material.opacity,
+      baseTransparent: material.transparent,
+      baseEmissiveIntensity,
+      basePos: mesh.position.clone(),
+      baseRot: mesh.rotation.clone(),
+      material,
+      explodeOffset,
+    });
+  }
+
+  private disposeModelResources(): void {
+    for (const r of this.records) {
+      r.material.dispose();
+    }
+    this.records = [];
+    this.cohesinMeshes = [];
+    this.spindleFibers = [];
+    for (const g of this.modelGeometries) {
+      g.dispose();
+    }
+    this.modelGeometries = [];
+    for (const t of this.modelTextures) {
+      t.dispose();
+    }
+    this.modelTextures = [];
+  }
+
+  public rebuildModel(): void {
+    this.tweens = [];
+    this.clearGroup(this.chromatid1Group);
+    this.clearGroup(this.chromatid2Group);
+    this.clearGroup(this.cohesinGroup);
+    this.clearGroup(this.spindleGroup);
+    this.disposeModelResources();
+
+    this.chromatid1Group.position.set(0, 0, 0);
+    this.chromatid2Group.position.set(0, 0, 0);
+    this.chromatid1Group.rotation.set(0, 0, 0);
+    this.chromatid2Group.rotation.set(0, 0, 0);
+    this.assemblyState = 'assembled';
+
+    const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+    const studyLight = this.experienceMode === 'learn';
+
+    const pTex = createArmColorTexture('p', cfg.pBands, this.visualMode, studyLight);
+    const qTex = createArmColorTexture('q', cfg.qBands, this.visualMode, studyLight);
+    this.modelTextures.push(pTex, qTex);
+
+    this.buildChromatidBranch(-1, pTex, qTex, studyLight);
+    this.buildChromatidBranch(1, pTex, qTex, studyLight);
+    this.buildSpindleSystem(studyLight);
+
+    // Update annotation anchor positions spread cleanly outside arms to minimize collisions
+    this.annotationAnchors = {
+      parm: new THREE.Vector3(-4.4, cfg.pLength * 0.58 + 0.5, 0),
+      qarm: new THREE.Vector3(4.8, -cfg.qLength * 0.56, 0),
+      centromere: new THREE.Vector3(4.2, 0.8, 0.8),
+      kinetochore: new THREE.Vector3(-5.0, -0.6, 0.35),
+      telomere: cfg.hasSatellite
+        ? new THREE.Vector3(4.4, -cfg.qLength, 0)
+        : new THREE.Vector3(-4.2, cfg.pLength + 0.9, 0),
+      satellite: cfg.hasSatellite ? new THREE.Vector3(-4.8, cfg.pLength + cfg.satelliteOffset, 0) : undefined,
+    };
+
+    this.spindleGroup.visible = this.spindleVisible;
+    this.applyFilter(this.activeFilter);
+    this.adjustCameraForViewport();
+  }
+
+  private buildChromatidBranch(
+    sideSign: -1 | 1,
+    pTex: THREE.CanvasTexture,
+    qTex: THREE.CanvasTexture,
+    studyLight: boolean,
+  ): void {
+    const group = sideSign < 0 ? this.chromatid1Group : this.chromatid2Group;
+    const strand: 1 | 2 = sideSign < 0 ? 1 : 2;
+    const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+    const rad = cfg.radius;
+    const isHier = this.visualMode === 'hierarchical';
+    const isFluor = this.visualMode === 'fluorescent';
+
+    const waistX = sideSign * 0.92;
+    const pTopX = sideSign * (1.72 + cfg.pLength * 0.085);
+    const qBotX = sideSign * (1.88 + cfg.qLength * 0.095);
+
+    const pCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(waistX, 0.25, 0),
+      new THREE.Vector3(sideSign * 1.48, cfg.pLength * 0.40, sideSign * 0.14),
+      new THREE.Vector3(pTopX, cfg.pLength, -sideSign * 0.10),
+    ]);
+
+    const qCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(waistX, -0.25, 0),
+      new THREE.Vector3(sideSign * 1.56, -cfg.qLength * 0.36, -sideSign * 0.16),
+      new THREE.Vector3(sideSign * (1.78 + cfg.qLength * 0.07), -cfg.qLength * 0.72, sideSign * 0.14),
+      new THREE.Vector3(qBotX, -cfg.qLength, 0),
+    ]);
+
+    // p-arm
+    const pGeo = createOrganicArmGeometry(pCurve, rad, 42, 26, sideSign * 1.7 + 0.5, isHier);
+    this.modelGeometries.push(pGeo);
+    const pMat = new THREE.MeshPhysicalMaterial({
+      map: pTex,
+      bumpMap: this.microBumpMap,
+      bumpScale: isHier ? 0.015 : 0.07,
+      roughnessMap: this.microRoughnessMap,
+      roughness: isFluor ? 0.34 : 0.62,
+      metalness: isFluor ? 0.08 : 0.03,
+      clearcoat: isFluor ? 0.52 : studyLight ? 0.25 : 0.18,
+      clearcoatRoughness: 0.45,
+      emissive: new THREE.Color(isFluor ? 0x0c4a6e : isHier ? 0x4c1d95 : 0x090b1d),
+      emissiveIntensity: isFluor ? 0.35 : isHier ? 0.2 : studyLight ? 0.04 : 0.12,
+      transparent: isHier,
+      opacity: isHier ? 0.32 : 1.0,
+      depthWrite: !isHier,
+    });
+    const pMesh = new THREE.Mesh(pGeo, pMat);
+    group.add(pMesh);
+    this.registerMesh(pMesh, 'parm', strand, new THREE.Vector3(sideSign * 3.8, 3.6, 0), pMat);
+
+    // q-arm
+    const qGeo = createOrganicArmGeometry(qCurve, rad, 56, 26, sideSign * 3.1 + 1.2, isHier);
+    this.modelGeometries.push(qGeo);
+    const qMat = new THREE.MeshPhysicalMaterial({
+      map: qTex,
+      bumpMap: this.microBumpMap,
+      bumpScale: isHier ? 0.015 : 0.07,
+      roughnessMap: this.microRoughnessMap,
+      roughness: isFluor ? 0.34 : 0.62,
+      metalness: isFluor ? 0.08 : 0.03,
+      clearcoat: isFluor ? 0.52 : studyLight ? 0.25 : 0.18,
+      clearcoatRoughness: 0.45,
+      emissive: new THREE.Color(isFluor ? 0x1e3a8a : isHier ? 0x164e63 : 0x090b1d),
+      emissiveIntensity: isFluor ? 0.35 : isHier ? 0.2 : studyLight ? 0.04 : 0.12,
+      transparent: isHier,
+      opacity: isHier ? 0.32 : 1.0,
+      depthWrite: !isHier,
+    });
+    const qMesh = new THREE.Mesh(qGeo, qMat);
+    group.add(qMesh);
+    this.registerMesh(qMesh, 'qarm', strand, new THREE.Vector3(sideSign * 4.2, -4.4, 0), qMat);
+
+    // Hierarchical mode internal spiral staircase condensin scaffold + nested loop rings
+    if (isHier) {
+      this.addHierarchicalScaffold(group, pCurve, cfg.pLength, strand, sideSign, 0xa855f7, 'parm');
+      this.addHierarchicalScaffold(group, qCurve, cfg.qLength, strand, sideSign, 0x22d3ee, 'qarm');
+    }
+
+    // Subtle flush G-band marker collars (so "bands" filter isolates bands clearly without floating sleeves)
+    this.addBandHighlightRings(group, pCurve, cfg.pBands, rad, strand, sideSign, 'parm');
+    this.addBandHighlightRings(group, qCurve, cfg.qBands, rad, strand, sideSign, 'qarm');
+
+    // Primary constriction centromere core
+    const cenGeo = new THREE.SphereGeometry(rad * 0.68, 24, 24);
+    cenGeo.scale(1.08, 1.38, 0.90);
+    this.modelGeometries.push(cenGeo);
+    const cenMat = new THREE.MeshPhysicalMaterial({
+      color: isHier ? 0x10b981 : 0xf59e0b,
+      roughness: 0.35,
+      metalness: 0.12,
+      clearcoat: 0.55,
+      bumpMap: this.microBumpMap,
+      bumpScale: 0.04,
+      emissive: new THREE.Color(isHier ? 0x047857 : 0xb45309),
+      emissiveIntensity: studyLight ? 0.14 : 0.36,
+    });
+    const cenMesh = new THREE.Mesh(cenGeo, cenMat);
+    cenMesh.position.set(waistX * 0.85, 0, 0);
+    group.add(cenMesh);
+    this.registerMesh(cenMesh, 'centromere', strand, new THREE.Vector3(sideSign * 1.4, 0, 5.2), cenMat);
+
+    // Twin cohesin rings bridging the sister chromatids (mounted once on strand 1/2 visually centered)
+    if (strand === 1) {
+      for (const tilt of [-0.22, 0.22]) {
+        const ringGeo = new THREE.TorusGeometry(rad * 0.78, 0.14, 14, 34);
+        ringGeo.rotateY(Math.PI / 2);
+        this.modelGeometries.push(ringGeo);
+        const ringMat = new THREE.MeshPhysicalMaterial({
+          color: 0xfbbf24,
+          roughness: 0.28,
+          metalness: 0.28,
+          clearcoat: 0.65,
+          emissive: new THREE.Color(0xd97706),
+          emissiveIntensity: studyLight ? 0.15 : 0.42,
+          transparent: true,
+          opacity: 0.96,
+        });
+        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        ringMesh.rotation.z = tilt;
+        this.cohesinGroup.add(ringMesh);
+        this.cohesinMeshes.push(ringMesh);
+        this.registerMesh(ringMesh, 'centromere', strand, new THREE.Vector3(0, 0, 6.4), ringMat);
+      }
+    }
+
+    // Trilaminar kinetochore (inner CENP plate, interzone spacer, outer KMN dome + Ndc80 anchor dots)
+    const kinX = waistX + sideSign * (rad * 0.72);
+    const kinInnerGeo = new THREE.CylinderGeometry(0.68, 0.78, 0.20, 24);
+    kinInnerGeo.rotateZ(Math.PI / 2);
+    this.modelGeometries.push(kinInnerGeo);
+    const kinInnerMat = new THREE.MeshStandardMaterial({
+      color: 0x991b1b,
+      roughness: 0.42,
+      metalness: 0.18,
+      emissive: new THREE.Color(0x7f1d1d),
+      emissiveIntensity: studyLight ? 0.12 : 0.3,
+    });
+    const kinInner = new THREE.Mesh(kinInnerGeo, kinInnerMat);
+    kinInner.position.set(kinX, 0, 0);
+    group.add(kinInner);
+    this.registerMesh(kinInner, 'kinetochore', strand, new THREE.Vector3(sideSign * 5.6, 0, 2.5), kinInnerMat);
+
+    const kinOuterGeo = new THREE.CylinderGeometry(0.58, 0.72, 0.24, 24);
+    kinOuterGeo.rotateZ(Math.PI / 2);
+    this.modelGeometries.push(kinOuterGeo);
+    const kinOuterMat = new THREE.MeshPhysicalMaterial({
+      color: 0xef4444,
+      roughness: 0.24,
+      metalness: 0.24,
+      clearcoat: 0.75,
+      emissive: new THREE.Color(0xdc2626),
+      emissiveIntensity: studyLight ? 0.18 : 0.48,
+    });
+    const kinOuter = new THREE.Mesh(kinOuterGeo, kinOuterMat);
+    kinOuter.position.set(kinX + sideSign * 0.30, 0, 0);
+    group.add(kinOuter);
+    this.registerMesh(kinOuter, 'kinetochore', strand, new THREE.Vector3(sideSign * 6.5, 0, 3.0), kinOuterMat);
+
+    // Telomere protective cap + T-loop motif:
+    // Biologically, on acrocentric chromosomes the NOR stalk + satellite lie distal to the short p-arm,
+    // so the terminal telomere caps the outer tip of the satellite (not between p-arm and NOR stalk!).
+    if (!cfg.hasSatellite) {
+      this.addTelomereCap(group, pCurve.getPointAt(1), 1, rad, strand, sideSign, studyLight);
+    }
+    this.addTelomereCap(group, qCurve.getPointAt(1), -1, rad, strand, sideSign, studyLight);
+
+    // Acrocentric NOR secondary constriction stalk + trabant satellite body + terminal telomere
+    if (cfg.hasSatellite) {
+      const pEnd = pCurve.getPointAt(1);
+      const stalkGeo = new THREE.CylinderGeometry(0.18, 0.24, cfg.satelliteOffset * 0.65, 16);
+      this.modelGeometries.push(stalkGeo);
+      const stalkMat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        roughness: 0.38,
+        emissive: new THREE.Color(0x047857),
+        emissiveIntensity: studyLight ? 0.1 : 0.28,
+      });
+      const stalk = new THREE.Mesh(stalkGeo, stalkMat);
+      stalk.position.set(pEnd.x + sideSign * 0.16, pEnd.y + cfg.satelliteOffset * 0.42, pEnd.z);
+      stalk.rotation.z = -sideSign * 0.09;
+      group.add(stalk);
+      this.registerMesh(stalk, 'satellite', strand, new THREE.Vector3(sideSign * 3.0, 4.2, 0), stalkMat);
+
+      const satPos = new THREE.Vector3(
+        pEnd.x + sideSign * 0.32,
+        pEnd.y + cfg.satelliteOffset * 0.92,
+        pEnd.z,
+      );
+      const satGeo = new THREE.SphereGeometry(rad * 0.56, 22, 22);
+      satGeo.scale(1.05, 0.92, 0.95);
+      this.modelGeometries.push(satGeo);
+      const satMat = new THREE.MeshPhysicalMaterial({
+        color: 0x34d399,
+        roughness: 0.32,
+        metalness: 0.1,
+        clearcoat: 0.45,
+        bumpMap: this.microBumpMap,
+        bumpScale: 0.05,
+        emissive: new THREE.Color(0x059669),
+        emissiveIntensity: studyLight ? 0.12 : 0.32,
+      });
+      const sat = new THREE.Mesh(satGeo, satMat);
+      sat.position.copy(satPos);
+      group.add(sat);
+      this.registerMesh(sat, 'satellite', strand, new THREE.Vector3(sideSign * 3.4, 5.2, 0), satMat);
+
+      this.addTelomereCap(group, satPos.clone().add(new THREE.Vector3(0, rad * 0.32, 0)), 1, rad * 0.68, strand, sideSign, studyLight);
+    }
+  }
+
+  private addTelomereCap(
+    group: THREE.Group,
+    tip: THREE.Vector3,
+    yDir: 1 | -1,
+    rad: number,
+    strand: 1 | 2,
+    sideSign: -1 | 1,
+    studyLight: boolean,
+  ): void {
+    const capGeo = new THREE.SphereGeometry(rad * 0.88, 24, 18);
+    capGeo.scale(1.0, 0.72, 1.0);
+    this.modelGeometries.push(capGeo);
+    const capMat = new THREE.MeshPhysicalMaterial({
+      color: this.visualMode === 'fluorescent' ? 0xfacc15 : 0xeab308,
+      roughness: 0.25,
+      metalness: 0.18,
+      clearcoat: 0.72,
+      bumpMap: this.microBumpMap,
+      bumpScale: 0.035,
+      emissive: new THREE.Color(0xca8a04),
+      emissiveIntensity: studyLight ? 0.18 : 0.48,
+    });
+    const cap = new THREE.Mesh(capGeo, capMat);
+    cap.position.set(tip.x, tip.y + yDir * 0.32, tip.z);
+    group.add(cap);
+    this.registerMesh(cap, 'telomere', strand, new THREE.Vector3(sideSign * 3.6, yDir * 4.5, 0), capMat);
+
+    // Sculpted T-loop collar ring suggesting shelterin-stabilized 3' overhang foldback
+    const loopGeo = new THREE.TorusGeometry(rad * 0.56, 0.11, 12, 24);
+    loopGeo.rotateX(Math.PI / 2);
+    this.modelGeometries.push(loopGeo);
+    const loopMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      roughness: 0.28,
+      metalness: 0.35,
+      emissive: new THREE.Color(0xeab308),
+      emissiveIntensity: studyLight ? 0.22 : 0.6,
+    });
+    const loop = new THREE.Mesh(loopGeo, loopMat);
+    loop.position.set(tip.x, tip.y + yDir * 0.72, tip.z);
+    loop.rotation.z = sideSign * 0.2;
+    group.add(loop);
+    this.registerMesh(loop, 'telomere', strand, new THREE.Vector3(sideSign * 3.8, yDir * 5.2, 0), loopMat);
+  }
+
+  private addBandHighlightRings(
+    group: THREE.Group,
+    curve: THREE.CatmullRomCurve3,
+    bands: Array<{ tStart: number; tEnd: number; stain: string }>,
+    rad: number,
+    strand: 1 | 2,
+    sideSign: -1 | 1,
+    armPart: 'parm' | 'qarm',
+  ): void {
+    const tangents = curve.computeFrenetFrames(40, false).tangents;
+    for (const band of bands) {
+      if (band.stain === 'gneg') continue;
+      const tMid = (band.tStart + band.tEnd) / 2;
+      const len = curve.getLength() * (band.tEnd - band.tStart);
+      const pt = curve.getPointAt(tMid);
+      const idx = Math.min(40, Math.round(tMid * 40));
+      const tan = tangents[idx];
+
+      // Subtle slightly-tinted band ring hidden during normal view, vivid when isolating G-bands
+      const geo = new THREE.CylinderGeometry(rad * 1.03, rad * 1.03, Math.max(0.55, len * 0.85), 24, 1, true);
+      this.modelGeometries.push(geo);
+      const mat = new THREE.MeshStandardMaterial({
+        color: this.visualMode === 'fluorescent' ? 0x38bdf8 : 0xe2e8f0,
+        roughness: 0.4,
+        transparent: true,
+        opacity: 0.0,
+        side: THREE.DoubleSide,
+        emissive: new THREE.Color(this.visualMode === 'fluorescent' ? 0x0284c7 : 0x64748b),
+        emissiveIntensity: 0.35,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(pt);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan.clone().normalize());
+      group.add(mesh);
+      this.registerMesh(
+        mesh,
+        'bands',
+        strand,
+        new THREE.Vector3(sideSign * 3.0, armPart === 'parm' ? 2.8 : -2.8, 2.0),
+        mat,
+      );
+    }
+  }
+
+  private addHierarchicalScaffold(
+    group: THREE.Group,
+    curve: THREE.CatmullRomCurve3,
+    length: number,
+    strand: 1 | 2,
+    sideSign: -1 | 1,
+    colorHex: number,
+    parentPart: 'parm' | 'qarm',
+  ): void {
+    // Helical staircase condensin II/I backbone (Gibcus et al. 2018)
+    const pts: THREE.Vector3[] = [];
+    const steps = Math.max(18, Math.round(length * 2.4));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const base = curve.getPointAt(t);
+      const angle = t * length * 2.1 + (sideSign < 0 ? 0 : Math.PI);
+      pts.push(new THREE.Vector3(base.x + Math.cos(angle) * 0.34, base.y, base.z + Math.sin(angle) * 0.34));
+    }
+    const helix = new THREE.CatmullRomCurve3(pts);
+    const helixGeo = new THREE.TubeGeometry(helix, steps * 2, 0.14, 10, false);
+    this.modelGeometries.push(helixGeo);
+    const helixMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      roughness: 0.3,
+      metalness: 0.35,
+      emissive: new THREE.Color(0xd97706),
+      emissiveIntensity: 0.5,
+    });
+    const helixMesh = new THREE.Mesh(helixGeo, helixMat);
+    group.add(helixMesh);
+    this.registerMesh(
+      helixMesh,
+      parentPart,
+      strand,
+      new THREE.Vector3(sideSign * 3.8, parentPart === 'parm' ? 3.2 : -3.2, 0),
+      helixMat,
+    );
+
+    // Nested radial chromatin loop rings
+    const loopCount = Math.max(5, Math.round(length * 0.72));
+    for (let i = 1; i < loopCount; i++) {
+      const t = i / loopCount;
+      const base = curve.getPointAt(t);
+      const lGeo = new THREE.TorusGeometry(0.68, 0.06, 8, 22);
+      this.modelGeometries.push(lGeo);
+      const lMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.38,
+        emissive: new THREE.Color(colorHex),
+        emissiveIntensity: 0.45,
+      });
+      const lMesh = new THREE.Mesh(lGeo, lMat);
+      lMesh.position.copy(base);
+      lMesh.rotation.set(Math.PI / 2 + Math.sin(i) * 0.25, 0, i * 0.9);
+      group.add(lMesh);
+      this.registerMesh(
+        lMesh,
+        parentPart,
+        strand,
+        new THREE.Vector3(sideSign * 4.0, parentPart === 'parm' ? 3.4 : -3.4, 0),
+        lMat,
+      );
+    }
+  }
+
+  private buildSpindleSystem(studyLight: boolean): void {
+    this.centrosomeLeft = new THREE.Group();
+    this.centrosomeRight = new THREE.Group();
+    const poleX = 24.5;
+
+    for (const side of [-1, 1] as const) {
+      const poleGroup = side < 0 ? this.centrosomeLeft : this.centrosomeRight;
+      poleGroup.position.set(side * poleX, 0, 0);
+
+      // Pair of orthogonal centriole barrels inside PCM glow halo
+      const barrelGeo = new THREE.CylinderGeometry(0.28, 0.28, 1.05, 12);
+      this.modelGeometries.push(barrelGeo);
+      const barrelMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        roughness: 0.3,
+        emissive: new THREE.Color(0x0284c7),
+        emissiveIntensity: studyLight ? 0.2 : 0.6,
+      });
+      const b1 = new THREE.Mesh(barrelGeo, barrelMat);
+      const b2 = new THREE.Mesh(barrelGeo, barrelMat.clone());
+      b2.rotation.z = Math.PI / 2;
+      b2.position.set(0, 0.35, 0.35);
+      poleGroup.add(b1, b2);
+      this.registerMesh(b1, 'spindle', side < 0 ? 1 : 2, new THREE.Vector3(side * 4, 0, 0), barrelMat);
+      this.registerMesh(
+        b2,
+        'spindle',
+        side < 0 ? 1 : 2,
+        new THREE.Vector3(side * 4, 0, 0),
+        b2.material as THREE.MeshStandardMaterial,
+      );
+
+      // Curved K-fiber microtubule bundle connecting outer kinetochore to centrosome pole
+      const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+      const kinStartX = side * (0.92 + cfg.radius * 0.72 + 0.34);
+      const strands = 9;
+      for (let i = 0; i < strands; i++) {
+        const theta = (i / strands) * Math.PI * 2;
+        const spreadY = Math.sin(theta) * 0.50;
+        const spreadZ = Math.cos(theta) * 0.50;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(kinStartX, spreadY * 0.72, spreadZ * 0.72),
+          new THREE.Vector3(side * 12.5, spreadY * 1.45, spreadZ * 1.45),
+          new THREE.Vector3(side * poleX, spreadY * 0.25, spreadZ * 0.25),
+        ]);
+        const fiberGeo = new THREE.TubeGeometry(curve, 18, 0.055, 6, false);
+        this.modelGeometries.push(fiberGeo);
+        const fiberMat = new THREE.MeshBasicMaterial({
+          color: this.visualMode === 'fluorescent' ? 0x67e8f9 : studyLight ? 0x0284c7 : 0x38bdf8,
+          transparent: true,
+          opacity: studyLight ? 0.52 : 0.72,
+        });
+        const fiber = new THREE.Mesh(fiberGeo, fiberMat);
+        this.spindleGroup.add(fiber);
+        this.spindleFibers.push(fiber);
+        this.registerMesh(fiber, 'spindle', side < 0 ? 1 : 2, new THREE.Vector3(side * 5, 0, 0), fiberMat);
+      }
+      this.spindleGroup.add(poleGroup);
+    }
+  }
+
+  public setExperienceMode(mode: ExperienceMode): void {
+    this.experienceMode = mode;
+    this.targetThemeBlend = mode === 'lab' ? 1 : 0;
+    this.rebuildModel();
+  }
+
+  public setVisualMode(mode: VisualModeId): void {
+    if (this.visualMode === mode) return;
+    this.visualMode = mode;
+    this.rebuildModel();
+  }
+
+  public setMorphology(morph: MorphologyId): void {
+    if (this.morphology === morph) return;
+    this.morphology = morph;
+    this.rebuildModel();
+  }
+
+  public setFilter(filter: FilterId): void {
+    this.activeFilter = filter;
+    this.applyFilter(filter);
+  }
+
+  private applyFilter(filter: FilterId): void {
+    for (const r of this.records) {
+      if (this.assemblyState === 'anaphase' && this.cohesinMeshes.includes(r.mesh)) {
+        r.mesh.visible = false;
+        continue;
+      }
+
+      if (r.partId === 'bands') {
+        const showBandOverlay = filter === 'bands';
+        r.material.transparent = true;
+        r.material.opacity = showBandOverlay ? 0.92 : 0.0;
+        r.material.needsUpdate = true;
+        r.mesh.visible = showBandOverlay;
+        continue;
+      }
+
+      r.mesh.visible = true;
+      const setEmissive = (val: number) => {
+        if ('emissiveIntensity' in r.material) {
+          r.material.emissiveIntensity = val;
+        }
+      };
+
+      if (filter === 'all') {
+        if (r.material.transparent !== r.baseTransparent) {
+          r.material.transparent = r.baseTransparent;
+          r.material.needsUpdate = true;
+        }
+        r.material.opacity = r.baseOpacity;
+        r.material.depthWrite = !r.baseTransparent;
+        setEmissive(r.baseEmissiveIntensity);
+      } else if (r.partId === filter) {
+        if (r.material.transparent !== r.baseTransparent) {
+          r.material.transparent = r.baseTransparent;
+          r.material.needsUpdate = true;
+        }
+        r.material.opacity = Math.min(1, r.baseOpacity + 0.16);
+        r.material.depthWrite = !r.baseTransparent;
+        setEmissive(Math.min(1.0, r.baseEmissiveIntensity * 1.35 + 0.08));
+      } else {
+        if (!r.material.transparent) {
+          r.material.transparent = true;
+          r.material.needsUpdate = true;
+        }
+        r.material.opacity = r.partId === 'spindle' ? 0.06 : 0.11;
+        r.material.depthWrite = false;
+        setEmissive(0.02);
+      }
+    }
+  }
+
+  public setSpindleVisible(visible: boolean): void {
+    this.spindleVisible = visible;
+    this.spindleGroup.visible = visible;
+  }
+
+  public setThermalActive(active: boolean): void {
+    this.thermalActive = active;
+  }
+
+  public setAutoRotate(active: boolean): void {
+    this.autoRotateActive = active;
+  }
+
+  public setLabelsVisible(visible: boolean): void {
+    this.labelsVisible = visible;
+    if (!visible) {
+      this.callbacks.onAnnotationsUpdate([]);
+    }
+  }
+
+  public runAnaphase(): void {
+    this.assemblyState = 'anaphase';
+    const pullX = 11.2;
+    const bend = this.morphology === 'acrocentric' ? 0.18 : 0.28;
+
+    this.animateVector(this.chromatid1Group.position, { x: -pullX, y: 0, z: 0 }, 1500, easeInOutCubic);
+    this.animateVector(this.chromatid2Group.position, { x: pullX, y: 0, z: 0 }, 1500, easeInOutCubic);
+    this.animateVector(this.chromatid1Group.rotation, { z: bend }, 1500, easeInOutCubic);
+    this.animateVector(this.chromatid2Group.rotation, { z: -bend }, 1500, easeInOutCubic);
+
+    // Cohesin rings cleave and dissolve cleanly when separase triggers anaphase
+    for (const ring of this.cohesinMeshes) {
+      const rec = this.records.find((r) => r.mesh === ring);
+      if (rec) {
+        rec.material.transparent = true;
+        rec.material.opacity = 0.0;
+        rec.material.needsUpdate = true;
+        ring.visible = false;
+      }
+    }
+
+    // Shorten K-fibers toward pole hubs
+    for (const f of this.spindleFibers) {
+      const poleSign = (f.userData.strand as 1 | 2) === 1 ? -1 : 1;
+      this.animateVector(f.scale, { x: 0.48, y: 1, z: 1 }, 1500, easeInOutCubic);
+      this.animateVector(f.position, { x: poleSign * 12.2 }, 1500, easeInOutCubic);
+    }
+  }
+
+  public runExplode(): void {
+    this.assemblyState = 'exploded';
+    this.animateVector(this.chromatid1Group.position, { x: 0, y: 0, z: 0 }, 420);
+    this.animateVector(this.chromatid2Group.position, { x: 0, y: 0, z: 0 }, 420);
+    this.animateVector(this.chromatid1Group.rotation, { x: 0, y: 0, z: 0 }, 420);
+    this.animateVector(this.chromatid2Group.rotation, { x: 0, y: 0, z: 0 }, 420);
+
+    for (const r of this.records) {
+      if (r.partId === 'spindle') continue;
+      if (this.cohesinMeshes.includes(r.mesh)) {
+        r.material.opacity = r.baseOpacity;
+      }
+      const dest = r.basePos.clone().add(r.explodeOffset);
+      this.animateVector(r.mesh.position, dest, 1150, easeOutBack);
+    }
+  }
+
+  public resetAssembly(): void {
+    this.assemblyState = 'assembled';
+    this.animateVector(this.chromatid1Group.position, { x: 0, y: 0, z: 0 }, 1100);
+    this.animateVector(this.chromatid2Group.position, { x: 0, y: 0, z: 0 }, 1100);
+    this.animateVector(this.chromatid1Group.rotation, { x: 0, y: 0, z: 0 }, 1100);
+    this.animateVector(this.chromatid2Group.rotation, { x: 0, y: 0, z: 0 }, 1100);
+
+    for (const r of this.records) {
+      this.animateVector(r.mesh.position, r.basePos, 1100);
+      this.animateVector(r.mesh.scale, { x: 1, y: 1, z: 1 }, 900);
+      if (this.cohesinMeshes.includes(r.mesh)) {
+        r.mesh.visible = true;
+        r.material.opacity = r.baseOpacity;
+        r.material.needsUpdate = true;
+      }
+    }
+    this.applyFilter(this.activeFilter);
+  }
+
+  public getAssemblyState(): AssemblyState {
+    return this.assemblyState;
+  }
+
+  private applyThemeVisuals(blend: number): void {
+    const learnFog = new THREE.Color(0xe6ecfc);
+    const labFog = new THREE.Color(0x06081a);
+    const fogColor = learnFog.clone().lerp(labFog, blend);
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.copy(fogColor);
+      this.scene.fog.density = 0.0038 + blend * 0.0022;
+    }
+
+    this.bokehGroup.visible = blend > 0.25;
+    for (const child of this.bokehGroup.children) {
+      const m = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      m.opacity = 0.1 * Math.max(0, (blend - 0.2) / 0.8);
+    }
+
+    this.ambientLight.intensity = 1.0 - blend * 0.35;
+    this.hemiLight.intensity = 0.85 - blend * 0.25;
+    this.keyLight.intensity = 1.45 + blend * 0.2;
+    this.rimLight.intensity = 0.6 + blend * 0.85;
+    this.rimLight2.intensity = 0.25 + blend * 0.5;
+    this.renderer.toneMappingExposure = 1.02 + blend * 0.08;
+  }
+
+  private emitAnnotations(now: number): void {
+    if (!this.labelsVisible || now - this.lastAnnotationEmit < 65) return;
+    this.lastAnnotationEmit = now;
+
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w <= 0 || h <= 0) return;
+
+    const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+    const items: ScreenAnnotation[] = [];
+    const list: Array<{ id: ChromosomePartId; side: 'left' | 'right'; subtitle: string }> = [
+      { id: 'parm', side: 'left', subtitle: 'Petite Arm' },
+      { id: 'centromere', side: 'right', subtitle: 'Kohesin & CENP-A' },
+      { id: 'kinetochore', side: 'left', subtitle: 'Jaringan KMN' },
+      { id: 'qarm', side: 'right', subtitle: 'Queue Arm' },
+      { id: 'telomere', side: 'left', subtitle: '(TTAGGG)ₙ · T-Loop' },
+    ];
+    if (cfg.hasSatellite) {
+      list.push({ id: 'satellite', side: 'right', subtitle: 'NOR · rRNA' });
+    }
+
+    for (const entry of list) {
+      const local = this.annotationAnchors[entry.id];
+      if (!local) continue;
+      this.projectedVec.copy(local);
+      if (this.assemblyState === 'anaphase') {
+        const shift = entry.side === 'left' ? -10.2 : 10.2;
+        this.projectedVec.x += shift;
+      }
+      this.chromosomeGroup.localToWorld(this.projectedVec);
+      this.projectedVec.project(this.camera);
+
+      const x = (this.projectedVec.x * 0.5 + 0.5) * w;
+      const y = (-this.projectedVec.y * 0.5 + 0.5) * h;
+      const inView =
+        this.projectedVec.z < 1 && x > 44 && x < w - 44 && y > 74 && y < h - 54;
+
+      items.push({
+        id: entry.id,
+        title: CHROMOSOME_PARTS[entry.id].shortLabel,
+        subtitle: entry.subtitle,
+        side: entry.side,
+        x,
+        y,
+        visible: inView,
+        colorHex: CHROMOSOME_PARTS[entry.id].colorHex,
+      });
+    }
+
+    // 2D collision-avoidance pass so nearby callout pills never overlap at any rotation angle
+    const visibleItems = items.filter((a) => a.visible).sort((a, b) => a.y - b.y);
+    const minGapY = 46;
+    const minGapX = 128;
+    for (let i = 1; i < visibleItems.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const prev = visibleItems[j];
+        const curr = visibleItems[i];
+        if (Math.abs(curr.x - prev.x) < minGapX && Math.abs(curr.y - prev.y) < minGapY) {
+          curr.y = Math.min(h - 54, prev.y + minGapY);
+        }
+      }
+    }
+
+    this.callbacks.onAnnotationsUpdate(items);
+  }
+
+  private animate = (): void => {
+    if (this.disposed) return;
+    this.rafId = requestAnimationFrame(this.animate);
+
+    this.timer.update();
+    const dt = Math.min(this.timer.getDelta(), 0.05);
+    const t = this.timer.getElapsed();
+    const now = performance.now();
+
+    if (Math.abs(this.themeBlend - this.targetThemeBlend) > 0.004) {
+      this.themeBlend += (this.targetThemeBlend - this.themeBlend) * Math.min(1, dt * 6);
+      this.applyThemeVisuals(this.themeBlend);
+    }
+
+    for (let i = this.tweens.length - 1; i >= 0; i--) {
+      if (this.tweens[i].update(now)) {
+        this.tweens.splice(i, 1);
+      }
+    }
+
+    if (this.autoRotateActive && this.assemblyState === 'assembled') {
+      this.chromosomeGroup.rotation.y += dt * 0.22;
+      this.spindleGroup.rotation.y = this.chromosomeGroup.rotation.y;
+    }
+
+    if (this.thermalActive) {
+      this.chromosomeGroup.position.y = Math.sin(t * 1.15) * 0.35;
+      this.chromosomeGroup.rotation.x = Math.sin(t * 0.72) * 0.025;
+      this.spindleGroup.position.y = this.chromosomeGroup.position.y;
+    }
+
+    if (this.bokehGroup.visible) {
+      for (const child of this.bokehGroup.children) {
+        const d = child.userData as { baseY: number; speed: number; phase: number };
+        child.position.y = d.baseY + Math.sin(t * d.speed + d.phase) * 2.2;
+      }
+    }
+
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+    this.emitAnnotations(now);
+  };
+
+  public dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.rafId);
+    this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
+    window.removeEventListener('resize', this.handleResize);
+    this.disposeModelResources();
+    this.microBumpMap.dispose();
+    this.microRoughnessMap.dispose();
+    this.envRT.dispose();
+    this.pmrem.dispose();
+    this.controls.dispose();
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentNode === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+  }
+}
