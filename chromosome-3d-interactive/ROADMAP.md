@@ -86,13 +86,12 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
 - [x] Generator **Kartu Bukti Belajar PNG (`1200×675`)** (`src/utils/studyCertificate.ts`) dengan nama opsional (`id`/`name`/`autoComplete`), predikat, misi selesai, rekor kuis, akurasi `Susun`, & tanggal.
 - [x] **Mode Guru Tersembunyi** (`src/utils/shareState.ts`, `?guru=1`, `Shift + G`, tautan halus `Akses Guru` di `ModeSelectModal`): **`Salin Link Kelas`** (tanpa `guru=1`, memuat `mode`, `morph`, `view`, `mut`, `mission`, `labels`) & **`Mode Presentasi`** (*Fullscreen* + tombol *clicker* `← / → / PageUp / PageDown / Esc`). Audit Chrome DevTools **`0/0/0/0`**, **`15/15` test PASS**.
 
-### Fase 5 — Palet Buta Warna (`Okabe-Ito`) & *Dual Chromosome Split View*
-- [ ] **Palet `Okabe-Ito`** (`src/utils/palette.ts`, tombol di header, tersimpan di `localStorage`) yang mewarnai ulang lengan `p`/`q`, sentromer/kohesin, kinetokor, telomer, pita `G-bands`, serat spindel, dan sorotan segmen mutasi agar jelas bagi pengguna buta warna merah-hijau.
-- [ ] **Dual Chromosome Split View (`1` `WebGLRenderer` via `setViewport`/`setScissor`)**:
-  - Preset **`Metasentris (Chr 1) vs Akrosentris + NOR (Chr 21)`**.
-  - Preset **`Normal vs Kromosom Mutan (5p- / rob(14;21) / t(9;22))`**.
-  - Preset **`Metafase (Kohesin Utuh) vs Anafase (Tarikan Kutub)`**.
-  - Kiri–kanan di desktop/landscape, atas–bawah di HP portrait (`<canvas> === 1`).
+### Fase 5 — Palet Buta Warna (`Okabe-Ito`) & *Dual Chromosome Split View* *(✅ Selesai)*
+- [x] **Palet `Okabe-Ito`** (`src/utils/palette.ts`, tombol `Okabe-Ito` di `Header` & `MobileShell`, tersimpan di `localStorage`) yang mewarnai ulang tekstur pita G-bands, lengan `p`/`q`, sentromer/kohesin, kinetokor, telomer, satelit `NOR`, dan border callout dengan kontras aktif jelas (`hud-pill-active-amber`).
+- [x] **Dual Chromosome Split View (`1` `WebGLRenderer` via `setViewport`/`setScissor`)** (`src/utils/splitView.ts`, `CompareOverlay.tsx`):
+  - Preset **`Meta vs Akro`**, **`Normal vs Mutan`**, dan **`Metafase vs Anafase`**.
+  - Kiri–kanan di desktop/landscape, atas–bawah di tablet/HP portrait (`<canvas> === 1`), bilah preset ringkas `Meta/Akro` / `Norm/Mut` / `Meta/Ana` / `Tutup` pas tanpa terpotong di `390×844`.
+  - Auto-collapse dan pemulihan panel saat klik `Tutup`. Audit Chrome DevTools **`0/0/0/0`**, **`17/17` test PASS**.
 
 ### Fase 6 — Peningkatan Sains Mode Lab (Multi-Skala, Biofisika Anafase, Ideogram & Ekspor)
 - [ ] **Mode `Hierarki Kromatin` Nyata (Multi-Skala):** transisi visual dari **kromosom metafase (`1400 nm`)** → **perancah lup kondensin II (`~400 kb`) & I (`~80 kb`)** → **untaian nukleosom `10–11 nm` (oktamer histon + lilitan DNA)**. *(Pada `v3.0.0`, aset Blender `condensin_loop_scaffold_hd.glb` & `nucleosome_core_11nm_schematic.glb` memperkuat realisme mode ini.)*
@@ -118,7 +117,7 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
 | **Fase 2** | 6 Misi SMA + Kartu Analogi 3D + Lab Mini Mutasi Struktural (`5p-`, `rob`, `t(9;22)`) | ✅ Selesai (`v2.0.0-alpha.2`) |
 | **Fase 3** | Modular Dock + UI HP/Landscape + Mode Zen + `setViewOffset` + Kualitas Adaptif | ✅ Selesai (`v2.0.0-alpha.3`) |
 | **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Mode Guru Tersembunyi | ✅ Selesai (`v2.0.0-alpha.4`) |
-| **Fase 5** | Palet `Okabe-Ito` + Dual Chromosome Split View (`1` `WebGLRenderer`) | `v2.0.0-alpha.5` |
+| **Fase 5** | Palet `Okabe-Ito` + Dual Chromosome Split View (`1` `WebGLRenderer`) | ✅ Selesai (`v2.0.0-alpha.5`) |
 | **Fase 6** | Hierarki Kromatin Nyata + Ideogram ISCN SVG + Biofisika Anafase + Ekspor | `v2.0.0-beta.1` |
 | **Fase 7** | PWA Offline + Integrasi Dua Arah `Simulasi-Deteksi-Kromosom.html` + Audit 6 Viewport | **`v2.0.0`** |
 | **B1–B5** | Upgrade Aset Realistis **`Blender 5.2.3 LTS`** *(lihat [BLENDER_UPGRADE_PLAN.md](file:///home/th3cat/Labolatorium-Genetika-Virtual/chromosome-3d-interactive/BLENDER_UPGRADE_PLAN.md))* | **`v3.0.0`** |

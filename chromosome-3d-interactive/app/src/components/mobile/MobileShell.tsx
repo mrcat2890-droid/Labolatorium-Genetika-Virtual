@@ -2,10 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  Columns2,
   Expand,
   Eye,
   EyeOff,
   Microscope,
+  Palette,
   RotateCcw,
   SlidersHorizontal,
   X,
@@ -77,6 +79,9 @@ interface MobileShellProps {
   onChangeMeasureMode: (mode: MeasureMode) => void;
   onApplyMeasurePreset: (preset: MeasurePresetId) => void;
   onClearMeasurements: () => void;
+  colorblindMode: boolean;
+  onToggleColorblind: () => void;
+  onOpenCompare: () => void;
 }
 
 /**
@@ -162,6 +167,27 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
           </div>
 
           <div className="flex items-center gap-1 pointer-events-auto shrink-0">
+            <button
+              type="button"
+              aria-pressed={props.colorblindMode}
+              onClick={props.onToggleColorblind}
+              className={`hud-surface-subtle rounded-xl p-1.5 cursor-pointer ${
+                props.colorblindMode ? 'hud-pill-active-amber' : ''
+              }`}
+              aria-label="Palet Okabe-Ito"
+              title="Okabe-Ito"
+            >
+              <Palette className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={props.onOpenCompare}
+              className="hud-surface-subtle rounded-xl p-1.5 cursor-pointer"
+              aria-label="Bandingkan 2 Kromosom"
+              title="Split View"
+            >
+              <Columns2 className="w-3.5 h-3.5" />
+            </button>
             <button
               type="button"
               onClick={props.onSwitchToStudy}

@@ -79,6 +79,7 @@ function getArmBaseColors(
   arm: 'p' | 'q',
   visualMode: VisualModeId,
   studyLight: boolean,
+  colorblind: boolean,
 ): {
   base: string;
   gpos100: string;
@@ -87,6 +88,26 @@ function getArmBaseColors(
   gvar: string;
   grainAlpha: number;
 } {
+  if (colorblind) {
+    // High-contrast Okabe-Ito sky-blue (p) vs deep blue (q) with reddish-purple (G+) bands
+    return arm === 'p'
+      ? {
+          base: '#56B4E9',
+          gpos100: '#6E2B54',
+          gpos75: '#994877',
+          gpos50: '#CC79A7',
+          gvar: '#4A1F3A',
+          grainAlpha: 0.16,
+        }
+      : {
+          base: '#2282B8',
+          gpos100: '#08263E',
+          gpos75: '#4A2140',
+          gpos50: '#CC79A7',
+          gvar: '#0E3858',
+          grainAlpha: 0.16,
+        };
+  }
   if (visualMode === 'fluorescent') {
     return arm === 'p'
       ? {
@@ -173,6 +194,7 @@ export function createArmColorTexture(
   bands: GBandSegment[],
   visualMode: VisualModeId,
   studyLight: boolean,
+  colorblind = false,
 ): THREE.CanvasTexture {
   const width = 256;
   const height = 512;
@@ -181,7 +203,7 @@ export function createArmColorTexture(
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
-  const palette = getArmBaseColors(arm, visualMode, studyLight);
+  const palette = getArmBaseColors(arm, visualMode, studyLight, colorblind);
   ctx.fillStyle = palette.base;
   ctx.fillRect(0, 0, width, height);
 

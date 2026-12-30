@@ -25,6 +25,12 @@ import {
   detectAutoQualityTier,
   resolveEffectiveTier,
 } from '../utils/deviceProfile';
+import { getPartColorNum } from '../utils/palette';
+import {
+  type ComparePresetId,
+  type SplitSideConfig,
+  resolveSplitPreset,
+} from '../utils/splitView';
 import { createArmColorTexture, createChromatinMicroTextures } from './chromatinTextures';
 import { angleDegreesABC, distanceToUm } from './measurementTool';
 
@@ -194,6 +200,22 @@ export class ChromosomeScene {
   private fpsLastEmit = 0;
   private viewOffset = { x: 0, y: 0 };
 
+  // Accessibility & Dual Chromosome Split View (1 WebGLRenderer via setViewport/setScissor)
+  private colorblindMode = false;
+  private comparePreset: ComparePresetId = 'off';
+  private compareScene = new THREE.Scene();
+  private compareCamera = new THREE.PerspectiveCamera(40, 1, 0.1, 400);
+  private compareRoot = new THREE.Group();
+  private compareAmbient = new THREE.AmbientLight(0xdbeafe, 0.85);
+  private compareHemi = new THREE.HemisphereLight(0xc7d2fe, 0x312e81, 0.65);
+  private compareKey = new THREE.DirectionalLight(0xffffff, 1.55);
+  private compareRim = new THREE.DirectionalLight(0xa78bfa, 1.25);
+  private compareDisposables: {
+    geometries: THREE.BufferGeometry[];
+    materials: THREE.Material[];
+    textures: THREE.Texture[];
+  } = { geometries: [], materials: [], textures: [] };
+
   // Clip Plane & 3D Measurement Tool
   private clipPlaneState: ClipPlaneState = { enabled: false, axis: 'y', offset: 0 };
   private clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
@@ -287,6 +309,19 @@ export class ChromosomeScene {
       this.fillLight,
       this.rimLight,
       this.rimLight2,
+    );
+
+    // Secondary scene rendered in the same WebGLRenderer via setViewport/setScissor for Split View
+    this.compareScene.environment = this.envRT.texture;
+    this.compareScene.fog = new THREE.FogExp2(initialMode === 'lab' ? 0x06081a : 0xe9eefb, 0.0045);
+    this.compareKey.position.set(-22, 32, 34);
+    this.compareRim.position.set(12, 28, -32);
+    this.compareScene.add(
+      this.compareAmbient,
+      this.compareHemi,
+      this.compareKey,
+      this.compareRim,
+      this.compareRoot,
     );
 
     const micro = createChromatinMicroTextures();
@@ -789,8 +824,8 @@ export class ChromosomeScene {
     const cfg = MORPHOLOGY_CONFIGS[this.morphology];
     const studyLight = this.experienceMode === 'learn';
 
-    const pTex = createArmColorTexture('p', cfg.pBands, this.visualMode, studyLight);
-    const qTex = createArmColorTexture('q', cfg.qBands, this.visualMode, studyLight);
+    const pTex = createArmColorTexture('p', cfg.pBands, this.visualMode, studyLight, this.colorblindMode);
+    const qTex = createArmColorTexture('q', cfg.qBands, this.visualMode, studyLight, this.colorblindMode);
     this.modelTextures.push(pTex, qTex);
 
     this.buildChromatidBranch(-1, pTex, qTex, studyLight);
@@ -1094,13 +1129,23 @@ export class ChromosomeScene {
     cenGeo.scale(1.08, 1.38, 0.90);
     this.modelGeometries.push(cenGeo);
     const cenMat = new THREE.MeshPhysicalMaterial({
-      color: isHier ? 0x10b981 : 0xf59e0b,
+      color: this.colorblindMode
+        ? getPartColorNum('centromere', true)
+        : isHier
+          ? 0x10b981
+          : 0xf59e0b,
       roughness: 0.35,
       metalness: 0.12,
       clearcoat: 0.55,
       bumpMap: this.microBumpMap,
       bumpScale: 0.04,
-      emissive: new THREE.Color(isHier ? 0x047857 : 0xb45309),
+      emissive: new THREE.Color(
+        this.colorblindMode
+          ? getPartColorNum('centromere', true)
+          : isHier
+            ? 0x047857
+            : 0xb45309,
+      ),
       emissiveIntensity: studyLight ? 0.14 : 0.36,
     });
     const cenMesh = new THREE.Mesh(cenGeo, cenMat);
@@ -1153,11 +1198,11 @@ export class ChromosomeScene {
     kinOuterGeo.rotateZ(Math.PI / 2);
     this.modelGeometries.push(kinOuterGeo);
     const kinOuterMat = new THREE.MeshPhysicalMaterial({
-      color: 0xef4444,
+      color: getPartColorNum('kinetochore', this.colorblindMode),
       roughness: 0.24,
       metalness: 0.24,
       clearcoat: 0.75,
-      emissive: new THREE.Color(0xdc2626),
+      emissive: new THREE.Color(this.colorblindMode ? 0x993e00 : 0xdc2626),
       emissiveIntensity: studyLight ? 0.18 : 0.48,
     });
     const kinOuter = new THREE.Mesh(kinOuterGeo, kinOuterMat);
@@ -1190,9 +1235,9 @@ export class ChromosomeScene {
       const stalkGeo = new THREE.TubeGeometry(stalkCurve, 12, 0.20, 14, false);
       this.modelGeometries.push(stalkGeo);
       const stalkMat = new THREE.MeshStandardMaterial({
-        color: 0x10b981,
+        color: getPartColorNum('satellite', this.colorblindMode),
         roughness: 0.38,
-        emissive: new THREE.Color(0x047857),
+        emissive: new THREE.Color(this.colorblindMode ? 0x00664a : 0x047857),
         emissiveIntensity: studyLight ? 0.1 : 0.28,
       });
       const stalk = new THREE.Mesh(stalkGeo, stalkMat);
@@ -1203,13 +1248,13 @@ export class ChromosomeScene {
       satGeo.scale(1.05, 0.92, 0.95);
       this.modelGeometries.push(satGeo);
       const satMat = new THREE.MeshPhysicalMaterial({
-        color: 0x34d399,
+        color: this.colorblindMode ? getPartColorNum('satellite', true) : 0x34d399,
         roughness: 0.32,
         metalness: 0.1,
         clearcoat: 0.45,
         bumpMap: this.microBumpMap,
         bumpScale: 0.05,
-        emissive: new THREE.Color(0x059669),
+        emissive: new THREE.Color(this.colorblindMode ? 0x00664a : 0x059669),
         emissiveIntensity: studyLight ? 0.12 : 0.32,
       });
       const sat = new THREE.Mesh(satGeo, satMat);
@@ -1234,13 +1279,17 @@ export class ChromosomeScene {
     capGeo.scale(1.0, 0.72, 1.0);
     this.modelGeometries.push(capGeo);
     const capMat = new THREE.MeshPhysicalMaterial({
-      color: this.visualMode === 'fluorescent' ? 0xfacc15 : 0xeab308,
+      color: this.colorblindMode
+        ? getPartColorNum('telomere', true)
+        : this.visualMode === 'fluorescent'
+          ? 0xfacc15
+          : 0xeab308,
       roughness: 0.25,
       metalness: 0.18,
       clearcoat: 0.72,
       bumpMap: this.microBumpMap,
       bumpScale: 0.035,
-      emissive: new THREE.Color(0xca8a04),
+      emissive: new THREE.Color(this.colorblindMode ? 0xb5aa19 : 0xca8a04),
       emissiveIntensity: studyLight ? 0.18 : 0.48,
     });
     const cap = new THREE.Mesh(capGeo, capMat);
@@ -1474,6 +1523,252 @@ export class ChromosomeScene {
     this.animateVector(this.camera.position, camDest, 650, easeInOutCubic);
   }
 
+  public setColorblindMode(enabled: boolean): void {
+    if (this.colorblindMode === enabled) return;
+    this.colorblindMode = enabled;
+    this.rebuildModel();
+    if (this.comparePreset !== 'off') {
+      this.rebuildCompareSide(this.comparePreset);
+    }
+  }
+
+  public setComparePreset(preset: ComparePresetId): void {
+    this.comparePreset = preset;
+    if (preset === 'off') {
+      this.clearCompareResources();
+      this.renderer.setScissorTest(false);
+      this.adjustCameraForViewport();
+      return;
+    }
+    const spec = resolveSplitPreset(preset, this.mutation);
+    this.morphology = spec.left.morphology;
+    this.mutation = spec.left.mutation;
+    this.rebuildModel();
+    this.rebuildCompareSide(preset);
+  }
+
+  private clearCompareResources(): void {
+    this.clearGroup(this.compareRoot);
+    for (const g of this.compareDisposables.geometries) g.dispose();
+    for (const m of this.compareDisposables.materials) m.dispose();
+    for (const t of this.compareDisposables.textures) t.dispose();
+    this.compareDisposables = { geometries: [], materials: [], textures: [] };
+  }
+
+  private rebuildCompareSide(preset: Exclude<ComparePresetId, 'off'>): void {
+    this.clearCompareResources();
+    const spec = resolveSplitPreset(preset, this.mutation);
+    this.populateCompareChromosome(spec.right);
+  }
+
+  private populateCompareChromosome(side: SplitSideConfig): void {
+    const cfg = MORPHOLOGY_CONFIGS[side.morphology];
+    const studyLight = this.experienceMode === 'learn';
+    const effP =
+      side.mutation === 'del_5p'
+        ? Math.max(3.1, cfg.pLength * 0.48)
+        : side.mutation === 'rob_14_21'
+          ? 14.2
+          : cfg.pLength;
+    const effQ =
+      side.mutation === 'rob_14_21'
+        ? 11.4
+        : side.mutation === 't_9_22'
+          ? Math.max(10.8, cfg.qLength * 0.62)
+          : cfg.qLength;
+    const showSat = cfg.hasSatellite && side.mutation !== 'rob_14_21';
+    const rad = cfg.radius;
+    const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+      this.compareDisposables.geometries.push(g);
+      return g;
+    };
+    const trackMat = <T extends THREE.Material>(m: T): T => {
+      this.compareDisposables.materials.push(m);
+      return m;
+    };
+    const pTex = createArmColorTexture('p', cfg.pBands, this.visualMode, studyLight, this.colorblindMode);
+    const qTex = createArmColorTexture('q', cfg.qBands, this.visualMode, studyLight, this.colorblindMode);
+    this.compareDisposables.textures.push(pTex, qTex);
+
+    for (const sideSign of [-1, 1] as const) {
+      const branch = new THREE.Group();
+      const waistX = sideSign * 0.92;
+      const pCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(waistX, 0.25, 0),
+        new THREE.Vector3(sideSign * 1.48, effP * 0.4, sideSign * 0.14),
+        new THREE.Vector3(sideSign * (1.72 + effP * 0.085), effP, -sideSign * 0.1),
+      ]);
+      const qCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(waistX, -0.25, 0),
+        new THREE.Vector3(sideSign * 1.56, -effQ * 0.36, -sideSign * 0.16),
+        new THREE.Vector3(sideSign * (1.78 + effQ * 0.07), -effQ * 0.72, sideSign * 0.14),
+        new THREE.Vector3(sideSign * (1.88 + effQ * 0.095), -effQ, 0),
+      ]);
+
+      const pMatParams: THREE.MeshPhysicalMaterialParameters = {
+        bumpMap: this.microBumpMap,
+        bumpScale: 0.06,
+        roughness: 0.52,
+        clearcoat: 0.24,
+      };
+      if (side.mutation === 'rob_14_21') pMatParams.color = 0x38bdf8;
+      else pMatParams.map = pTex;
+      const pMesh = new THREE.Mesh(
+        trackGeo(createOrganicArmGeometry(pCurve, rad, 28, 18, sideSign * 1.7 + 0.5, false)),
+        trackMat(new THREE.MeshPhysicalMaterial(pMatParams)),
+      );
+      branch.add(pMesh);
+
+      const qMatParams: THREE.MeshPhysicalMaterialParameters = {
+        bumpMap: this.microBumpMap,
+        bumpScale: 0.06,
+        roughness: 0.52,
+        clearcoat: 0.24,
+      };
+      if (side.mutation === 'rob_14_21') qMatParams.color = 0xf59e0b;
+      else qMatParams.map = qTex;
+      const qMesh = new THREE.Mesh(
+        trackGeo(createOrganicArmGeometry(qCurve, rad, 36, 18, sideSign * 3.1 + 1.2, false)),
+        trackMat(new THREE.MeshPhysicalMaterial(qMatParams)),
+      );
+      branch.add(qMesh);
+
+      const cen = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(rad * 0.66, 18, 18)).scale(1.08, 1.38, 0.9),
+        trackMat(
+          new THREE.MeshStandardMaterial({
+            color: getPartColorNum('centromere', this.colorblindMode),
+            roughness: 0.35,
+            emissive: new THREE.Color(this.colorblindMode ? 0xb47400 : 0xb45309),
+            emissiveIntensity: 0.25,
+          }),
+        ),
+      );
+      cen.position.set(waistX * 0.85, 0, 0);
+      branch.add(cen);
+
+      const kin = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.58, 0.72, 0.24, 18)).rotateZ(Math.PI / 2),
+        trackMat(
+          new THREE.MeshStandardMaterial({
+            color: getPartColorNum('kinetochore', this.colorblindMode),
+            emissive: new THREE.Color(this.colorblindMode ? 0x993e00 : 0xdc2626),
+            emissiveIntensity: 0.35,
+          }),
+        ),
+      );
+      kin.position.set(waistX + sideSign * (rad * 0.9), 0, 0);
+      branch.add(kin);
+
+      const telColor = getPartColorNum('telomere', this.colorblindMode);
+      const qTip = qCurve.getPointAt(1);
+      const qCap = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(rad * 0.85, 16, 12)).scale(1, 0.7, 1),
+        trackMat(
+          new THREE.MeshStandardMaterial({
+            color: telColor,
+            emissive: new THREE.Color(telColor),
+            emissiveIntensity: 0.25,
+          }),
+        ),
+      );
+      qCap.position.set(qTip.x, qTip.y - 0.32, qTip.z);
+      branch.add(qCap);
+
+      if (showSat) {
+        const pEnd = pCurve.getPointAt(1);
+        const satPos = new THREE.Vector3(pEnd.x + sideSign * 0.24, pEnd.y + cfg.satelliteOffset * 0.92, pEnd.z);
+        const stalkCurve = new THREE.CatmullRomCurve3([
+          pEnd.clone().add(new THREE.Vector3(0, -0.35, 0)),
+          pEnd.clone().lerp(satPos, 0.5).add(new THREE.Vector3(sideSign * 0.06, 0, 0)),
+          satPos.clone().add(new THREE.Vector3(0, -0.15, 0)),
+        ]);
+        const satColor = getPartColorNum('satellite', this.colorblindMode);
+        branch.add(
+          new THREE.Mesh(
+            trackGeo(new THREE.TubeGeometry(stalkCurve, 10, 0.2, 12, false)),
+            trackMat(new THREE.MeshStandardMaterial({ color: satColor, roughness: 0.35 })),
+          ),
+        );
+        const sat = new THREE.Mesh(
+          trackGeo(new THREE.SphereGeometry(rad * 0.56, 16, 16)),
+          trackMat(new THREE.MeshStandardMaterial({ color: satColor, roughness: 0.32 })),
+        );
+        sat.position.copy(satPos);
+        branch.add(sat);
+        const pCap = new THREE.Mesh(
+          trackGeo(new THREE.SphereGeometry(rad * 0.62, 14, 10)).scale(1, 0.7, 1),
+          trackMat(new THREE.MeshStandardMaterial({ color: telColor, emissive: new THREE.Color(telColor), emissiveIntensity: 0.25 })),
+        );
+        pCap.position.set(satPos.x, satPos.y + rad * 0.52, satPos.z);
+        branch.add(pCap);
+      } else if (side.mutation !== 'del_5p') {
+        const pTip = pCurve.getPointAt(1);
+        const pCap = new THREE.Mesh(
+          trackGeo(new THREE.SphereGeometry(rad * 0.85, 16, 12)).scale(1, 0.7, 1),
+          trackMat(new THREE.MeshStandardMaterial({ color: telColor, emissive: new THREE.Color(telColor), emissiveIntensity: 0.25 })),
+        );
+        pCap.position.set(pTip.x, pTip.y + 0.32, pTip.z);
+        branch.add(pCap);
+      }
+
+      if (side.mutation === 't_9_22') {
+        const sub = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(sideSign * (1.78 + effQ * 0.07), -effQ * 0.72, 0.14),
+          new THREE.Vector3(sideSign * (1.88 + effQ * 0.095), -effQ * 0.99, 0),
+        ]);
+        branch.add(
+          new THREE.Mesh(
+            trackGeo(new THREE.TubeGeometry(sub, 10, rad * 0.85, 16, false)),
+            trackMat(new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: new THREE.Color(0xdb2777), emissiveIntensity: 0.45 })),
+          ),
+        );
+      } else if (side.mutation === 'del_5p') {
+        const ring = new THREE.Mesh(
+          trackGeo(new THREE.TorusGeometry(rad * 0.98, 0.14, 10, 24)).rotateX(Math.PI / 2),
+          trackMat(new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: new THREE.Color(0xdc2626), emissiveIntensity: 0.7 })),
+        );
+        ring.position.set(sideSign * (1.72 + effP * 0.085), effP + 0.12, 0);
+        branch.add(ring);
+      } else if (side.mutation === 'rob_14_21') {
+        const seam = new THREE.Mesh(
+          trackGeo(new THREE.TorusGeometry(rad * 1.9, 0.14, 10, 28)).rotateX(Math.PI / 2),
+          trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: new THREE.Color(0xd97706), emissiveIntensity: 0.7 })),
+        );
+        branch.add(seam);
+      } else if (side.mutation === 'inv_9') {
+        for (const yPos of [effP * 0.36, -effQ * 0.2]) {
+          const collar = new THREE.Mesh(
+            trackGeo(new THREE.TorusGeometry(rad * 2.15, 0.11, 10, 32)).rotateX(Math.PI / 2),
+            trackMat(new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: new THREE.Color(0x9333ea), emissiveIntensity: 0.7 })),
+          );
+          collar.position.set(0, yPos, 0);
+          branch.add(collar);
+        }
+      }
+
+      if (side.anaphase) {
+        branch.position.set(sideSign * 6.8, 0, 0);
+        branch.rotation.z = -sideSign * 0.28;
+      }
+      this.compareRoot.add(branch);
+    }
+
+    if (!side.anaphase) {
+      const ring = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(rad * 0.78, 0.14, 12, 28)).rotateY(Math.PI / 2),
+        trackMat(
+          new THREE.MeshStandardMaterial({
+            color: getPartColorNum('centromere', this.colorblindMode),
+            emissive: new THREE.Color(0xd97706),
+            emissiveIntensity: 0.3,
+          }),
+        ),
+      );
+      this.compareRoot.add(ring);
+    }
+  }
+
   public setFilter(filter: FilterId): void {
     this.activeFilter = filter;
     this.applyFilter(filter);
@@ -1640,6 +1935,14 @@ export class ChromosomeScene {
     this.rimLight.intensity = 0.6 + blend * 0.85;
     this.rimLight2.intensity = 0.25 + blend * 0.5;
     this.renderer.toneMappingExposure = 1.02 + blend * 0.08;
+
+    if (this.compareScene.fog instanceof THREE.FogExp2) {
+      this.compareScene.fog.color.copy(fogColor);
+    }
+    this.compareAmbient.intensity = this.ambientLight.intensity;
+    this.compareHemi.intensity = this.hemiLight.intensity;
+    this.compareKey.intensity = this.keyLight.intensity;
+    this.compareRim.intensity = this.rimLight.intensity;
   }
 
   private emitAnnotations(now: number): void {
@@ -1749,7 +2052,53 @@ export class ChromosomeScene {
 
     this.controls.update();
     const frameStart = performance.now();
-    this.renderer.render(this.scene, this.camera);
+    if (this.comparePreset !== 'off') {
+      const w = Math.max(1, this.container.clientWidth);
+      const h = Math.max(1, this.container.clientHeight);
+      const portrait = w < h;
+      this.compareRoot.rotation.y = this.chromosomeGroup.rotation.y;
+      this.compareRoot.position.y = this.chromosomeGroup.position.y;
+      this.renderer.setScissorTest(true);
+
+    const savedAspect = this.camera.aspect;
+      const hw = portrait ? w : Math.floor(w / 2);
+      const hh = portrait ? Math.floor(h / 2) : h;
+      const halfAspect = hw / Math.max(1, hh);
+      const savedZ = this.camera.position.z;
+      this.camera.aspect = halfAspect;
+      // Fit full spindle span cleanly inside each Split View half (no seam/edge clipping)
+      const halfFov = THREE.MathUtils.degToRad(this.camera.fov / 2);
+      const splitZWidth = (20.2 * 1.08) / Math.max(0.28, halfAspect * Math.tan(halfFov));
+      this.camera.position.z = Math.max(savedZ, splitZWidth, portrait ? 70 : 66);
+      this.camera.updateProjectionMatrix();
+
+      // Primary half (left on desktop/landscape, top on portrait)
+      const leftY = portrait ? h - hh : 0;
+      this.renderer.setViewport(0, leftY, hw, hh);
+      this.renderer.setScissor(0, leftY, hw, hh);
+      this.renderer.render(this.scene, this.camera);
+
+      // Compare half (right on desktop/landscape, bottom on portrait)
+      const rightX = portrait ? 0 : hw;
+      const rightW = portrait ? w : w - hw;
+      const rightH = portrait ? h - hh : h;
+      this.compareCamera.fov = portrait ? 48 : 42;
+      this.compareCamera.aspect = rightW / Math.max(1, rightH);
+      this.compareCamera.position.set(0, -1, portrait ? 76 : 70);
+      this.compareCamera.lookAt(0, -1, 0);
+      this.compareCamera.updateProjectionMatrix();
+      this.renderer.setViewport(rightX, 0, rightW, rightH);
+      this.renderer.setScissor(rightX, 0, rightW, rightH);
+      this.renderer.render(this.compareScene, this.compareCamera);
+
+      this.renderer.setScissorTest(false);
+      this.renderer.setViewport(0, 0, w, h);
+      this.camera.aspect = savedAspect;
+      this.camera.position.z = savedZ;
+      this.camera.updateProjectionMatrix();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     const frameMs = performance.now() - frameStart;
     this.emitAnnotations(now);
     this.emitMeasureOverlay();
@@ -1796,6 +2145,7 @@ export class ChromosomeScene {
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('resize', this.handleResize);
     this.disposeModelResources();
+    this.clearCompareResources();
     this.microBumpMap.dispose();
     this.microRoughnessMap.dispose();
     this.envRT.dispose();

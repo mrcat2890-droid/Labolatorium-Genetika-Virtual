@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnnotationsOverlay } from './components/AnnotationsOverlay';
+import { CompareOverlay } from './components/CompareOverlay';
 import { ControlsPanel } from './components/ControlsPanel';
 import { Header } from './components/Header';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -44,6 +45,8 @@ import {
   copyTextToClipboard,
   parseSharedUrlState,
 } from './utils/shareState';
+import { loadColorblindMode, saveColorblindMode } from './utils/palette';
+import type { ComparePresetId } from './utils/splitView';
 
 export function App() {
   const sharedUrl = useMemo(
@@ -71,6 +74,8 @@ export function App() {
   const [isPresentationMode, setIsPresentationMode] = useState<boolean>(false);
   const [activeMissionId, setActiveMissionId] = useState<number>(sharedUrl.mission ?? 1);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [colorblindMode, setColorblindMode] = useState<boolean>(() => loadColorblindMode());
+  const [comparePreset, setComparePreset] = useState<ComparePresetId>('off');
 
   const [visualMode, setVisualMode] = useState<VisualModeId>(sharedUrl.view ?? 'sem');
   const [morphology, setMorphology] = useState<MorphologyId>(sharedUrl.morph ?? 'metacentric');
@@ -203,6 +208,7 @@ export function App() {
     if (sharedUrl.morph) engine.setMorphology(sharedUrl.morph);
     if (sharedUrl.mut) engine.setStructuralMutation(sharedUrl.mut);
     if (typeof sharedUrl.labels === 'boolean') engine.setLabelsVisible(sharedUrl.labels);
+    engine.setColorblindMode(loadColorblindMode());
     return () => {
       engine.dispose();
       sceneRef.current = null;
@@ -235,10 +241,37 @@ export function App() {
     sceneRef.current?.setExperienceMode(mode);
   }, []);
 
+  const handleToggleColorblind = useCallback(() => {
+    setColorblindMode((prev) => {
+      const next = !prev;
+      saveColorblindMode(next);
+      sceneRef.current?.setColorblindMode(next);
+      showToast(next ? 'Palet Okabe-Ito aktif (ramah buta warna)' : 'Palet warna standar aktif');
+      return next;
+    });
+  }, [showToast]);
+
+  const handleChangeCompare = useCallback((preset: ComparePresetId) => {
+    setComparePreset(preset);
+    sceneRef.current?.setComparePreset(preset);
+    if (preset !== 'off') {
+      setMeasureMode('off');
+      sceneRef.current?.setMeasureMode('off');
+      setControlsOpen(false);
+      setInspectorOpen(false);
+      setSelectedPart(null);
+    } else if (window.innerWidth >= 1024) {
+      setControlsOpen(true);
+      setInspectorOpen(true);
+    }
+  }, []);
+
   const handleSwitchMode = useCallback((mode: ExperienceMode) => {
     setExperienceMode(mode);
     setIsZenMode(false);
     setMobileSheetFraction(0);
+    setComparePreset('off');
+    sceneRef.current?.setComparePreset('off');
     saveExperienceMode(mode);
     sceneRef.current?.setExperienceMode(mode);
     if (typeof window !== 'undefined' && window.location.search.includes('mode=')) {
@@ -395,8 +428,10 @@ export function App() {
           !isMobileViewport &&
           labelsVisible &&
           !clipPlane.enabled &&
-          measureMode === 'off'
+          measureMode === 'off' &&
+          comparePreset === 'off'
         }
+        colorblindMode={colorblindMode}
         annotations={annotations}
         onSelectPart={(id) => {
           setSelectedPart(id);
@@ -404,7 +439,16 @@ export function App() {
         }}
       />
 
-      {!gateOpen && !isZenMode && !isStudy && (
+      {!gateOpen && (
+        <CompareOverlay
+          preset={comparePreset}
+          activeMutation={mutation}
+          onChangePreset={handleChangeCompare}
+          onClose={() => handleChangeCompare('off')}
+        />
+      )}
+
+      {!gateOpen && !isZenMode && !isStudy && comparePreset === 'off' && (
         <MeasurementOverlay
           data={measureOverlay}
           measureMode={measureMode}
@@ -415,7 +459,7 @@ export function App() {
       )}
 
       {/* Mobile & Short-Landscape Shells (mirrors DNA 3D) */}
-      {!gateOpen && isMobileViewport && isStudy && (
+      {!gateOpen && isMobileViewport && isStudy && comparePreset === 'off' && (
         <MobileStudyShell
           glassTier={glassTier}
           morphology={morphology}
@@ -435,7 +479,7 @@ export function App() {
         />
       )}
 
-      {!gateOpen && isMobileViewport && !isStudy && (
+      {!gateOpen && isMobileViewport && !isStudy && comparePreset === 'off' && (
         <MobileShell
           visualMode={visualMode}
           morphology={morphology}
@@ -494,6 +538,9 @@ export function App() {
           onChangeMeasureMode={handleMeasureMode}
           onApplyMeasurePreset={handleApplyMeasurePreset}
           onClearMeasurements={handleClearMeasurements}
+          colorblindMode={colorblindMode}
+          onToggleColorblind={handleToggleColorblind}
+          onOpenCompare={() => handleChangeCompare('meta_vs_acro')}
         />
       )}
 
@@ -506,8 +553,14 @@ export function App() {
             gateOpen={gateOpen}
             controlsOpen={controlsOpen}
             inspectorOpen={inspectorOpen}
+            colorblindMode={colorblindMode}
+            compareActive={comparePreset !== 'off'}
             isTeacherMode={isTeacherMode}
             isPresentationMode={isPresentationMode}
+            onToggleColorblind={handleToggleColorblind}
+            onToggleCompare={() =>
+              handleChangeCompare(comparePreset === 'off' ? 'meta_vs_acro' : 'off')
+            }
             onCopyShareLink={handleCopyShareLink}
             onTogglePresentation={handleTogglePresentation}
             onSwitchMode={handleSwitchMode}
@@ -522,7 +575,7 @@ export function App() {
             }}
           />
 
-          {!gateOpen && isStudy && (
+          {!gateOpen && isStudy && comparePreset === 'off' && (
             <StudyOverlay
               open={controlsOpen}
               onClose={() => setControlsOpen(false)}

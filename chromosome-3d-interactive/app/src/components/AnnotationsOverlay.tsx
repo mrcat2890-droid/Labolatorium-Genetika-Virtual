@@ -1,15 +1,19 @@
 import React from 'react';
 import type { ChromosomePartId, ScreenAnnotation } from '../types/chromosome';
 
+import { getPartColorHex } from '../utils/palette';
+
 interface AnnotationsOverlayProps {
   visible: boolean;
   annotations: ScreenAnnotation[];
+  colorblindMode?: boolean;
   onSelectPart: (partId: ChromosomePartId) => void;
 }
 
 export const AnnotationsOverlay: React.FC<AnnotationsOverlayProps> = ({
   visible,
   annotations,
+  colorblindMode = false,
   onSelectPart,
 }) => {
   if (!visible) return null;
@@ -25,7 +29,7 @@ export const AnnotationsOverlay: React.FC<AnnotationsOverlayProps> = ({
             style={{
               left: `${item.x}px`,
               top: `${item.y}px`,
-              borderLeft: `3px solid ${item.colorHex}`,
+              borderLeft: `3px solid ${getPartColorHex(item.id, colorblindMode)}`,
             }}
             onClick={() => onSelectPart(item.id)}
           >

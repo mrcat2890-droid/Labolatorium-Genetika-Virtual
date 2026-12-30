@@ -67,6 +67,30 @@
   color: #eef2ff;
 }
 
+.hud-pill-active-amber {
+  border-color: rgba(251, 191, 36, 0.85) !important;
+  color: #fbbf24 !important;
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.45), 0 8px 22px -10px rgba(251, 191, 36, 0.45);
+}
+
+.theme-study .hud-pill-active-amber {
+  border-color: #d97706 !important;
+  color: #92400e !important;
+  background-color: rgba(254, 243, 199, 0.92);
+}
+
+.hud-pill-active-indigo {
+  border-color: rgba(129, 140, 248, 0.85) !important;
+  color: #a5b4fc !important;
+  box-shadow: 0 0 0 1px rgba(129, 140, 248, 0.45), 0 8px 22px -10px rgba(99, 102, 241, 0.5);
+}
+
+.theme-study .hud-pill-active-indigo {
+  border-color: #4f46e5 !important;
+  color: #3730a3 !important;
+  background-color: rgba(224, 231, 255, 0.92);
+}
+
 .hud-card {
   background-color: rgba(20, 25, 56, 0.82);
   border: 1px solid rgba(129, 140, 248, 0.22);

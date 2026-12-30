@@ -2,9 +2,11 @@ import React from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  Columns2,
   FlaskConical,
   HelpCircle,
   Microscope,
+  Palette,
   SlidersHorizontal,
 } from 'lucide-react';
 import type { ExperienceMode } from '../types/chromosome';
@@ -15,8 +17,12 @@ interface HeaderProps {
   gateOpen: boolean;
   controlsOpen: boolean;
   inspectorOpen: boolean;
+  colorblindMode: boolean;
+  compareActive: boolean;
   isTeacherMode?: boolean;
   isPresentationMode?: boolean;
+  onToggleColorblind: () => void;
+  onToggleCompare: () => void;
   onCopyShareLink?: () => void;
   onTogglePresentation?: () => void;
   onSwitchMode: (mode: ExperienceMode) => void;
@@ -31,8 +37,12 @@ export const Header: React.FC<HeaderProps> = ({
   gateOpen,
   controlsOpen,
   inspectorOpen,
+  colorblindMode,
+  compareActive,
   isTeacherMode = false,
   isPresentationMode = false,
+  onToggleColorblind,
+  onToggleCompare,
   onCopyShareLink,
   onTogglePresentation,
   onSwitchMode,
@@ -99,6 +109,34 @@ export const Header: React.FC<HeaderProps> = ({
             >
               {isPresentationMode ? 'Keluar Presentasi' : 'Presentasi'}
             </button>
+          )}
+          {!gateOpen && (
+            <>
+              <button
+                type="button"
+                aria-pressed={colorblindMode}
+                onClick={onToggleColorblind}
+                className={`hud-surface-subtle rounded-xl px-2 py-1.5 text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                  colorblindMode ? 'hud-pill-active-amber' : ''
+                }`}
+                title="Palet Ramah Buta Warna Okabe-Ito"
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Okabe-Ito</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={compareActive}
+                onClick={onToggleCompare}
+                className={`hud-surface-subtle rounded-xl px-2 py-1.5 text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                  compareActive ? 'hud-pill-active-indigo' : ''
+                }`}
+                title="Bandingkan 2 Kromosom Berdampingan (Split View)"
+              >
+                <Columns2 className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Bandingkan</span>
+              </button>
+            </>
           )}
           {!gateOpen && (
             <div className="hud-surface-subtle rounded-xl p-0.5 flex items-center gap-0.5">
