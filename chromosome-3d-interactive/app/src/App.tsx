@@ -59,6 +59,7 @@ import {
   saveGlassTier,
 } from './utils/learningMode';
 import { loadColorblindMode, saveColorblindMode } from './utils/palette';
+import { loadUserPreferences, saveUserPreferences } from './utils/preferences';
 import { parseKaryotypeReportJson, triggerDataUrlDownload } from './utils/scienceExport';
 import {
   buildShareableUrl,
@@ -72,6 +73,7 @@ export function App() {
     () => parseSharedUrlState(typeof window !== 'undefined' ? window.location.search : ''),
     [],
   );
+  const savedPrefs = useMemo(() => loadUserPreferences(), []);
   const initialModeConfig = useMemo(
     () => resolveInitialExperienceMode(typeof window !== 'undefined' ? window.location.search : ''),
     [],
@@ -101,9 +103,13 @@ export function App() {
   const [colorblindMode, setColorblindMode] = useState<boolean>(() => loadColorblindMode());
   const [comparePreset, setComparePreset] = useState<ComparePresetId>('off');
 
-  // Chromosome State
-  const [visualMode, setVisualMode] = useState<VisualModeId>(sharedUrl.view ?? 'sem');
-  const [morphology, setMorphology] = useState<MorphologyId>(sharedUrl.morph ?? 'metacentric');
+  // Chromosome State (URL params take priority over saved localStorage preferences)
+  const [visualMode, setVisualMode] = useState<VisualModeId>(
+    sharedUrl.view ?? savedPrefs.visualMode ?? 'sem',
+  );
+  const [morphology, setMorphology] = useState<MorphologyId>(
+    sharedUrl.morph ?? savedPrefs.morphology ?? 'metacentric',
+  );
   const [mutation, setMutation] = useState<StructuralMutationId>(sharedUrl.mut ?? 'normal');
   const [assemblyState, setAssemblyState] = useState<AssemblyState>('assembled');
   const [anaphaseProgress, setAnaphaseProgress] = useState<number>(0);
@@ -125,7 +131,7 @@ export function App() {
     deviceFormFactor: initialDevice.formFactor,
   });
   const [cameraControlMode, setCameraControlMode] = useState<CameraControlMode>('orbit');
-  const [bloomEnabled, setBloomEnabled] = useState<boolean>(false);
+  const [bloomEnabled, setBloomEnabled] = useState<boolean>(savedPrefs.bloomEnabled ?? false);
   const [bloomStrength, setBloomStrength] = useState<number>(BLOOM_PRESETS.cinematic.strength);
   const [bloomThreshold, setBloomThreshold] = useState<number>(BLOOM_PRESETS.cinematic.threshold);
   const [dofEnabled, setDofEnabled] = useState<boolean>(false);
@@ -148,10 +154,12 @@ export function App() {
   const [pdbLoading, setPdbLoading] = useState<boolean>(false);
   const [pdbError, setPdbError] = useState<string | null>(null);
 
-  const [labelsVisible, setLabelsVisible] = useState<boolean>(sharedUrl.labels ?? true);
-  const [spindleVisible, setSpindleVisible] = useState<boolean>(true);
-  const [thermalActive, setThermalActive] = useState<boolean>(true);
-  const [autoRotate, setAutoRotate] = useState<boolean>(true);
+  const [labelsVisible, setLabelsVisible] = useState<boolean>(
+    sharedUrl.labels ?? savedPrefs.labelsVisible ?? true,
+  );
+  const [spindleVisible, setSpindleVisible] = useState<boolean>(savedPrefs.spindleVisible ?? true);
+  const [thermalActive, setThermalActive] = useState<boolean>(savedPrefs.thermalActive ?? true);
+  const [autoRotate, setAutoRotate] = useState<boolean>(savedPrefs.autoRotate ?? true);
   const [metricScaleVisible, setMetricScaleVisible] = useState<boolean>(true);
   const [scaleBar, setScaleBar] = useState<{ label: string; widthPx: number }>({
     label: '1 µm',
@@ -180,6 +188,19 @@ export function App() {
       envReflectionIntensity,
     });
   }, [bloomEnabled, bloomStrength, bloomThreshold, dofEnabled, dofAperture, envReflectionIntensity]);
+
+  // Persist user preferences automatically (localStorage)
+  useEffect(() => {
+    saveUserPreferences({
+      visualMode,
+      morphology,
+      labelsVisible,
+      autoRotate,
+      spindleVisible,
+      thermalActive,
+      bloomEnabled,
+    });
+  }, [visualMode, morphology, labelsVisible, autoRotate, spindleVisible, thermalActive, bloomEnabled]);
 
   // Global keyboard shortcuts (1:1 DNA 3D parity: R, Space, 1/2/3, Shift+G, layered Esc)
   useEffect(() => {
@@ -306,10 +327,17 @@ export function App() {
     sceneRef.current = engine;
     engine.setAnnotationDomUpdater((items) => annotationUpdaterRef.current?.(items));
     engine.setMeasureOverlayDomUpdater((data) => measureOverlayUpdaterRef.current?.(data));
-    if (sharedUrl.view) engine.setVisualMode(sharedUrl.view);
-    if (sharedUrl.morph) engine.setMorphology(sharedUrl.morph);
+    const initView = sharedUrl.view ?? savedPrefs.visualMode;
+    const initMorph = sharedUrl.morph ?? savedPrefs.morphology;
+    if (initView) engine.setVisualMode(initView);
+    if (initMorph) engine.setMorphology(initMorph);
     if (sharedUrl.mut) engine.setStructuralMutation(sharedUrl.mut);
-    if (typeof sharedUrl.labels === 'boolean') engine.setLabelsVisible(sharedUrl.labels);
+    if (typeof (sharedUrl.labels ?? savedPrefs.labelsVisible) === 'boolean') {
+      engine.setLabelsVisible((sharedUrl.labels ?? savedPrefs.labelsVisible)!);
+    }
+    if (savedPrefs.spindleVisible === false) engine.setSpindleVisible(false);
+    if (savedPrefs.thermalActive === false) engine.setThermalActive(false);
+    if (savedPrefs.autoRotate === false) engine.setAutoRotate(false);
     engine.setColorblindMode(loadColorblindMode());
     engine.setLabDetailMode(loadSavedLabDetailMode());
     return () => {
@@ -745,6 +773,7 @@ export function App() {
         <MobileStudyShell
           glassTier={glassTier}
           colorblindMode={colorblindMode}
+          comparePreset={comparePreset}
           morphology={morphology}
           mutation={mutation}
           visualMode={visualMode}
@@ -753,8 +782,11 @@ export function App() {
           onToggleZenMode={() => setIsZenMode((z) => !z)}
           onSheetHeightChange={setMobileSheetFraction}
           onClearSelectedPart={() => setSelectedPart(null)}
+          onFocusPart={handleSelectPartAndFocus}
+          onBuilderFeedback3D={(ok) => sceneRef.current?.triggerBuilderFeedback(ok)}
           onChangeGlassTier={handleGlassTier}
           onToggleColorblind={handleToggleColorblind}
+          onChangeCompare={handleChangeCompare}
           onOpenCompare={() => handleChangeCompare('meta_vs_acro')}
           onApplyMission={handleApplyMission}
           onSelectMorphology={handleMorphology}
@@ -800,11 +832,14 @@ export function App() {
           isZenMode={isZenMode}
           onToggleZenMode={() => setIsZenMode((z) => !z)}
           onSheetHeightChange={setMobileSheetFraction}
+          onOpenTutorial={() => setTutorialOpen(true)}
           onSwitchToStudy={() => handleSwitchMode('learn')}
           onSelectVisualMode={handleVisualMode}
           onSelectMorphology={handleMorphology}
           onSelectMutation={handleMutation}
           onSelectFilter={handleFilter}
+          onSelectPartAndFocus={handleSelectPartAndFocus}
+          onClearSelectedPart={() => setSelectedPart(null)}
           onCyclePartFocus={handleCyclePartFocus}
           onAnaphase={handleAnaphase}
           onExplode={handleExplode}
@@ -858,6 +893,8 @@ export function App() {
           onChangeDofAperture={setDofAperture}
           onChangeEnvReflection={setEnvReflectionIntensity}
           colorblindMode={colorblindMode}
+          comparePreset={comparePreset}
+          onChangeCompare={handleChangeCompare}
           onToggleColorblind={handleToggleColorblind}
           onOpenCompare={() => handleChangeCompare('meta_vs_acro')}
           onCapturePng={(scale) => sceneRef.current?.captureSnapshotPng(scale) ?? null}
@@ -903,10 +940,13 @@ export function App() {
             <StudyOverlay
               open={controlsOpen}
               onClose={() => setControlsOpen(false)}
+              onOpenPanel={() => setControlsOpen(true)}
               glassTier={glassTier}
               colorblindMode={colorblindMode}
+              comparePreset={comparePreset}
               onChangeGlassTier={handleGlassTier}
               onToggleColorblind={handleToggleColorblind}
+              onChangeCompare={handleChangeCompare}
               onOpenCompare={() => handleChangeCompare('meta_vs_acro')}
               visualMode={visualMode}
               morphology={morphology}
@@ -918,6 +958,8 @@ export function App() {
               onMissionChange={setActiveMissionId}
               onTogglePresentation={handleTogglePresentation}
               onClearSelectedPart={() => setSelectedPart(null)}
+              onFocusPart={handleSelectPartAndFocus}
+              onBuilderFeedback3D={(ok) => sceneRef.current?.triggerBuilderFeedback(ok)}
               onApplyMission={handleApplyMission}
               onSelectVisualMode={handleVisualMode}
               onSelectMorphology={handleMorphology}
@@ -960,11 +1002,13 @@ export function App() {
                 measureUnit={measureUnit}
                 measurementResult={measurementResult}
                 colorblindMode={colorblindMode}
+                comparePreset={comparePreset}
                 customPdb={customPdb}
                 pdbLoading={pdbLoading}
                 pdbError={pdbError}
                 isTeacherMode={isTeacherMode}
                 onToggleColorblind={handleToggleColorblind}
+                onChangeCompare={handleChangeCompare}
                 onImportLocalFile={handleImportLocalFile}
                 onFetchRcsb={handleFetchRcsb}
                 onClearCustomPdb={handleClearCustomPdb}

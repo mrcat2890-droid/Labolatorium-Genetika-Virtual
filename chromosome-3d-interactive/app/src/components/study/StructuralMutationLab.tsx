@@ -3,21 +3,31 @@ import {
   STRUCTURAL_MUTATIONS,
   STRUCTURAL_MUTATION_ORDER,
 } from '../../science/iscnCytogenetics';
-import type { StructuralMutationId } from '../../types/chromosome';
+import type { ChromosomePartId, StructuralMutationId } from '../../types/chromosome';
 
 interface StructuralMutationLabProps {
   mutation: StructuralMutationId;
   onSelectMutation: (mut: StructuralMutationId) => void;
+  onFocusPart?: (partId: ChromosomePartId) => void;
   onSwitchToLab?: () => void;
 }
 
+const MUTATION_FOCUS_TARGET: Record<StructuralMutationId, ChromosomePartId | null> = {
+  normal: null,
+  del_5p: 'parm',
+  inv_9: 'centromere',
+  rob_14_21: 'centromere',
+  t_9_22: 'qarm',
+};
+
 /**
  * Interactive Structural Mutation Mini-Lab inside Mode Belajar (mirrors CentralDogmaPanel in DNA 3D).
- * Switches the live 3D chromosome directly to canonical ISCN rearrangements.
+ * Switches the live 3D chromosome directly to canonical ISCN rearrangements and auto-focuses breakpoint.
  */
 export const StructuralMutationLab: React.FC<StructuralMutationLabProps> = ({
   mutation,
   onSelectMutation,
+  onFocusPart,
   onSwitchToLab,
 }) => {
   const active = STRUCTURAL_MUTATIONS[mutation];
@@ -44,7 +54,13 @@ export const StructuralMutationLab: React.FC<StructuralMutationLabProps> = ({
             <button
               key={id}
               type="button"
-              onClick={() => onSelectMutation(id)}
+              onClick={() => {
+                onSelectMutation(id);
+                const target = MUTATION_FOCUS_TARGET[id];
+                if (target && onFocusPart) {
+                  setTimeout(() => onFocusPart(target), 120);
+                }
+              }}
               className={`rounded-xl px-2.5 py-2 text-left text-[11px] font-bold cursor-pointer transition-all ${
                 id === 'normal' ? 'col-span-2' : ''
               } ${isSelected ? 'text-white shadow-sm' : 'hud-card hover:opacity-90'}`}

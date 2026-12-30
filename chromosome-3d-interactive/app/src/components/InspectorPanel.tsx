@@ -166,13 +166,46 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       )}
 
       {!partInfo ? (
-        <div className="hud-card rounded-xl p-4 text-center">
-          <Microscope className="w-7 h-7 mx-auto text-indigo-400 mb-2" />
-          <h3 className="text-xs font-bold">Ketuk Bagian Kromosom 3D</h3>
-          <p className="text-[11px] hud-muted mt-1 leading-relaxed">
-            Gunakan chip cepat di atas atau ketuk langsung sentromer, kinetokor, telomer, lengan
-            p/q, G-bands, atau K-fibers untuk fokus otomatis.
-          </p>
+        <div className="hud-card rounded-xl p-3 space-y-2.5">
+          <div className="text-center">
+            <Microscope className="w-6 h-6 mx-auto text-indigo-400 mb-1" />
+            <h3 className="text-xs font-bold">
+              Indeks Komponen (
+              {
+                QUICK_INSPECTOR_COMPONENTS.filter(
+                  (item) =>
+                    item.key !== 'satellite' ||
+                    (activeMorph.hasSatellite && mutation !== 'rob_14_21'),
+                ).length
+              }
+              )
+            </h3>
+            <p className="text-[10.5px] hud-muted mt-0.5 leading-snug">
+              Ketuk kromosom 3D atau pilih komponen di bawah untuk fokus otomatis.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {QUICK_INSPECTOR_COMPONENTS.filter(
+              (item) =>
+                item.key !== 'satellite' ||
+                (activeMorph.hasSatellite && mutation !== 'rob_14_21'),
+            ).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => onSelectPartAndFocus(item.key)}
+                className="rounded-lg bg-slate-800/65 hover:bg-indigo-600/45 border border-slate-500/20 px-2 py-1.5 text-left flex items-center gap-1.5 cursor-pointer"
+              >
+                <span
+                  className="text-[9px] font-mono-num font-bold px-1 py-0.5 rounded border shrink-0"
+                  style={{ color: item.color, borderColor: `${item.color}66` }}
+                >
+                  {item.code}
+                </span>
+                <span className="text-[10px] font-semibold truncate">{item.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -248,7 +281,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       )}
 
       <div className="hud-divider" />
-      <BioinformaticsSection />
+      <BioinformaticsSection
+        morphology={morphology}
+        onFocusPart={onSelectPartAndFocus}
+      />
     </aside>
   );
 };

@@ -23,6 +23,7 @@ import type {
   StructuralMutationId,
   VisualModeId,
 } from '../../types/chromosome';
+import type { ComparePresetId } from '../../utils/splitView';
 import { GLASS_TIER_OPTIONS } from '../../utils/learningMode';
 import { markMissionCompleted, readCompletedMissions } from '../../utils/studyProgress';
 import { KaryotypeBuilderGame } from './KaryotypeBuilderGame';
@@ -34,10 +35,13 @@ type StudyTab = 'lesson' | 'mutation' | 'builder' | 'explore' | 'quiz';
 interface StudyOverlayProps {
   open: boolean;
   onClose: () => void;
+  onOpenPanel?: () => void;
   glassTier: GlassTier;
   colorblindMode: boolean;
+  comparePreset?: ComparePresetId;
   onChangeGlassTier: (tier: GlassTier) => void;
   onToggleColorblind: () => void;
+  onChangeCompare?: (preset: ComparePresetId) => void;
   onOpenCompare: () => void;
   visualMode: VisualModeId;
   morphology: MorphologyId;
@@ -49,6 +53,8 @@ interface StudyOverlayProps {
   onMissionChange?: (missionId: number) => void;
   onTogglePresentation?: () => void;
   onClearSelectedPart: () => void;
+  onFocusPart?: (partId: ChromosomePartId) => void;
+  onBuilderFeedback3D?: (ok: boolean) => void;
   onApplyMission: (step: StudyMissionStep) => void;
   onSelectVisualMode: (mode: VisualModeId) => void;
   onSelectMorphology: (morph: MorphologyId) => void;
@@ -66,10 +72,13 @@ interface StudyOverlayProps {
 export const StudyOverlay: React.FC<StudyOverlayProps> = ({
   open,
   onClose,
+  onOpenPanel,
   glassTier,
   colorblindMode,
+  comparePreset = 'off',
   onChangeGlassTier,
   onToggleColorblind,
+  onChangeCompare,
   onOpenCompare,
   visualMode,
   morphology,
@@ -81,6 +90,8 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
   onMissionChange,
   onTogglePresentation,
   onClearSelectedPart,
+  onFocusPart,
+  onBuilderFeedback3D,
   onApplyMission,
   onSelectVisualMode,
   onSelectMorphology,
@@ -129,6 +140,15 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
 
   return (
     <>
+      {!open && onOpenPanel && (
+        <button
+          type="button"
+          onClick={onOpenPanel}
+          className="hud-surface-subtle fixed z-30 left-3 top-[76px] rounded-full px-3 py-1.5 text-[11px] font-bold cursor-pointer hidden lg:inline-flex items-center gap-1.5"
+        >
+          Buka Panel
+        </button>
+      )}
       {/* Left 5-tab study panel (mirrors DNA 3D study-left-card) */}
       {open && (
         <aside
@@ -139,14 +159,24 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
             <span className="text-[11px] font-extrabold tracking-wider uppercase text-indigo-700">
               Mode Belajar SMA
             </span>
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-7 h-7 rounded-lg hud-card flex items-center justify-center lg:hidden cursor-pointer"
-              aria-label="Tutup panel belajar"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={onClose}
+                className="hidden lg:inline-flex px-2 py-0.5 rounded-lg hud-card text-[9.5px] font-bold cursor-pointer"
+                aria-label="Sembunyikan panel belajar"
+              >
+                Sembunyikan
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-7 h-7 rounded-lg hud-card flex items-center justify-center lg:hidden cursor-pointer"
+                aria-label="Tutup panel belajar"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           {/* 5-Tab Bar matching DNA 3D StudyOverlay */}
@@ -259,6 +289,7 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
             <StructuralMutationLab
               mutation={mutation}
               onSelectMutation={onSelectMutation}
+              onFocusPart={onFocusPart}
               onSwitchToLab={onSwitchToLab}
             />
           )}
@@ -270,6 +301,7 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
                 onSelectMorphology(morph);
                 onSelectMutation(mut);
               }}
+              onFeedback3D={onBuilderFeedback3D}
             />
           )}
 
@@ -342,23 +374,41 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={onToggleColorblind}
-                  className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
-                    colorblindMode ? 'bg-amber-500 text-slate-950' : 'hud-card'
-                  }`}
-                >
-                  Okabe-Ito {colorblindMode ? 'On' : 'Off'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenCompare}
-                  className="py-1.5 rounded-lg text-[10.5px] font-bold hud-card hover:ring-1 hover:ring-indigo-500 cursor-pointer"
-                >
-                  Bandingkan 2×
-                </button>
+              <button
+                type="button"
+                onClick={onToggleColorblind}
+                className={`w-full py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
+                  colorblindMode ? 'bg-amber-500 text-slate-950' : 'hud-card'
+                }`}
+              >
+                Palet Okabe-Ito {colorblindMode ? 'ON' : 'OFF'}
+              </button>
+
+              <div>
+                <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
+                  Bandingkan Berdampingan (Split View)
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      { id: 'off', label: 'Tunggal' },
+                      { id: 'meta_vs_acro', label: 'Meta vs Akro' },
+                      { id: 'normal_vs_mut', label: 'Norm vs Mut' },
+                      { id: 'meta_vs_ana', label: 'Meta vs Ana' },
+                    ] as const
+                  ).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => (onChangeCompare ? onChangeCompare(p.id) : onOpenCompare())}
+                      className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
+                        comparePreset === p.id ? 'bg-indigo-600 text-white' : 'hud-card'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="grid gap-1.5">

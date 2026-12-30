@@ -11,6 +11,7 @@ import {
   STRUCTURAL_MUTATION_ORDER,
 } from '../../science/iscnCytogenetics';
 import { CURATED_RCSB_ENTRIES } from '../../science/pdbParser';
+import type { ComparePresetId } from '../../utils/splitView';
 import type {
   FilterId,
   MorphologyId,
@@ -24,6 +25,7 @@ interface StructureTabProps {
   morphology: MorphologyId;
   mutation: StructuralMutationId;
   filterId: FilterId;
+  comparePreset?: ComparePresetId;
   customPdb: ParsedPdbStructure | null;
   pdbLoading: boolean;
   pdbError: string | null;
@@ -31,6 +33,7 @@ interface StructureTabProps {
   onSelectMorphology: (morph: MorphologyId) => void;
   onSelectMutation: (mut: StructuralMutationId) => void;
   onSelectFilter: (filter: FilterId) => void;
+  onChangeCompare?: (preset: ComparePresetId) => void;
   onImportLocalFile: (file: File) => void;
   onFetchRcsb: (pdbId: string) => void;
   onClearCustomPdb: () => void;
@@ -41,6 +44,7 @@ export const StructureTab: React.FC<StructureTabProps> = ({
   morphology,
   mutation,
   filterId,
+  comparePreset = 'off',
   customPdb,
   pdbLoading,
   pdbError,
@@ -48,6 +52,7 @@ export const StructureTab: React.FC<StructureTabProps> = ({
   onSelectMorphology,
   onSelectMutation,
   onSelectFilter,
+  onChangeCompare,
   onImportLocalFile,
   onFetchRcsb,
   onClearCustomPdb,
@@ -191,6 +196,38 @@ export const StructureTab: React.FC<StructureTabProps> = ({
           ))}
         </div>
       </div>
+
+      {onChangeCompare && (
+        <>
+          <div className="hud-divider" />
+          <div>
+            <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
+              Perbandingan Split View (Dual 3D)
+            </p>
+            <div className="grid grid-cols-2 gap-1">
+              {(
+                [
+                  { id: 'off', label: 'Tunggal' },
+                  { id: 'meta_vs_acro', label: 'Meta vs Akro' },
+                  { id: 'normal_vs_mut', label: 'Norm vs Mut' },
+                  { id: 'meta_vs_ana', label: 'Meta vs Ana' },
+                ] as const
+              ).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onChangeCompare(p.id)}
+                  className={`py-1.5 rounded-lg text-[10px] font-bold cursor-pointer ${
+                    comparePreset === p.id ? 'bg-indigo-600 text-white' : 'hud-card'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
 
       <div className="hud-divider" />
 

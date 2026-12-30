@@ -21,6 +21,7 @@ import type {
   StructuralMutationId,
   VisualModeId,
 } from '../../types/chromosome';
+import type { ComparePresetId } from '../../utils/splitView';
 import { GLASS_TIER_OPTIONS } from '../../utils/learningMode';
 import { markMissionCompleted, readCompletedMissions } from '../../utils/studyProgress';
 import { KaryotypeBuilderGame } from './KaryotypeBuilderGame';
@@ -33,6 +34,7 @@ type StudySheetTab = 'lesson' | 'mutation' | 'builder' | 'explore' | 'quiz';
 interface MobileStudyShellProps {
   glassTier: GlassTier;
   colorblindMode: boolean;
+  comparePreset?: ComparePresetId;
   morphology: MorphologyId;
   mutation: StructuralMutationId;
   visualMode: VisualModeId;
@@ -41,8 +43,11 @@ interface MobileStudyShellProps {
   onToggleZenMode: () => void;
   onSheetHeightChange: (fraction: number) => void;
   onClearSelectedPart: () => void;
+  onFocusPart?: (partId: ChromosomePartId) => void;
+  onBuilderFeedback3D?: (ok: boolean) => void;
   onChangeGlassTier: (tier: GlassTier) => void;
   onToggleColorblind: () => void;
+  onChangeCompare?: (preset: ComparePresetId) => void;
   onOpenCompare: () => void;
   onApplyMission: (step: StudyMissionStep) => void;
   onSelectMorphology: (morph: MorphologyId) => void;
@@ -241,24 +246,6 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
                     Lanjut <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={props.onToggleColorblind}
-                    className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
-                      props.colorblindMode ? 'bg-amber-500 text-slate-950' : 'hud-card'
-                    }`}
-                  >
-                    Okabe-Ito {props.colorblindMode ? 'On' : 'Off'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={props.onOpenCompare}
-                    className="py-1.5 rounded-lg text-[10.5px] font-bold hud-card cursor-pointer"
-                  >
-                    Bandingkan 2×
-                  </button>
-                </div>
               </div>
             )}
 
@@ -266,6 +253,7 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
               <StructuralMutationLab
                 mutation={props.mutation}
                 onSelectMutation={props.onSelectMutation}
+                onFocusPart={props.onFocusPart}
                 onSwitchToLab={props.onSwitchToLab}
               />
             )}
@@ -276,6 +264,7 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
                   props.onSelectMorphology(morph);
                   props.onSelectMutation(mut);
                 }}
+                onFeedback3D={props.onBuilderFeedback3D}
               />
             )}
 
@@ -319,23 +308,38 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
                     </button>
                   ))}
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={props.onToggleColorblind}
-                    className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
-                      props.colorblindMode ? 'bg-amber-500 text-slate-950' : 'hud-card'
-                    }`}
-                  >
-                    Okabe-Ito {props.colorblindMode ? 'On' : 'Off'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={props.onOpenCompare}
-                    className="py-1.5 rounded-lg text-[10.5px] font-bold hud-card cursor-pointer"
-                  >
-                    Bandingkan 2×
-                  </button>
+                <button
+                  type="button"
+                  onClick={props.onToggleColorblind}
+                  className={`w-full py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
+                    props.colorblindMode ? 'bg-amber-500 text-slate-950' : 'hud-card'
+                  }`}
+                >
+                  Okabe-Ito {props.colorblindMode ? 'On' : 'Off'}
+                </button>
+                <div className="grid grid-cols-3 gap-1 pt-1">
+                  {(
+                    [
+                      { id: 'meta_vs_acro', label: 'Meta/Akro' },
+                      { id: 'normal_vs_mut', label: 'Norm/Mut' },
+                      { id: 'meta_vs_ana', label: 'Meta/Ana' },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() =>
+                        props.onChangeCompare
+                          ? props.onChangeCompare(item.id)
+                          : props.onOpenCompare()
+                      }
+                      className={`py-1.5 rounded-lg text-[10px] font-bold cursor-pointer ${
+                        props.comparePreset === item.id ? 'bg-indigo-600 text-white' : 'hud-card'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}

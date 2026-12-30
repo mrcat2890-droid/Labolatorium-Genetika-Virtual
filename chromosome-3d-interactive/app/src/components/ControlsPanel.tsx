@@ -21,6 +21,7 @@ import type {
   StructuralMutationId,
   VisualModeId,
 } from '../types/chromosome';
+import type { ComparePresetId } from '../utils/splitView';
 import { BiophysicsTab } from './controls/BiophysicsTab';
 import { ExportTab } from './controls/ExportTab';
 import { OpticsTab } from './controls/OpticsTab';
@@ -57,11 +58,13 @@ interface ControlsPanelProps {
   measureUnit: MeasureUnit;
   measurementResult: MeasurementResult | null;
   colorblindMode: boolean;
+  comparePreset: ComparePresetId;
   customPdb: ParsedPdbStructure | null;
   pdbLoading: boolean;
   pdbError: string | null;
   isTeacherMode?: boolean;
   onToggleColorblind: () => void;
+  onChangeCompare: (preset: ComparePresetId) => void;
   onImportLocalFile: (file: File) => void;
   onFetchRcsb: (pdbId: string) => void;
   onClearCustomPdb: () => void;
@@ -180,6 +183,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           morphology={props.morphology}
           mutation={props.mutation}
           filterId={props.filterId}
+          comparePreset={props.comparePreset}
           customPdb={props.customPdb}
           pdbLoading={props.pdbLoading}
           pdbError={props.pdbError}
@@ -187,6 +191,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           onSelectMorphology={props.onSelectMorphology}
           onSelectMutation={props.onSelectMutation}
           onSelectFilter={props.onSelectFilter}
+          onChangeCompare={props.onChangeCompare}
           onImportLocalFile={props.onImportLocalFile}
           onFetchRcsb={props.onFetchRcsb}
           onClearCustomPdb={props.onClearCustomPdb}

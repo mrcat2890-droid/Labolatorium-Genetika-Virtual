@@ -127,15 +127,27 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
             <span>Masuk {selectedMode === 'learn' ? 'Mode Belajar' : 'Mode Lab'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
-          {onOpenTeacherMode && (
-            <button
-              type="button"
-              onClick={onOpenTeacherMode}
-              className="text-[11px] font-semibold opacity-65 hover:opacity-100 underline underline-offset-2 cursor-pointer"
+          <div className="flex items-center justify-center gap-2 text-[11px] font-semibold">
+            <a
+              href="../index.html"
+              className="opacity-70 hover:opacity-100 underline underline-offset-2"
+              title="Kembali ke Beranda GEN-OS"
             >
-              Akses Guru (Salin Link Kelas &amp; Presentasi)
-            </button>
-          )}
+              ← Beranda GEN-OS
+            </a>
+            {onOpenTeacherMode && (
+              <>
+                <span className="opacity-40" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={onOpenTeacherMode}
+                  className="opacity-70 hover:opacity-100 underline underline-offset-2 cursor-pointer"
+                >
+                  Akses Guru (Link &amp; Presentasi)
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>

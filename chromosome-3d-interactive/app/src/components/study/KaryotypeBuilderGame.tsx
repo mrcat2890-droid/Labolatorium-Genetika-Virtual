@@ -13,6 +13,7 @@ import {
 
 interface KaryotypeBuilderGameProps {
   onLoadSpecimen: (morph: MorphologyId, mut: StructuralMutationId) => void;
+  onFeedback3D?: (ok: boolean) => void;
 }
 
 const CHOICES: Array<{ id: MorphologyId; label: string; range: string }> = [
@@ -27,6 +28,7 @@ const CHOICES: Array<{ id: MorphologyId; label: string; range: string }> = [
  */
 export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
   onLoadSpecimen,
+  onFeedback3D,
 }) => {
   const [stepIdx, setStepIdx] = useState(0);
   const [correct, setCorrect] = useState(0);
@@ -59,6 +61,7 @@ export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
       const nextCorrect = correct + 1;
       setCorrect(nextCorrect);
       setStreak((s) => s + 1);
+      onFeedback3D?.(true);
       setFeedback({
         ok: true,
         text: `Benar! ${current.iscnGroupHint} memiliki CI ${ci.toFixed(1)}% (r = ${ratio.toFixed(2)}).`,
@@ -76,6 +79,7 @@ export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
       }
     } else {
       setStreak(0);
+      onFeedback3D?.(false);
       setFeedback({
         ok: false,
         text: `Belum tepat — perhatikan petunjuk: ${current.clue}`,
@@ -145,11 +149,11 @@ export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
         <>
           <div className="hud-card rounded-xl p-3 space-y-1.5 text-[11px]">
             <strong className="block text-xs">{current.label}</strong>
-            <div className="flex items-center justify-between font-mono-num text-[10.5px]">
-              <span className="hud-muted">
-                Lengan p = {current.pLen.toFixed(1)} · q = {current.qLen.toFixed(1)}
+            <div className="flex items-center justify-between gap-2 font-mono-num text-[10px]">
+              <span className="hud-muted whitespace-nowrap">
+                p = {current.pLen.toFixed(1)} · q = {current.qLen.toFixed(1)}
               </span>
-              <span className="font-bold text-indigo-700">Hitung CI = p/(p+q)</span>
+              <span className="font-bold text-indigo-700 whitespace-nowrap">CI = p/(p+q)</span>
             </div>
             <p className="text-[10.5px] hud-muted leading-snug">
               Satelit NOR: <strong>{current.hasSatellite ? 'Ada' : 'Tidak ada'}</strong> ·{' '}

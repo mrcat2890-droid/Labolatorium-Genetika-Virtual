@@ -214,6 +214,21 @@ export class ChromosomeScene {
   private studySkyDome: THREE.Mesh | null = null;
   private studySkyTex: THREE.CanvasTexture | null = null;
   private clipGuideGroup = new THREE.Group();
+  private scanRing: THREE.Mesh | null = null;
+  private outgoingScanGroup = new THREE.Group();
+  private scanDisposables: { geometries: THREE.BufferGeometry[]; materials: THREE.Material[] } = {
+    geometries: [],
+    materials: [],
+  };
+  private scanPlaneOut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  private scanPlaneIn = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private scanWipeState: {
+    start: number;
+    duration: number;
+    minY: number;
+    maxY: number;
+    label: string;
+  } | null = null;
   private chromosomeGroup = new THREE.Group();
   private spindleGroup = new THREE.Group();
   private chromatid1Group = new THREE.Group();
@@ -443,6 +458,7 @@ export class ChromosomeScene {
     this.scene.add(this.bokehGroup);
     this.buildStudySkyAndParticles();
     this.buildClipGuide();
+    this.buildScanWipeVisuals();
     this.pdbGroup.visible = false;
     this.scene.add(this.pdbGroup);
 
@@ -1999,7 +2015,75 @@ export class ChromosomeScene {
     }
   }
 
+  private buildScanWipeVisuals(): void {
+    const geo = new THREE.TorusGeometry(6.4, 0.09, 10, 64);
+    geo.rotateX(Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(geo, mat);
+    ring.visible = false;
+    ring.renderOrder = 42;
+    this.scanRing = ring;
+    this.outgoingScanGroup.visible = false;
+    this.chromosomeGroup.add(this.outgoingScanGroup, ring);
+  }
+
+  private finishScanWipe(): void {
+    this.clearGroup(this.outgoingScanGroup);
+    this.outgoingScanGroup.visible = false;
+    for (const g of this.scanDisposables.geometries) g.dispose();
+    for (const m of this.scanDisposables.materials) m.dispose();
+    this.scanDisposables = { geometries: [], materials: [] };
+    if (this.scanRing) this.scanRing.visible = false;
+    for (const r of this.records) {
+      if (r.material.clippingPlanes && r.material.clippingPlanes.length > 0) {
+        r.material.clippingPlanes = null;
+        r.material.needsUpdate = true;
+      }
+    }
+    if (this.scanWipeState) {
+      this.scanWipeState = null;
+      this.callbacks.onTransitionUpdate?.({ active: false, title: '', stage: '', progress: 0 });
+    }
+  }
+
+  private updateScanWipe(now: number): void {
+    const ws = this.scanWipeState;
+    if (!ws) return;
+    const raw = (now - ws.start) / Math.max(1, ws.duration);
+    const p = THREE.MathUtils.clamp(raw, 0, 1);
+    const eased = easeInOutCubic(p);
+    const yCut = THREE.MathUtils.lerp(ws.maxY, ws.minY, eased);
+    const worldYCut = yCut + this.chromosomeGroup.position.y;
+
+    // Outgoing shows region below worldYCut; incoming shows region above worldYCut (normal +Y => keep y >= worldYCut)
+    this.scanPlaneOut.set(new THREE.Vector3(0, -1, 0), worldYCut);
+    this.scanPlaneIn.set(new THREE.Vector3(0, 1, 0), -worldYCut);
+    if (this.scanRing) {
+      this.scanRing.visible = true;
+      this.scanRing.position.set(0, yCut, 0);
+      const pulse = 1 + Math.sin(p * Math.PI) * 0.08;
+      this.scanRing.scale.setScalar(pulse);
+    }
+
+    this.callbacks.onTransitionUpdate?.({
+      active: p < 1,
+      title: `Transformasi → ${ws.label}`,
+      stage: p < 0.85 ? 'Memindai tomografi kromatin…' : 'Sintesis visual selesai!',
+      progress: p,
+    });
+
+    if (p >= 1) {
+      this.finishScanWipe();
+    }
+  }
+
   private clearActiveTransition(): void {
+    this.finishScanWipe();
     if (!this.activeTransition) return;
     this.activeTransition = null;
     this.callbacks.onTransitionUpdate?.({ active: false, title: '', stage: '', progress: 0 });
@@ -2070,9 +2154,63 @@ export class ChromosomeScene {
 
   public setVisualMode(mode: VisualModeId): void {
     if (this.visualMode === mode) return;
+    const canWipe =
+      !this.clipPlaneState.enabled &&
+      this.comparePreset === 'off' &&
+      !this.customPdb &&
+      this.assemblyState === 'assembled' &&
+      this.records.length > 0;
+
+    this.finishScanWipe();
+    if (canWipe) {
+      // Snapshot current chromosome arms onto outgoingScanGroup with cloned geometry/materials
+      for (const r of this.records) {
+        if (r.partId === 'spindle') continue;
+        const gClone = r.mesh.geometry.clone();
+        const mClone = r.material.clone();
+        mClone.clippingPlanes = [this.scanPlaneOut];
+        mClone.needsUpdate = true;
+        const mesh = new THREE.Mesh(gClone, mClone);
+        mesh.position.copy(r.mesh.position);
+        mesh.rotation.copy(r.mesh.rotation);
+        mesh.scale.copy(r.mesh.scale);
+        this.outgoingScanGroup.add(mesh);
+        this.scanDisposables.geometries.push(gClone);
+        this.scanDisposables.materials.push(mClone);
+      }
+      this.outgoingScanGroup.visible = true;
+    }
+
     this.visualMode = mode;
-    this.clearActiveTransition();
+    if (this.activeTransition) {
+      this.activeTransition = null;
+    }
     this.rebuildModel();
+
+    if (canWipe) {
+      const label =
+        mode === 'sem'
+          ? 'SEM Kromatin'
+          : mode === 'fluorescent'
+            ? 'Fluorescent FISH'
+            : 'Hierarki Kondensin';
+      const maxY = this.getEffectivePLength() + 2.6;
+      const minY = -(this.getEffectiveQLength() + 2.4);
+      this.scanPlaneOut.set(new THREE.Vector3(0, -1, 0), maxY);
+      this.scanPlaneIn.set(new THREE.Vector3(0, 1, 0), -maxY);
+      for (const r of this.records) {
+        if (r.partId === 'spindle') continue;
+        r.material.clippingPlanes = [this.scanPlaneIn];
+        r.material.needsUpdate = true;
+      }
+      this.scanWipeState = {
+        start: performance.now(),
+        duration: this.prefersReducedMotion() ? 120 : 1250,
+        minY,
+        maxY,
+        label,
+      };
+    }
   }
 
   public setMorphology(morph: MorphologyId): void {
@@ -2080,6 +2218,7 @@ export class ChromosomeScene {
     this.morphology = morph;
     this.assemblyState = 'assembled';
     this.clearActiveTransition();
+    this.updateClipGuide();
     this.rebuildModel();
   }
 
@@ -2844,7 +2983,9 @@ export class ChromosomeScene {
       }
     }
 
-    if (this.activeTransition) {
+    if (this.scanWipeState) {
+      this.updateScanWipe(now);
+    } else if (this.activeTransition) {
       const p = Math.min(1, (now - this.activeTransition.start) / this.activeTransition.duration);
       const stage =
         this.activeTransition.title === 'Pemisahan Anafase'
@@ -3053,6 +3194,11 @@ export class ChromosomeScene {
     this.disposeModelResources();
     this.clearGroup(this.pdbGroup);
     this.clearGroup(this.clipGuideGroup);
+    this.finishScanWipe();
+    if (this.scanRing) {
+      this.scanRing.geometry.dispose();
+      (this.scanRing.material as THREE.Material).dispose();
+    }
     this.bgParticles?.geometry.dispose();
     this.bgParticleMat?.dispose();
     this.particleDotTex?.dispose();

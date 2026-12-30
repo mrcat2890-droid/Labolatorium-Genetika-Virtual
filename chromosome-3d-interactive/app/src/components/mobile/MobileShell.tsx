@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Expand, Eye, Microscope, RotateCcw, SlidersHorizontal, X, Zap } from 'lucide-react';
+import { Eye, Layers, SlidersHorizontal, Sparkles, X, Zap } from 'lucide-react';
+import { QUICK_INSPECTOR_COMPONENTS } from '../../data/chromosomeData';
 import type { LabDetailMode, RenderPipelineTier } from '../../three/renderTierConfig';
 import type {
   CameraControlMode,
@@ -22,6 +23,7 @@ import type {
   StructuralMutationId,
   VisualModeId,
 } from '../../types/chromosome';
+import type { ComparePresetId } from '../../utils/splitView';
 import { BiophysicsTab } from '../controls/BiophysicsTab';
 import { ExportTab } from '../controls/ExportTab';
 import { OpticsTab } from '../controls/OpticsTab';
@@ -31,6 +33,7 @@ import { MobileInspectorCard } from './MobileInspectorCard';
 
 type SheetDetent = 'closed' | 'half' | 'full';
 type SheetTab = 'structure' | 'biophysics' | 'optics' | 'export' | 'detail';
+type DockCategory = 'shape' | 'mode' | 'process';
 
 interface MobileShellProps {
   visualMode: VisualModeId;
@@ -67,11 +70,14 @@ interface MobileShellProps {
   isZenMode: boolean;
   onToggleZenMode: () => void;
   onSheetHeightChange: (fraction: number) => void;
+  onOpenTutorial: () => void;
   onSwitchToStudy: () => void;
   onSelectVisualMode: (mode: VisualModeId) => void;
   onSelectMorphology: (morph: MorphologyId) => void;
   onSelectMutation: (mut: StructuralMutationId) => void;
   onSelectFilter: (filter: FilterId) => void;
+  onSelectPartAndFocus: (partId: ChromosomePartId) => void;
+  onClearSelectedPart: () => void;
   onCyclePartFocus: (partId: ChromosomePartId) => void;
   onAnaphase: () => void;
   onExplode: () => void;
@@ -105,6 +111,8 @@ interface MobileShellProps {
   onChangeDofAperture: (v: number) => void;
   onChangeEnvReflection: (v: number) => void;
   colorblindMode: boolean;
+  comparePreset: ComparePresetId;
+  onChangeCompare: (preset: ComparePresetId) => void;
   onToggleColorblind: () => void;
   onOpenCompare: () => void;
   onCapturePng: (scale: 1 | 2) => string | null;
@@ -113,26 +121,20 @@ interface MobileShellProps {
 }
 
 /**
- * Compact Mode Lab mobile & tablet shell decomposed with MobileHeader & MobileInspectorCard
- * (1:1 structural parity with dna-3d-interactive/app/src/components/mobile/).
+ * Dedicated phone/tablet Mode Lab shell (1:1 parity with DNA 3D MobileShell.tsx):
+ * 1-Tap horizontal Quick-Strip + zero-backdrop floating mini-inspector + auto-collapse bottom sheet.
  */
 export const MobileShell: React.FC<MobileShellProps> = (props) => {
+  const [dockCat, setDockCat] = useState<DockCategory>('shape');
   const [detent, setDetent] = useState<SheetDetent>('closed');
   const [sheetTab, setSheetTab] = useState<SheetTab>('structure');
   const dragStartY = useRef<number | null>(null);
 
   useEffect(() => {
-    const frac = detent === 'full' ? 0.72 : detent === 'half' ? 0.44 : 0;
-    props.onSheetHeightChange(frac);
+    const frac = detent === 'full' ? 0.68 : detent === 'half' ? 0.42 : 0.10;
+    props.onSheetHeightChange(props.isZenMode ? 0 : frac);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detent]);
-
-  useEffect(() => {
-    if (props.selectedPart) {
-      setSheetTab('detail');
-      setDetent((d) => (d === 'closed' ? 'half' : d));
-    }
-  }, [props.selectedPart]);
+  }, [detent, props.isZenMode]);
 
   if (props.isZenMode) {
     return (
@@ -146,13 +148,23 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
     );
   }
 
-  const openTab = (tab: SheetTab) => {
+  const runWithAutoClear = (fn: () => void) => {
+    fn();
+    if (detent !== 'closed') setDetent('closed');
+  };
+
+  const openMenu = (tab: SheetTab = 'structure') => {
     if (detent !== 'closed' && sheetTab === tab) {
       setDetent('closed');
     } else {
       setSheetTab(tab);
       setDetent('half');
     }
+  };
+
+  const selectDock = (cat: DockCategory) => {
+    setDockCat(cat);
+    setDetent('closed');
   };
 
   const onTouchStart = (e: React.TouchEvent) => {
@@ -169,13 +181,191 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
   return (
     <>
       <MobileHeader
+        morphology={props.morphology}
         fps={props.perfStats.fps}
         colorblindMode={props.colorblindMode}
         onToggleColorblind={props.onToggleColorblind}
         onOpenCompare={props.onOpenCompare}
+        onOpenTutorial={props.onOpenTutorial}
         onSwitchToStudy={props.onSwitchToStudy}
         onToggleZenMode={props.onToggleZenMode}
       />
+
+      {/* Zero-Backdrop Floating Mini Inspector Card (never forces 44vh sheet on tap!) */}
+      {detent === 'closed' && props.selectedPart && (
+        <MobileInspectorCard
+          mode="floating"
+          morphology={props.morphology}
+          selectedPart={props.selectedPart}
+          onCycleNextPart={props.onCyclePartFocus}
+          onExpandDetail={() => {
+            setSheetTab('detail');
+            setDetent('half');
+          }}
+          onClose={props.onClearSelectedPart}
+        />
+      )}
+
+      {/* 1-Tap Horizontal Quick-Strip directly above the bottom dock */}
+      {detent === 'closed' && (
+        <div
+          role="toolbar"
+          aria-label="Aksi Cepat Kromosom"
+          className="fixed bottom-[64px] left-2 right-2 z-30 flex justify-center pointer-events-none"
+        >
+          <div className="flex items-center gap-1 overflow-x-auto thin-scroll max-w-sm w-full px-1.5 py-1 rounded-xl hud-surface-subtle pointer-events-auto whitespace-nowrap">
+            {dockCat === 'shape' && (
+              <>
+                {(
+                  [
+                    { id: 'metacentric', label: 'Meta' },
+                    { id: 'submetacentric', label: 'Sub' },
+                    { id: 'acrocentric', label: 'Akro' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => props.onSelectMorphology(m.id)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                      props.morphology === m.id ? 'bg-violet-600 text-white' : 'hud-card'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+                <span className="h-4 w-px bg-slate-400/30 shrink-0 mx-0.5" />
+                {(
+                  [
+                    { id: 'normal', label: 'Normal' },
+                    { id: 'del_5p', label: '5p−' },
+                    { id: 'inv_9', label: 'inv(9)' },
+                    { id: 'rob_14_21', label: 'rob' },
+                    { id: 't_9_22', label: 't(9;22)' },
+                  ] as const
+                ).map((mut) => (
+                  <button
+                    key={mut.id}
+                    type="button"
+                    onClick={() => props.onSelectMutation(mut.id)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                      props.mutation === mut.id ? 'bg-rose-600 text-white' : 'hud-card'
+                    }`}
+                  >
+                    {mut.label}
+                  </button>
+                ))}
+              </>
+            )}
+
+            {dockCat === 'mode' && (
+              <>
+                {(
+                  [
+                    { id: 'sem', label: 'SEM' },
+                    { id: 'fluorescent', label: 'FISH' },
+                    { id: 'hierarchical', label: 'Hierarki' },
+                  ] as const
+                ).map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => props.onSelectVisualMode(v.id)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                      props.visualMode === v.id ? 'bg-indigo-600 text-white' : 'hud-card'
+                    }`}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+                <span className="h-4 w-px bg-slate-400/30 shrink-0 mx-0.5" />
+                <button
+                  type="button"
+                  onClick={props.onToggleSpindle}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                    props.spindleVisible ? 'bg-sky-600 text-white' : 'hud-card'
+                  }`}
+                >
+                  Spindel
+                </button>
+                <button
+                  type="button"
+                  onClick={props.onToggleLabels}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                    props.labelsVisible ? 'bg-sky-600 text-white' : 'hud-card'
+                  }`}
+                >
+                  Label
+                </button>
+                <span className="h-4 w-px bg-slate-400/30 shrink-0 mx-0.5" />
+                {QUICK_INSPECTOR_COMPONENTS.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => props.onSelectPartAndFocus(item.key)}
+                    className={`px-1.5 py-1 rounded-lg text-[9.5px] font-bold shrink-0 flex items-center gap-1 cursor-pointer ${
+                      props.selectedPart === item.key ? 'bg-indigo-600 text-white' : 'hud-card'
+                    }`}
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    {item.code}
+                  </button>
+                ))}
+              </>
+            )}
+
+            {dockCat === 'process' && (
+              <>
+                {props.assemblyState === 'assembled' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={props.onAnaphase}
+                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-sky-600 text-white shrink-0 cursor-pointer"
+                    >
+                      Anafase
+                    </button>
+                    <button
+                      type="button"
+                      onClick={props.onExplode}
+                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-purple-600 text-white shrink-0 cursor-pointer"
+                    >
+                      Uraikan
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={props.onResetAssembly}
+                    className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 text-white shrink-0 cursor-pointer"
+                  >
+                    Satukan
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={props.onToggleAutoRotate}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                    props.autoRotate ? 'bg-indigo-600 text-white' : 'hud-card'
+                  }`}
+                >
+                  {props.autoRotate ? 'Pause' : 'Putar'}
+                </button>
+                <button
+                  type="button"
+                  onClick={props.onResetCamera}
+                  className="px-2 py-1 rounded-lg text-[10px] font-bold hud-card shrink-0 cursor-pointer"
+                >
+                  Reset
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {detent !== 'closed' && (
         <section
@@ -236,6 +426,7 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 morphology={props.morphology}
                 mutation={props.mutation}
                 filterId={props.filterId}
+                comparePreset={props.comparePreset}
                 customPdb={props.customPdb}
                 pdbLoading={props.pdbLoading}
                 pdbError={props.pdbError}
@@ -243,6 +434,7 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 onSelectMorphology={props.onSelectMorphology}
                 onSelectMutation={props.onSelectMutation}
                 onSelectFilter={props.onSelectFilter}
+                onChangeCompare={(p) => runWithAutoClear(() => props.onChangeCompare(p))}
                 onImportLocalFile={props.onImportLocalFile}
                 onFetchRcsb={props.onFetchRcsb}
                 onClearCustomPdb={props.onClearCustomPdb}
@@ -260,8 +452,8 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 measureMode={props.measureMode}
                 measureUnit={props.measureUnit}
                 measurementResult={props.measurementResult}
-                onAnaphase={props.onAnaphase}
-                onExplode={props.onExplode}
+                onAnaphase={() => runWithAutoClear(props.onAnaphase)}
+                onExplode={() => runWithAutoClear(props.onExplode)}
                 onResetAssembly={props.onResetAssembly}
                 onScrubAnaphase={props.onScrubAnaphase}
                 onToggleSpindle={props.onToggleSpindle}
@@ -324,6 +516,7 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
             )}
             {sheetTab === 'detail' && (
               <MobileInspectorCard
+                mode="sheet"
                 morphology={props.morphology}
                 selectedPart={props.selectedPart}
                 onCycleNextPart={props.onCyclePartFocus}
@@ -333,51 +526,44 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
         </section>
       )}
 
-      <nav className="fixed bottom-2 left-2 right-2 z-30 flex justify-center">
+      {/* 4-Category Thumb-Zone Bottom Dock */}
+      <nav aria-label="Navigasi Utama HP" className="fixed bottom-2 left-2 right-2 z-30 flex justify-center">
         <div className="hud-surface-subtle rounded-2xl p-1 flex items-center gap-1 w-full max-w-sm">
-          {props.assemblyState === 'assembled' ? (
-            <>
-              <button
-                type="button"
-                onClick={props.onAnaphase}
-                className="flex-1 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 cursor-pointer"
-              >
-                <Zap className="w-4 h-4 text-sky-400" /> Anafase
-              </button>
-              <button
-                type="button"
-                onClick={props.onExplode}
-                className="flex-1 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 cursor-pointer"
-              >
-                <Expand className="w-4 h-4 text-purple-400" /> Uraikan
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={props.onResetAssembly}
-              className="flex-1 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 cursor-pointer text-emerald-400"
-            >
-              <RotateCcw className="w-4 h-4" /> Satukan
-            </button>
-          )}
           <button
             type="button"
-            onClick={() => openTab('structure')}
+            onClick={() => selectDock('shape')}
             className={`flex-1 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 cursor-pointer ${
-              detent !== 'closed' && sheetTab !== 'detail' ? 'bg-indigo-600 text-white' : ''
+              detent === 'closed' && dockCat === 'shape' ? 'bg-indigo-600 text-white' : ''
             }`}
           >
-            <SlidersHorizontal className="w-4 h-4" /> Menu
+            <Layers className="w-4 h-4" /> Bentuk
           </button>
           <button
             type="button"
-            onClick={() => openTab('detail')}
+            onClick={() => selectDock('mode')}
             className={`flex-1 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 cursor-pointer ${
-              detent !== 'closed' && sheetTab === 'detail' ? 'bg-indigo-600 text-white' : ''
+              detent === 'closed' && dockCat === 'mode' ? 'bg-indigo-600 text-white' : ''
             }`}
           >
-            <Microscope className="w-4 h-4" /> Detail
+            <Sparkles className="w-4 h-4" /> Mode
+          </button>
+          <button
+            type="button"
+            onClick={() => selectDock('process')}
+            className={`flex-1 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 cursor-pointer ${
+              detent === 'closed' && dockCat === 'process' ? 'bg-indigo-600 text-white' : ''
+            }`}
+          >
+            <Zap className="w-4 h-4" /> Proses
+          </button>
+          <button
+            type="button"
+            onClick={() => openMenu(sheetTab === 'detail' ? 'structure' : sheetTab)}
+            className={`flex-1 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 cursor-pointer ${
+              detent !== 'closed' ? 'bg-indigo-600 text-white' : ''
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4" /> Menu
           </button>
         </div>
       </nav>
