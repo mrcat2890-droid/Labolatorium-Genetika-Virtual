@@ -123,3 +123,26 @@ export function computeStepCameraPose(
   }
   return null;
 }
+
+/**
+ * Computes a focus camera pose positioned on the outward radial face of the selected part
+ * (mirrors DNA 3D cameraController.ts focusOnWorldPoint).
+ */
+export function computeOutwardFocusPose(
+  worldTarget: THREE.Vector3,
+  modelCenterWorld: THREE.Vector3,
+  desiredDistance = 24,
+  perspectiveOffsetRad = 0.16,
+): CameraPose {
+  const radial = worldTarget.clone().sub(modelCenterWorld);
+  radial.y = 0;
+  const dist = Math.max(14, desiredDistance);
+  const baseTheta =
+    radial.lengthSq() > 0.25 ? Math.atan2(radial.x, radial.z) + perspectiveOffsetRad : 0.14;
+  const phi = Math.PI * 0.47;
+  const offset = new THREE.Vector3().setFromSpherical(new THREE.Spherical(dist, phi, baseTheta));
+  return {
+    target: worldTarget.clone(),
+    position: worldTarget.clone().add(offset),
+  };
+}

@@ -47,11 +47,12 @@ def build_chromatid_arm_looped():
 
     for i in range(stacks + 1):
         t = i / stacks
-        # Natural mitotic profile: narrowed near centromere (t=0), plump body, dome taper at tip (t=1)
-        if t < 0.14:
-            profile = 0.58 + 0.42 * math.sin((t / 0.14) * (math.pi / 2.0))
-        elif t > 0.88:
-            profile = 0.82 + 0.18 * math.cos(((t - 0.88) / 0.12) * (math.pi / 2.0))
+        # Smooth organic capsule taper so even ultra-short acrocentric p-arms round gracefully below NOR
+        if t < 0.16:
+            profile = 0.54 + 0.46 * math.sin((t / 0.16) * (math.pi / 2.0))
+        elif t > 0.78:
+            u_tip = (t - 0.78) / 0.22
+            profile = 0.56 + 0.44 * math.cos(u_tip * (math.pi / 2.0)) ** 0.85
         else:
             profile = 1.0
 

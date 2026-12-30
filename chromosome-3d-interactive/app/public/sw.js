@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chromosome-3d-v3.0.0-alpha.1';
+const CACHE_NAME = 'chromosome-3d-v3.0.0-alpha.2';
 // Keep Blender lab models/textures OUTSIDE CORE_ASSETS so Mode Belajar stays +0 KB on install.
 const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 

@@ -43,7 +43,11 @@ import {
   deformArmAlongCurve,
   loadBlenderCoreAssets,
 } from './blenderAssetLoader';
-import { computePresetCameraPose, computeStepCameraPose } from './cameraController';
+import {
+  computeOutwardFocusPose,
+  computePresetCameraPose,
+  computeStepCameraPose,
+} from './cameraController';
 import { createArmColorTexture, createChromatinMicroTextures } from './chromatinTextures';
 import { exportObjectToGlb, exportObjectToStl } from './exporters';
 import {
@@ -78,6 +82,7 @@ export interface ChromosomeSceneCallbacks {
   onTransitionUpdate?: (status: TransitionStatus) => void;
   onScaleBarUpdate?: (info: { label: string; widthPx: number }) => void;
   onPipelineChange?: (pipeline: RenderPipelineTier) => void;
+  onContextLost?: (lost: boolean) => void;
 }
 
 interface ManagedMeshRecord {
@@ -203,6 +208,12 @@ export class ChromosomeScene {
 
   // Groups
   private bokehGroup = new THREE.Group();
+  private bgParticles: THREE.Points | null = null;
+  private bgParticleMat: THREE.PointsMaterial | null = null;
+  private particleDotTex: THREE.CanvasTexture | null = null;
+  private studySkyDome: THREE.Mesh | null = null;
+  private studySkyTex: THREE.CanvasTexture | null = null;
+  private clipGuideGroup = new THREE.Group();
   private chromosomeGroup = new THREE.Group();
   private spindleGroup = new THREE.Group();
   private chromatid1Group = new THREE.Group();
@@ -239,7 +250,15 @@ export class ChromosomeScene {
   private currentDpr = 1;
   private fpsFrames = 0;
   private fpsLastEmit = 0;
+  private lowFpsAccumSec = 0;
+  private highFpsAccumSec = 0;
   private viewOffset = { x: 0, y: 0 };
+  private resizeObserver: ResizeObserver | null = null;
+  private pressedKeys = new Set<string>();
+  private bloomPulseBoost = 0;
+  private shakeTimer = 0;
+  private builderFlashColor: THREE.Color | null = null;
+  private builderFlashTimer = 0;
 
   // Accessibility & Dual Chromosome Split View (1 WebGLRenderer via setViewport/setScissor)
   private colorblindMode = false;
@@ -422,6 +441,8 @@ export class ChromosomeScene {
 
     this.buildAmbientBokeh();
     this.scene.add(this.bokehGroup);
+    this.buildStudySkyAndParticles();
+    this.buildClipGuide();
     this.pdbGroup.visible = false;
     this.scene.add(this.pdbGroup);
 
@@ -442,11 +463,197 @@ export class ChromosomeScene {
 
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.addEventListener('pointercancel', this.handlePointerCancel);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
+    this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost, false);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored, false);
+    window.addEventListener('keydown', this.handleNavKeyDown);
+    window.addEventListener('keyup', this.handleNavKeyUp);
     window.addEventListener('resize', this.handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.container);
+    }
 
     this.timer.connect(document);
     this.animate();
+  }
+
+  private prefersReducedMotion(): boolean {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  private buildStudySkyAndParticles(): void {
+    // 1. Soft daylight gradient dome for Mode Belajar (mirrors DNA 3D studySkyDome)
+    const skyCvs = document.createElement('canvas');
+    skyCvs.width = 256;
+    skyCvs.height = 256;
+    const sCtx = skyCvs.getContext('2d');
+    if (sCtx) {
+      const grad = sCtx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0.0, '#cfe0ff');
+      grad.addColorStop(0.42, '#e6eeff');
+      grad.addColorStop(0.75, '#f2f5ff');
+      grad.addColorStop(1.0, '#dde4f8');
+      sCtx.fillStyle = grad;
+      sCtx.fillRect(0, 0, 256, 256);
+      const glow = sCtx.createRadialGradient(148, 92, 6, 148, 92, 118);
+      glow.addColorStop(0.0, 'rgba(255,255,255,0.72)');
+      glow.addColorStop(1.0, 'rgba(255,255,255,0)');
+      sCtx.fillStyle = glow;
+      sCtx.fillRect(0, 0, 256, 256);
+    }
+    const skyTex = new THREE.CanvasTexture(skyCvs);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    this.studySkyTex = skyTex;
+    const skyGeo = new THREE.SphereGeometry(220, 24, 16);
+    const skyMat = new THREE.MeshBasicMaterial({
+      map: skyTex,
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: this.experienceMode === 'learn' ? 1 : 0,
+      depthWrite: false,
+      fog: false,
+    });
+    const dome = new THREE.Mesh(skyGeo, skyMat);
+    dome.renderOrder = -12;
+    this.studySkyDome = dome;
+    this.scene.add(dome);
+
+    // 2. Soft circular radial bokeh particle cloud (mirrors DNA 3D bgParticles)
+    const count = this.effectiveTier === 'low' ? 60 : this.effectiveTier === 'medium' ? 110 : 170;
+    const posArr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      posArr[i * 3] = (Math.random() - 0.5) * 115;
+      posArr[i * 3 + 1] = (Math.random() - 0.5) * 90;
+      posArr[i * 3 + 2] = -18 - Math.random() * 68;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    const dotCvs = document.createElement('canvas');
+    dotCvs.width = 64;
+    dotCvs.height = 64;
+    const dCtx = dotCvs.getContext('2d');
+    if (dCtx) {
+      const dg = dCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      dg.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+      dg.addColorStop(0.45, 'rgba(255,255,255,0.52)');
+      dg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      dCtx.fillStyle = dg;
+      dCtx.fillRect(0, 0, 64, 64);
+    }
+    const dotTex = new THREE.CanvasTexture(dotCvs);
+    this.particleDotTex = dotTex;
+    const pMat = new THREE.PointsMaterial({
+      color: this.experienceMode === 'learn' ? 0x6366f1 : 0x818cf8,
+      map: dotTex,
+      size: this.experienceMode === 'learn' ? 0.85 : 0.72,
+      transparent: true,
+      opacity: this.experienceMode === 'learn' ? 0.22 : 0.34,
+      blending: this.experienceMode === 'learn' ? THREE.NormalBlending : THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.bgParticleMat = pMat;
+    const pts = new THREE.Points(pGeo, pMat);
+    pts.renderOrder = -8;
+    this.bgParticles = pts;
+    this.scene.add(pts);
+  }
+
+  private buildClipGuide(): void {
+    this.clipGuideGroup.visible = false;
+    const size = 20;
+    const discGeo = new THREE.PlaneGeometry(size, size);
+    const discMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.08,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const disc = new THREE.Mesh(discGeo, discMat);
+    const hs = size * 0.5;
+    const borderGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-hs, -hs, 0),
+      new THREE.Vector3(hs, -hs, 0),
+      new THREE.Vector3(hs, hs, 0),
+      new THREE.Vector3(-hs, hs, 0),
+    ]);
+    const borderMat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.65,
+    });
+    const border = new THREE.LineLoop(borderGeo, borderMat);
+    this.clipGuideGroup.add(disc, border);
+    this.clipGuideGroup.renderOrder = 35;
+    this.scene.add(this.clipGuideGroup);
+  }
+
+  private updateClipGuide(): void {
+    if (!this.clipPlaneState.enabled) {
+      this.clipGuideGroup.visible = false;
+      return;
+    }
+    const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+    const maxSpan =
+      this.clipPlaneState.axis === 'y'
+        ? Math.max(cfg.pLength, cfg.qLength) + 2
+        : this.clipPlaneState.axis === 'x'
+          ? 8.5
+          : 3.5;
+    const d = this.clipPlaneState.offset * maxSpan;
+    this.clipGuideGroup.visible = true;
+    this.clipGuideGroup.position.set(0, 0, 0);
+    this.clipGuideGroup.rotation.set(0, 0, 0);
+    if (this.clipPlaneState.axis === 'x') {
+      this.clipGuideGroup.position.x = d;
+      this.clipGuideGroup.rotation.y = Math.PI / 2;
+    } else if (this.clipPlaneState.axis === 'y') {
+      this.clipGuideGroup.position.y = d;
+      this.clipGuideGroup.rotation.x = Math.PI / 2;
+    } else {
+      this.clipGuideGroup.position.z = d;
+    }
+  }
+
+  private handleContextLost = (e: Event): void => {
+    e.preventDefault();
+    this.callbacks.onContextLost?.(true);
+  };
+
+  private handleContextRestored = (): void => {
+    this.callbacks.onContextLost?.(false);
+    this.rebuildModel();
+  };
+
+  private handleContextMenu = (e: MouseEvent): void => {
+    e.preventDefault();
+  };
+
+  private handlePointerCancel = (): void => {
+    this.pointerDownPos = { x: 0, y: 0, time: 0 };
+  };
+
+  private handleNavKeyDown = (e: KeyboardEvent): void => {
+    const tag = (document.activeElement as HTMLElement | null)?.tagName.toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(e.code)) {
+      this.pressedKeys.add(e.code);
+    }
+  };
+
+  private handleNavKeyUp = (e: KeyboardEvent): void => {
+    this.pressedKeys.delete(e.code);
+  };
+
+  public triggerBuilderFeedback(ok: boolean): void {
+    this.shakeTimer = ok ? 0 : 0.36;
+    this.builderFlashTimer = 0.42;
+    this.builderFlashColor = new THREE.Color(ok ? 0x10b981 : 0xef4444);
+    if (ok) this.bloomPulseBoost = Math.max(this.bloomPulseBoost, 0.22);
   }
 
   private buildAmbientBokeh(): void {
@@ -581,6 +788,7 @@ export class ChromosomeScene {
       this.clipPlane.set(normal, (state.flipped ? -1 : 1) * state.offset * maxSpan);
       this.renderer.clippingPlanes = [this.clipPlane];
     }
+    this.updateClipGuide();
     // Render double-sided cross sections so sliced arms look solid instead of hollow shells
     for (const r of this.records) {
       if (r.partId === 'parm' || r.partId === 'qarm') {
@@ -854,6 +1062,7 @@ export class ChromosomeScene {
     }
 
     this.callbacks.onSelectPart(hit.partId);
+    this.bloomPulseBoost = Math.max(this.bloomPulseBoost, 0.16);
     const s0 = hit.mesh.scale.clone();
     const s1 = s0.clone().multiplyScalar(1.14);
     this.animateVector(hit.mesh.scale, s1, 140, easeOutBack, () => {
@@ -1890,9 +2099,13 @@ export class ChromosomeScene {
     }
     const targetWorld = anchor.clone();
     this.chromosomeGroup.localToWorld(targetWorld);
-    const camDest = targetWorld.clone().add(new THREE.Vector3(0, 1.5, 24));
-    this.animateVector(this.controls.target, targetWorld, 650, easeInOutCubic);
-    this.animateVector(this.camera.position, camDest, 650, easeInOutCubic);
+    const centerWorld = new THREE.Vector3();
+    this.chromosomeGroup.getWorldPosition(centerWorld);
+    const pose = computeOutwardFocusPose(targetWorld, centerWorld, 24);
+    const dur = this.prefersReducedMotion() ? 120 : 620;
+    this.bloomPulseBoost = Math.max(this.bloomPulseBoost, 0.18);
+    this.animateVector(this.controls.target, pose.target, dur, easeInOutCubic);
+    this.animateVector(this.camera.position, pose.position, dur, easeInOutCubic);
   }
 
   public setColorblindMode(enabled: boolean): void {
@@ -2473,6 +2686,27 @@ export class ChromosomeScene {
       this.scene.fog.density = 0.0038 + blend * 0.0022;
     }
 
+    if (this.studySkyDome) {
+      const skyMat = this.studySkyDome.material as THREE.MeshBasicMaterial;
+      const studyAlpha = 1 - blend;
+      this.studySkyDome.visible = studyAlpha > 0.01;
+      skyMat.opacity = studyAlpha;
+    }
+
+    if (this.bgParticleMat) {
+      const nextBlend = blend > 0.45 ? THREE.AdditiveBlending : THREE.NormalBlending;
+      this.bgParticleMat.color.lerpColors(
+        new THREE.Color(0x6366f1),
+        new THREE.Color(0x818cf8),
+        blend,
+      );
+      this.bgParticleMat.opacity = 0.22 + blend * 0.14;
+      if (this.bgParticleMat.blending !== nextBlend) {
+        this.bgParticleMat.blending = nextBlend;
+        this.bgParticleMat.needsUpdate = true;
+      }
+    }
+
     this.bokehGroup.visible = blend > 0.25;
     for (const child of this.bokehGroup.children) {
       const m = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
@@ -2579,8 +2813,29 @@ export class ChromosomeScene {
     const now = performance.now();
 
     if (Math.abs(this.themeBlend - this.targetThemeBlend) > 0.004) {
-      this.themeBlend += (this.targetThemeBlend - this.themeBlend) * Math.min(1, dt * 6);
+      const speed = this.prefersReducedMotion() ? 22 : 6;
+      this.themeBlend += (this.targetThemeBlend - this.themeBlend) * Math.min(1, dt * speed);
       this.applyThemeVisuals(this.themeBlend);
+    }
+
+    // Smooth bloom decay + selection pulse boost (suppresses glare on bright Mode Belajar theme!)
+    if (this.bloomPulseBoost > 0.002) this.bloomPulseBoost *= 0.90;
+    else this.bloomPulseBoost = 0;
+    if (this.bloomPass) {
+      const bloomScale = Math.pow(this.themeBlend, 2.2);
+      this.bloomPass.enabled = this.bloomEnabled && this.themeBlend > 0.08;
+      this.bloomPass.strength = (this.bloomStrength + this.bloomPulseBoost) * bloomScale;
+      this.bloomPass.threshold = THREE.MathUtils.lerp(1.0, this.bloomThreshold, this.themeBlend);
+    }
+
+    // Continuous WASD/QE keyboard navigation (mirrors DNA 3D DnaEngine.ts)
+    if (this.pressedKeys.size > 0) {
+      if (this.pressedKeys.has('KeyA')) this.stepCamera('rotate_left');
+      if (this.pressedKeys.has('KeyD')) this.stepCamera('rotate_right');
+      if (this.pressedKeys.has('KeyW')) this.stepCamera('rotate_up');
+      if (this.pressedKeys.has('KeyS')) this.stepCamera('rotate_down');
+      if (this.pressedKeys.has('KeyQ')) this.stepCamera('pan_up');
+      if (this.pressedKeys.has('KeyE')) this.stepCamera('pan_down');
     }
 
     for (let i = this.tweens.length - 1; i >= 0; i--) {
@@ -2617,10 +2872,34 @@ export class ChromosomeScene {
       }
     }
 
-    if (this.thermalActive) {
+    if (this.thermalActive && !this.prefersReducedMotion()) {
       this.chromosomeGroup.position.y = Math.sin(t * 1.15) * 0.35;
       this.chromosomeGroup.rotation.x = Math.sin(t * 0.72) * 0.025;
       this.spindleGroup.position.y = this.chromosomeGroup.position.y;
+    }
+
+    // Mini-game 3D feedback: lateral shake & subtle red/green emissive pulse
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      const decay = this.shakeTimer / 0.36;
+      this.chromosomeGroup.position.x = Math.sin(t * 58) * 0.85 * decay;
+      if (this.shakeTimer === 0) this.chromosomeGroup.position.x = 0;
+    }
+    if (this.builderFlashTimer > 0 && this.builderFlashColor) {
+      this.builderFlashTimer = Math.max(0, this.builderFlashTimer - dt);
+      const amt = this.builderFlashTimer / 0.42;
+      for (const r of this.records) {
+        if ((r.partId === 'parm' || r.partId === 'qarm') && 'emissiveIntensity' in r.material) {
+          r.material.emissiveIntensity = r.baseEmissiveIntensity + amt * 0.48;
+        }
+      }
+      if (this.builderFlashTimer === 0) {
+        this.applyFilter(this.activeFilter);
+      }
+    }
+
+    if (this.bgParticles) {
+      this.bgParticles.rotation.y = t * 0.015;
     }
 
     if (this.bokehGroup.visible) {
@@ -2723,19 +3002,32 @@ export class ChromosomeScene {
         deviceFormFactor: this.autoDevice.formFactor,
       });
 
-      // Gentle adaptive DPR scaling when Auto mode is active
+      // Hysteresis-buffered adaptive DPR scaling (avoids flicker on momentary dips)
       if (this.qualitySetting === 'auto') {
         const profile = QUALITY_PROFILES[this.effectiveTier];
-        if (fps < 32 && this.currentDpr > profile.minDpr) {
-          this.currentDpr = Math.max(profile.minDpr, Number((this.currentDpr - 0.15).toFixed(2)));
-          this.renderer.setPixelRatio(this.currentDpr);
+        if (fps < 30 && this.currentDpr > profile.minDpr) {
+          this.lowFpsAccumSec += 1.0;
+          this.highFpsAccumSec = 0;
+          if (this.lowFpsAccumSec >= 3.5) {
+            this.currentDpr = Math.max(profile.minDpr, Number((this.currentDpr - 0.15).toFixed(2)));
+            this.renderer.setPixelRatio(this.currentDpr);
+            this.lowFpsAccumSec = 0;
+          }
         } else if (fps > 55 && this.currentDpr < Math.min(window.devicePixelRatio || 1, profile.maxDpr)) {
-          this.currentDpr = Math.min(
-            window.devicePixelRatio || 1,
-            profile.maxDpr,
-            Number((this.currentDpr + 0.1).toFixed(2)),
-          );
-          this.renderer.setPixelRatio(this.currentDpr);
+          this.highFpsAccumSec += 1.0;
+          this.lowFpsAccumSec = 0;
+          if (this.highFpsAccumSec >= 3.5) {
+            this.currentDpr = Math.min(
+              window.devicePixelRatio || 1,
+              profile.maxDpr,
+              Number((this.currentDpr + 0.1).toFixed(2)),
+            );
+            this.renderer.setPixelRatio(this.currentDpr);
+            this.highFpsAccumSec = 0;
+          }
+        } else {
+          this.lowFpsAccumSec = 0;
+          this.highFpsAccumSec = 0;
         }
       }
 
@@ -2749,10 +3041,24 @@ export class ChromosomeScene {
     cancelAnimationFrame(this.rafId);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.removeEventListener('pointercancel', this.handlePointerCancel);
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
+    window.removeEventListener('keydown', this.handleNavKeyDown);
+    window.removeEventListener('keyup', this.handleNavKeyUp);
     window.removeEventListener('resize', this.handleResize);
+    this.resizeObserver?.disconnect();
     this.disposeModelResources();
     this.clearGroup(this.pdbGroup);
+    this.clearGroup(this.clipGuideGroup);
+    this.bgParticles?.geometry.dispose();
+    this.bgParticleMat?.dispose();
+    this.particleDotTex?.dispose();
+    this.studySkyDome?.geometry.dispose();
+    (this.studySkyDome?.material as THREE.Material | undefined)?.dispose();
+    this.studySkyTex?.dispose();
     this.clearCompareResources();
     this.microBumpMap.dispose();
     this.microRoughnessMap.dispose();

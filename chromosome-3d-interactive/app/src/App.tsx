@@ -109,6 +109,7 @@ export function App() {
   const [anaphaseProgress, setAnaphaseProgress] = useState<number>(0);
   const [filterId, setFilterId] = useState<FilterId>('all');
   const [selectedPart, setSelectedPart] = useState<ChromosomePartId | null>(null);
+  const [contextLost, setContextLost] = useState<boolean>(false);
   const [highlightedBand, setHighlightedBand] = useState<string | null>(null);
 
   // Quality, Post-Processing & Optics
@@ -216,6 +217,7 @@ export function App() {
         });
       } else if (e.key === '1') {
         setMorphology('metacentric');
+        setSelectedPart((p) => (p === 'satellite' ? null : p));
         setAssemblyState('assembled');
         setAnaphaseProgress(0);
         setHighlightedBand(null);
@@ -223,6 +225,7 @@ export function App() {
         sceneRef.current?.setMorphology('metacentric');
       } else if (e.key === '2') {
         setMorphology('submetacentric');
+        setSelectedPart((p) => (p === 'satellite' ? null : p));
         setAssemblyState('assembled');
         setAnaphaseProgress(0);
         setHighlightedBand(null);
@@ -296,6 +299,7 @@ export function App() {
         onTransitionUpdate: (st) => transitionUpdaterRef.current?.(st),
         onScaleBarUpdate: setScaleBar,
         onPipelineChange: setActivePipeline,
+        onContextLost: setContextLost,
       },
       sharedUrl.mode ?? initialModeConfig.mode,
     );
@@ -421,6 +425,9 @@ export function App() {
 
   const handleMorphology = useCallback((morph: MorphologyId) => {
     setMorphology(morph);
+    if (morph !== 'acrocentric') {
+      setSelectedPart((p) => (p === 'satellite' ? null : p));
+    }
     setAssemblyState('assembled');
     setAnaphaseProgress(0);
     setHighlightedBand(null);
@@ -432,6 +439,9 @@ export function App() {
     const targetMorph = STRUCTURAL_MUTATIONS[mut].targetMorphology;
     setMutation(mut);
     setMorphology(targetMorph);
+    if (targetMorph !== 'acrocentric' || mut === 'rob_14_21') {
+      setSelectedPart((p) => (p === 'satellite' ? null : p));
+    }
     setAssemblyState('assembled');
     setAnaphaseProgress(0);
     setHighlightedBand(null);
@@ -669,7 +679,11 @@ export function App() {
       className={`app-shell ${isStudy ? 'theme-study' : 'theme-lab'}`}
       data-glass={isStudy ? glassTier : undefined}
     >
-      <ChromosomeCanvas hostRef={canvasHostRef} onDropFile={handleImportLocalFile} />
+      <ChromosomeCanvas
+        hostRef={canvasHostRef}
+        contextLost={contextLost}
+        onDropFile={handleImportLocalFile}
+      />
 
       <AnnotationsOverlay
         visible={

@@ -3,7 +3,7 @@
   "blender": "5.2.3 LTS",
   "suite": "Paket A \u2014 Chromosome Core HD",
   "totalRawBytes": 312556,
-  "totalGzipBytes": 146021,
+  "totalGzipBytes": 145881,
   "assets": [
     {
       "file": "chromatid_arm_looped_hd.glb",
@@ -22,13 +22,13 @@
         1.0,
         1.1086
       ],
-      "sha256": "2895e790c0c4",
+      "sha256": "192eea29ecd7",
       "ao": {
-        "min": 0.547514670783033,
+        "min": 0.5475146698836415,
         "max": 1.0
       },
       "key": "chromatid_arm_looped_hd",
-      "gzipBytes": 40781
+      "gzipBytes": 40627
     },
     {
       "file": "centromere_cohesin_ring_hd.glb",
@@ -47,13 +47,13 @@
         1.2715,
         1.1515
       ],
-      "sha256": "c0935544f720",
+      "sha256": "831ec8b457fe",
       "ao": {
         "min": 0.4511446660098045,
         "max": 1.0
       },
       "key": "centromere_cohesin_ring_hd",
-      "gzipBytes": 27565
+      "gzipBytes": 27560
     },
     {
       "file": "kinetochore_trilaminar_hd.glb",
@@ -72,13 +72,13 @@
         0.8259,
         0.832
       ],
-      "sha256": "5e4a8c137543",
+      "sha256": "051f78199033",
       "ao": {
         "min": 0.4636706198205551,
         "max": 1.0
       },
       "key": "kinetochore_trilaminar_hd",
-      "gzipBytes": 16019
+      "gzipBytes": 16020
     },
     {
       "file": "telomere_tloop_cap_hd.glb",
@@ -122,13 +122,13 @@
         2.4176,
         0.5471
       ],
-      "sha256": "8af9d690a015",
+      "sha256": "f7b8d3686340",
       "ao": {
         "min": 0.46043096416620544,
         "max": 1.0
       },
       "key": "nor_satellite_stalk_hd",
-      "gzipBytes": 28168
+      "gzipBytes": 28186
     }
   ]
 }

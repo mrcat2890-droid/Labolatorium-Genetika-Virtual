@@ -1,5 +1,10 @@
 # CHANGELOG — `KROMO-LAB 3D` (`chromosome-3d-interactive`)
 
+## `v3.0.0-alpha.2` (2026-12-30) — Parity Plan Sub-Fase P1 (Reliabilitas WebGL & Mekanika 3D)
+- **Pemulihan & Keandalan GPU (`ChromosomeCanvas.tsx`, `ChromosomeScene.ts`):** handler `webglcontextlost`/`webglcontextrestored` + overlay pemulihan, `ResizeObserver`, dukungan `prefers-reduced-motion`, dan hysteresis penyesuaian DPR (`3.5s`).
+- **Mekanika 3D 1:1 `dna-3d-interactive`:** bidang panduan visual **`clipGuideGroup`** saat `ClipPlane` aktif, kubah langit gradien **`studySkyDome`** + *bloom decay* (`themeBlend^2.2`), partikel bokeh halus radial (`THREE.Points`), fokus kamera **`computeOutwardFocusPose`** menghadap sisi luar + `bloomPulseBoost`, navigasi kontinu **`WASD/QE`**, guard `pointercancel`/`contextmenu`, serta hook `triggerBuilderFeedback(ok)` untuk *shake/pulse* mini-game.
+- **Poles B1:** profil ujung *dome taper* `chromatid_arm_looped_hd.glb` dihaluskan (`40.6 KB` gz) agar p-arm Akrosentris membulat mulus di bawah tangkai NOR, serta auto-reset seleksi `NOR` saat pindah ke `Metasentris`/`Submetasentris`. Cache `sw.js` naik ke `chromosome-3d-v3.0.0-alpha.2`.
+
 ## `v3.0.0-alpha.1` (2026-12-30) — Blender `5.2.3 LTS` Fase B1 (`Paket A` + Dual-Pipeline)
 - **Pipeline Blender `5.2.3 LTS` Headless (`scripts/blender/common_bmesh.py`, `build_chromosome_core_assets.py`):** skrip `"build:blender"` menghasilkan **5 aset HD `.GLB` bebas Draco** (`142.6 KB` gzip total, `312 KB` raw) dengan *hemisphere cavity AO* (`BVHTree.ray_cast()` → `COLOR_0`):
   - `chromatid_arm_looped_hd.glb` (`2,580` tris, `40.8 KB` gz — ditekuk dinamis mengikuti `CatmullRomCurve3` & tetap mendukung `G-bands`, `del/inv/rob/t`, dan anafase)

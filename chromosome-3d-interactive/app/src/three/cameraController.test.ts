@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { computePresetCameraPose, computeStepCameraPose } from './cameraController.ts';
+import {
+  computeOutwardFocusPose,
+  computePresetCameraPose,
+  computeStepCameraPose,
+} from './cameraController.ts';
 
 test('computePresetCameraPose generates distinct front, side, and top views', () => {
   const f = computePresetCameraPose('front', 50, -1);
@@ -39,4 +43,17 @@ test('computeStepCameraPose zooms within bounds and rotates safely', () => {
 
   const rd = computeStepCameraPose('rotate_down', cur, target, 14, 160);
   assert.ok(rd && rd.position.y < 0);
+});
+
+test('computeOutwardFocusPose orients camera on the outward radial face of the part', () => {
+  const center = new THREE.Vector3(0, 0, 0);
+  const rightPart = new THREE.Vector3(6, 1, 0);
+  const leftPart = new THREE.Vector3(-6, 1, 0);
+
+  const poseR = computeOutwardFocusPose(rightPart, center, 24);
+  const poseL = computeOutwardFocusPose(leftPart, center, 24);
+
+  assert.ok(poseR.position.x > rightPart.x);
+  assert.ok(poseL.position.x < leftPart.x);
+  assert.ok(Math.abs(poseR.position.distanceTo(rightPart) - 24) < 0.01);
 });
