@@ -88,10 +88,10 @@ Sebelum pemodelan, seluruh proporsi & struktur diselaraskan dengan **`ISCN 2020`
 ## 5. Tahapan Eksekusi (5 Fase B1–B5)
 
 ### Fase B1 — Pipeline Blender, `renderTierConfig.ts` & Aset Inti (`Paket A`)
-- [ ] Buat `scripts/blender/common_bmesh.py` (konversi Y-up ↔ Z-up, *BVHTree hemisphere AO* → `COLOR_0`, validasi *bounding box*, ekspor `.glb` tanpa Draco) & tambahkan `"build:blender"` di `package.json`.
-- [ ] Buat `scripts/blender/build_chromosome_core_assets.py` → hasilkan `5` GLB **Paket A** + `manifest.json`.
-- [ ] Buat `src/scene/renderTierConfig.ts` + `src/scene/blenderAssetLoader.ts` (*lazy-load*, cache memori, fallback prosedural) + unit test.
-- [ ] Verifikasi Chrome DevTools `1440×900`: Mode Belajar `0` GLB, Mode Lab `5/5` GLB `200 OK`, toggle `Auto / Three.js / Blender HD` tanpa request ulang, `0/0/0`.
+- [x] Buat `scripts/blender/common_bmesh.py` (konversi Y-up ↔ Z-up, *BVHTree hemisphere AO* → `COLOR_0`, validasi *bounding box*, ekspor `.glb` tanpa Draco) & tambahkan `"build:blender"` di `package.json`.
+- [x] Buat `scripts/blender/build_chromosome_core_assets.py` → hasilkan `5` GLB **Paket A** + `manifest.json` (`142.6 KB` gz).
+- [x] Buat `src/three/renderTierConfig.ts` + `src/three/blenderAssetLoader.ts` (*lazy-load*, cache memori, fallback prosedural) + unit test.
+- [x] Verifikasi Chrome DevTools `1440×900`: Mode Belajar `0` GLB, Mode Lab `5/5` GLB `200 OK`, toggle `Auto / Three.js / Blender HD` tanpa request ulang, `0/0/0`.
 
 ### Fase B2 — Studio HDR, 6 Peta PBR Seamless & Kalibrasi `Cavity AO` (`Paket C`)
 - [ ] Buat `scripts/blender/generate_chromosome_textures.py` (`numpy` + `PIL`) → `karyo_lab_studio.hdr` & 6 peta PBR seamless.

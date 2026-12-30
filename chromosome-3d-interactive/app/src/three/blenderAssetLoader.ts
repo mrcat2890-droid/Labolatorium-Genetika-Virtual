@@ -1,0 +1,137 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+export interface BlenderChromosomeCoreAssets {
+  armLooped: THREE.BufferGeometry;
+  cohesinRing: THREE.BufferGeometry;
+  kinetochoreTrilaminar: THREE.BufferGeometry;
+  telomereTloop: THREE.BufferGeometry;
+  norSatellite: THREE.BufferGeometry;
+}
+
+const MODEL_BASE = './models/lab';
+
+let cachedCore: BlenderChromosomeCoreAssets | null = null;
+let inflightCore: Promise<BlenderChromosomeCoreAssets | null> | null = null;
+
+function extractPrimaryGeometry(scene: THREE.Group, key: string): THREE.BufferGeometry {
+  let found: THREE.BufferGeometry | null = null;
+  scene.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    if (!found && mesh.geometry.attributes.position?.count > 0) {
+      found = mesh.geometry;
+      if (!found.attributes.normal) {
+        found.computeVertexNormals();
+      }
+      found.userData.blenderKey = key;
+    }
+    if (Array.isArray(mesh.material)) {
+      mesh.material.forEach((m) => m.dispose());
+    } else if (mesh.material) {
+      mesh.material.dispose();
+    }
+  });
+  if (!found) {
+    throw new Error(`Missing mesh geometry inside Blender GLB: ${key}`);
+  }
+  return found;
+}
+
+function loadGlbGeo(loader: GLTFLoader, filename: string, key: string): Promise<THREE.BufferGeometry> {
+  return new Promise((resolve, reject) => {
+    loader.load(
+      `${MODEL_BASE}/${filename}`,
+      (gltf) => {
+        try {
+          resolve(extractPrimaryGeometry(gltf.scene, key));
+        } catch (err) {
+          reject(err);
+        }
+      },
+      undefined,
+      (err) => reject(err),
+    );
+  });
+}
+
+/**
+ * Lazy-loads the 5 Blender 5.2.3 LTS Paket A GLB assets once and caches them in memory.
+ * Falls back gracefully to null if offline or missing so Three.js procedural geometry stays active.
+ */
+export function loadBlenderCoreAssets(): Promise<BlenderChromosomeCoreAssets | null> {
+  if (cachedCore) return Promise.resolve(cachedCore);
+  if (inflightCore) return inflightCore;
+
+  const loader = new GLTFLoader();
+  inflightCore = Promise.all([
+    loadGlbGeo(loader, 'chromatid_arm_looped_hd.glb', 'chromatid_arm_looped_hd'),
+    loadGlbGeo(loader, 'centromere_cohesin_ring_hd.glb', 'centromere_cohesin_ring_hd'),
+    loadGlbGeo(loader, 'kinetochore_trilaminar_hd.glb', 'kinetochore_trilaminar_hd'),
+    loadGlbGeo(loader, 'telomere_tloop_cap_hd.glb', 'telomere_tloop_cap_hd'),
+    loadGlbGeo(loader, 'nor_satellite_stalk_hd.glb', 'nor_satellite_stalk_hd'),
+  ])
+    .then(([armLooped, cohesinRing, kinetochoreTrilaminar, telomereTloop, norSatellite]) => {
+      cachedCore = {
+        armLooped,
+        cohesinRing,
+        kinetochoreTrilaminar,
+        telomereTloop,
+        norSatellite,
+      };
+      return cachedCore;
+    })
+    .catch(() => {
+      inflightCore = null;
+      return null;
+    });
+
+  return inflightCore;
+}
+
+/**
+ * Bends a unit straight Blender chromatin-loop arm (Y in [0, 1], base radius ≈ 1.0)
+ * along an arbitrary CatmullRomCurve3 while preserving UVs and baked BVHTree COLOR_0 AO.
+ */
+export function deformArmAlongCurve(
+  templateGeo: THREE.BufferGeometry,
+  curve: THREE.CatmullRomCurve3,
+  baseRadius: number,
+  isHierarchical: boolean,
+): THREE.BufferGeometry {
+  const geo = templateGeo.clone();
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const samples = 64;
+  const frames = curve.computeFrenetFrames(samples, false);
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const b = new THREE.Vector3();
+
+  // Dampen relief slightly in translucent Hierarchical mode so internal condensin loops read cleanly
+  const reliefScale = isHierarchical ? baseRadius * 0.96 : baseRadius;
+
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i);
+    const ly = pos.getY(i);
+    const lz = pos.getZ(i);
+    const t = THREE.MathUtils.clamp(ly, 0, 1);
+    const fIdx = Math.min(samples, Math.round(t * samples));
+
+    curve.getPointAt(t, p);
+    n.copy(frames.normals[fIdx]);
+    b.copy(frames.binormals[fIdx]);
+
+    const rx = lx * reliefScale;
+    const rz = lz * reliefScale;
+    pos.setXYZ(
+      i,
+      p.x + rx * n.x + rz * b.x,
+      p.y + rx * n.y + rz * b.y,
+      p.z + rx * n.z + rz * b.z,
+    );
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}

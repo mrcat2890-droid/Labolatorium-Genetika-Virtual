@@ -10,10 +10,12 @@ import {
   Palette,
   SlidersHorizontal,
 } from 'lucide-react';
+import type { RenderPipelineTier } from '../three/renderTierConfig';
 import type { ExperienceMode } from '../types/chromosome';
 
 interface HeaderProps {
   experienceMode: ExperienceMode;
+  activePipeline?: RenderPipelineTier;
   fps: number;
   gateOpen: boolean;
   controlsOpen: boolean;
@@ -35,6 +37,7 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   experienceMode,
+  activePipeline = 'three_procedural',
   fps,
   gateOpen,
   controlsOpen,
@@ -85,8 +88,16 @@ export const Header: React.FC<HeaderProps> = ({
                   {fps} FPS
                 </span>
               )}
-              <span className="hidden md:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-400">
-                {isStudy ? 'BELAJAR' : 'THREE.JS'}
+              <span
+                className={`hidden md:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                  isStudy
+                    ? 'bg-indigo-500/20 text-indigo-700'
+                    : activePipeline === 'blender_hd'
+                      ? 'bg-amber-500/25 text-amber-300 border border-amber-400/40'
+                      : 'bg-indigo-500/20 text-indigo-300'
+                }`}
+              >
+                {isStudy ? 'BELAJAR' : activePipeline === 'blender_hd' ? 'BLENDER HD' : 'THREE.JS'}
               </span>
             </div>
             <p className="text-[10px] hud-muted truncate hidden sm:block">

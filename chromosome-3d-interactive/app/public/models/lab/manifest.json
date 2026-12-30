@@ -1,0 +1,134 @@
+{
+  "version": "3.0.0-alpha.1",
+  "blender": "5.2.3 LTS",
+  "suite": "Paket A \u2014 Chromosome Core HD",
+  "totalRawBytes": 312556,
+  "totalGzipBytes": 146021,
+  "assets": [
+    {
+      "file": "chromatid_arm_looped_hd.glb",
+      "bytes": 74772,
+      "tris": 2580,
+      "submeshes": [
+        "chromatid_arm_looped"
+      ],
+      "bboxThreeMin": [
+        -1.1622,
+        0.0,
+        -1.1611
+      ],
+      "bboxThreeMax": [
+        1.1413,
+        1.0,
+        1.1086
+      ],
+      "sha256": "2895e790c0c4",
+      "ao": {
+        "min": 0.547514670783033,
+        "max": 1.0
+      },
+      "key": "chromatid_arm_looped_hd",
+      "gzipBytes": 40781
+    },
+    {
+      "file": "centromere_cohesin_ring_hd.glb",
+      "bytes": 53108,
+      "tris": 1896,
+      "submeshes": [
+        "centromere_cohesin_ring"
+      ],
+      "bboxThreeMin": [
+        -0.2379,
+        -1.2715,
+        -1.1484
+      ],
+      "bboxThreeMax": [
+        0.2366,
+        1.2715,
+        1.1515
+      ],
+      "sha256": "c0935544f720",
+      "ao": {
+        "min": 0.4511446660098045,
+        "max": 1.0
+      },
+      "key": "centromere_cohesin_ring_hd",
+      "gzipBytes": 27565
+    },
+    {
+      "file": "kinetochore_trilaminar_hd.glb",
+      "bytes": 51156,
+      "tris": 1344,
+      "submeshes": [
+        "kinetochore_trilaminar"
+      ],
+      "bboxThreeMin": [
+        -0.01,
+        -0.8259,
+        -0.832
+      ],
+      "bboxThreeMax": [
+        0.693,
+        0.8259,
+        0.832
+      ],
+      "sha256": "5e4a8c137543",
+      "ao": {
+        "min": 0.4636706198205551,
+        "max": 1.0
+      },
+      "key": "kinetochore_trilaminar_hd",
+      "gzipBytes": 16019
+    },
+    {
+      "file": "telomere_tloop_cap_hd.glb",
+      "bytes": 61724,
+      "tris": 2180,
+      "submeshes": [
+        "telomere_tloop_cap"
+      ],
+      "bboxThreeMin": [
+        -1.07,
+        -0.284,
+        -1.01
+      ],
+      "bboxThreeMax": [
+        1.07,
+        0.8509,
+        1.01
+      ],
+      "sha256": "016ea7a19e0d",
+      "ao": {
+        "min": 0.4605316375302391,
+        "max": 1.0
+      },
+      "key": "telomere_tloop_cap_hd",
+      "gzipBytes": 33488
+    },
+    {
+      "file": "nor_satellite_stalk_hd.glb",
+      "bytes": 71796,
+      "tris": 2532,
+      "submeshes": [
+        "nor_satellite_stalk"
+      ],
+      "bboxThreeMin": [
+        -0.61,
+        -0.0263,
+        -0.5471
+      ],
+      "bboxThreeMax": [
+        0.61,
+        2.4176,
+        0.5471
+      ],
+      "sha256": "8af9d690a015",
+      "ao": {
+        "min": 0.46043096416620544,
+        "max": 1.0
+      },
+      "key": "nor_satellite_stalk_hd",
+      "gzipBytes": 28168
+    }
+  ]
+}

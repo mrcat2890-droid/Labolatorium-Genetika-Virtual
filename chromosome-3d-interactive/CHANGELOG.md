@@ -1,5 +1,14 @@
 # CHANGELOG — `KROMO-LAB 3D` (`chromosome-3d-interactive`)
 
+## `v3.0.0-alpha.1` (2026-12-30) — Blender `5.2.3 LTS` Fase B1 (`Paket A` + Dual-Pipeline)
+- **Pipeline Blender `5.2.3 LTS` Headless (`scripts/blender/common_bmesh.py`, `build_chromosome_core_assets.py`):** skrip `"build:blender"` menghasilkan **5 aset HD `.GLB` bebas Draco** (`142.6 KB` gzip total, `312 KB` raw) dengan *hemisphere cavity AO* (`BVHTree.ray_cast()` → `COLOR_0`):
+  - `chromatid_arm_looped_hd.glb` (`2,580` tris, `40.8 KB` gz — ditekuk dinamis mengikuti `CatmullRomCurve3` & tetap mendukung `G-bands`, `del/inv/rob/t`, dan anafase)
+  - `centromere_cohesin_ring_hd.glb` (`1,896` tris, `27.6 KB` gz — cincin kohesin `SMC1/SMC3–RAD21`)
+  - `kinetochore_trilaminar_hd.glb` (`1,344` tris, `16.0 KB` gz — *inner/outer plate* + fibril `Ndc80`)
+  - `telomere_tloop_cap_hd.glb` (`2,180` tris, `33.5 KB` gz — kerah shelterin + lengkung `T-loop`)
+  - `nor_satellite_stalk_hd.glb` (`2,532` tris, `28.2 KB` gz — tangkai NOR berpilin + satelit *trabant*)
+- **Dual-Pipeline Bersih (`three/renderTierConfig.ts`, `three/blenderAssetLoader.ts`):** Mode Belajar tetap `THREE.JS` (`+0 KB` unduh aset), Mode Lab *lazy-load* GLB satu kali (cache memori, fallback aman bila offline), lencana dinamis **`THREE.JS` / `BLENDER HD`** di `Header`, serta pemilih **`Auto / Three.js / Blender HD`** di `OpticsTab` (desktop & mobile). Cache `sw.js` naik ke `chromosome-3d-v3.0.0-alpha.1` (`models/lab/` tetap di luar `CORE_ASSETS`).
+
 ## `v2.2.0` (2026-12-30) — Full Non-VR 1:1 Parity Pack (`dna-3d-interactive`)
 - **D-Pad Kamera 6-DoF (`OpticsTab.tsx`, `cameraController.ts`):** matriks ganda `PAN (X / Y)` (`↑↓←→` + `0,0`) dan `ORBIT (15°)` (`⤒⤓⟲⟳` + `＋－`).
 - **Alat Ukur 3D & Kartu Acuan (`MeasurementSection.tsx`, `measurementTool.ts`):** silinder kaliper + tick ujung + busur sudut 3D, toggle satuan **`µm / nm`**, chip titik `A/B/C`, dan kartu *Acuan Morfometri (Levan 1964 / ISCN 2020)*.

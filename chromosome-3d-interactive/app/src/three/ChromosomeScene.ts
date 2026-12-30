@@ -38,6 +38,11 @@ import {
   type SplitSideConfig,
   resolveSplitPreset,
 } from '../utils/splitView';
+import {
+  type BlenderChromosomeCoreAssets,
+  deformArmAlongCurve,
+  loadBlenderCoreAssets,
+} from './blenderAssetLoader';
 import { computePresetCameraPose, computeStepCameraPose } from './cameraController';
 import { createArmColorTexture, createChromatinMicroTextures } from './chromatinTextures';
 import { exportObjectToGlb, exportObjectToStl } from './exporters';
@@ -48,6 +53,11 @@ import {
   distanceToUm,
   formatMeasureLabel,
 } from './measurementTool';
+import {
+  type LabDetailMode,
+  type RenderPipelineTier,
+  resolveRenderPipeline,
+} from './renderTierConfig';
 import type {
   AnnotationDomUpdater,
   CameraControlMode,
@@ -67,6 +77,7 @@ export interface ChromosomeSceneCallbacks {
   onMeasureOverlayUpdate?: (data: MeasureOverlayData) => void;
   onTransitionUpdate?: (status: TransitionStatus) => void;
   onScaleBarUpdate?: (info: { label: string; widthPx: number }) => void;
+  onPipelineChange?: (pipeline: RenderPipelineTier) => void;
 }
 
 interface ManagedMeshRecord {
@@ -221,6 +232,10 @@ export class ChromosomeScene {
   private autoDevice = detectAutoQualityTier();
   private qualitySetting: QualityTierSetting = 'auto';
   private effectiveTier: EffectiveQualityTier = 'high';
+  private labDetailMode: LabDetailMode = 'auto';
+  private activePipeline: RenderPipelineTier = 'three_procedural';
+  private blenderCore: BlenderChromosomeCoreAssets | null = null;
+  private blenderLoadRequested = false;
   private currentDpr = 1;
   private fpsFrames = 0;
   private fpsLastEmit = 0;
@@ -540,6 +555,7 @@ export class ChromosomeScene {
     this.currentDpr = Math.min(window.devicePixelRatio || 1, profile.maxDpr);
     this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.shadowMap.enabled = profile.shadows;
+    this.syncPipeline();
     this.rebuildModel();
   }
 
@@ -1198,20 +1214,24 @@ export class ChromosomeScene {
       new THREE.Vector3(qBotX, -effQ, 0),
     ]);
 
-    // p-arm
+    // p-arm (Blender 5.2.3 LTS sculpted chromatin loops in blender_hd mode; procedural Three.js otherwise)
     const profile = QUALITY_PROFILES[this.effectiveTier];
-    const pGeo = createOrganicArmGeometry(
-      pCurve,
-      rad,
-      profile.tubularSegmentsP,
-      profile.radialSegments,
-      sideSign * 1.7 + 0.5,
-      isHier,
-    );
+    const useBlender = this.activePipeline === 'blender_hd' && this.blenderCore !== null;
+    const pGeo = useBlender
+      ? deformArmAlongCurve(this.blenderCore!.armLooped, pCurve, rad, isHier)
+      : createOrganicArmGeometry(
+          pCurve,
+          rad,
+          profile.tubularSegmentsP,
+          profile.radialSegments,
+          sideSign * 1.7 + 0.5,
+          isHier,
+        );
     this.modelGeometries.push(pGeo);
     const pMatParams: THREE.MeshPhysicalMaterialParameters = {
+      vertexColors: Boolean(pGeo.attributes.color),
       bumpMap: this.microBumpMap,
-      bumpScale: isHier ? 0.015 : 0.07,
+      bumpScale: isHier ? 0.015 : useBlender ? 0.05 : 0.07,
       roughnessMap: this.microRoughnessMap,
       roughness: isFluor ? 0.34 : 0.62,
       metalness: isFluor ? 0.08 : 0.03,
@@ -1242,18 +1262,21 @@ export class ChromosomeScene {
     this.registerMesh(pMesh, 'parm', strand, new THREE.Vector3(sideSign * 3.8, 3.6, 0), pMat);
 
     // q-arm
-    const qGeo = createOrganicArmGeometry(
-      qCurve,
-      rad,
-      profile.tubularSegmentsQ,
-      profile.radialSegments,
-      sideSign * 3.1 + 1.2,
-      isHier,
-    );
+    const qGeo = useBlender
+      ? deformArmAlongCurve(this.blenderCore!.armLooped, qCurve, rad, isHier)
+      : createOrganicArmGeometry(
+          qCurve,
+          rad,
+          profile.tubularSegmentsQ,
+          profile.radialSegments,
+          sideSign * 3.1 + 1.2,
+          isHier,
+        );
     this.modelGeometries.push(qGeo);
     const qMatParams: THREE.MeshPhysicalMaterialParameters = {
+      vertexColors: Boolean(qGeo.attributes.color),
       bumpMap: this.microBumpMap,
-      bumpScale: isHier ? 0.015 : 0.07,
+      bumpScale: isHier ? 0.015 : useBlender ? 0.05 : 0.07,
       roughnessMap: this.microRoughnessMap,
       roughness: isFluor ? 0.34 : 0.62,
       metalness: isFluor ? 0.08 : 0.03,
@@ -1322,14 +1345,21 @@ export class ChromosomeScene {
     group.add(cenMesh);
     this.registerMesh(cenMesh, 'centromere', strand, new THREE.Vector3(sideSign * 1.4, 0, 5.2), cenMat);
 
-    // Twin cohesin rings bridging the sister chromatids (mounted once on strand 1/2 visually centered)
+    // Twin cohesin rings bridging the sister chromatids (Blender tri-partite SMC1/SMC3-RAD21 in HD mode)
     if (strand === 1) {
       for (const tilt of [-0.22, 0.22]) {
-        const ringGeo = new THREE.TorusGeometry(rad * 0.78, 0.14, 14, 34);
-        ringGeo.rotateY(Math.PI / 2);
+        let ringGeo: THREE.BufferGeometry;
+        if (useBlender) {
+          ringGeo = this.blenderCore!.cohesinRing.clone();
+          ringGeo.scale(rad * 0.86, rad * 0.80, rad * 0.80);
+        } else {
+          ringGeo = new THREE.TorusGeometry(rad * 0.78, 0.14, 14, 34);
+          ringGeo.rotateY(Math.PI / 2);
+        }
         this.modelGeometries.push(ringGeo);
         const ringMat = new THREE.MeshPhysicalMaterial({
           color: 0xfbbf24,
+          vertexColors: Boolean(ringGeo.attributes.color),
           roughness: 0.28,
           metalness: 0.28,
           clearcoat: 0.65,
@@ -1346,38 +1376,57 @@ export class ChromosomeScene {
       }
     }
 
-    // Trilaminar kinetochore (inner CENP plate, interzone spacer, outer KMN dome + Ndc80 anchor dots)
+    // Trilaminar kinetochore (Blender sculpted CENP-C/T + KMN + Ndc80 fibrils in HD mode)
     const kinX = waistX + sideSign * (rad * 0.72);
-    const kinInnerGeo = new THREE.CylinderGeometry(0.68, 0.78, 0.20, 24);
-    kinInnerGeo.rotateZ(Math.PI / 2);
-    this.modelGeometries.push(kinInnerGeo);
-    const kinInnerMat = new THREE.MeshStandardMaterial({
-      color: 0x991b1b,
-      roughness: 0.42,
-      metalness: 0.18,
-      emissive: new THREE.Color(0x7f1d1d),
-      emissiveIntensity: studyLight ? 0.12 : 0.3,
-    });
-    const kinInner = new THREE.Mesh(kinInnerGeo, kinInnerMat);
-    kinInner.position.set(kinX, 0, 0);
-    group.add(kinInner);
-    this.registerMesh(kinInner, 'kinetochore', strand, new THREE.Vector3(sideSign * 5.6, 0, 2.5), kinInnerMat);
+    if (useBlender) {
+      const kinGeo = this.blenderCore!.kinetochoreTrilaminar.clone();
+      this.modelGeometries.push(kinGeo);
+      const kinMat = new THREE.MeshPhysicalMaterial({
+        color: getPartColorNum('kinetochore', this.colorblindMode),
+        vertexColors: Boolean(kinGeo.attributes.color),
+        roughness: 0.28,
+        metalness: 0.24,
+        clearcoat: 0.68,
+        emissive: new THREE.Color(this.colorblindMode ? 0x993e00 : 0xdc2626),
+        emissiveIntensity: studyLight ? 0.16 : 0.42,
+      });
+      const kinMesh = new THREE.Mesh(kinGeo, kinMat);
+      kinMesh.position.set(waistX + sideSign * (rad * 0.46), 0, 0);
+      kinMesh.rotation.y = sideSign < 0 ? Math.PI : 0;
+      group.add(kinMesh);
+      this.registerMesh(kinMesh, 'kinetochore', strand, new THREE.Vector3(sideSign * 6.2, 0, 2.8), kinMat);
+    } else {
+      const kinInnerGeo = new THREE.CylinderGeometry(0.68, 0.78, 0.20, 24);
+      kinInnerGeo.rotateZ(Math.PI / 2);
+      this.modelGeometries.push(kinInnerGeo);
+      const kinInnerMat = new THREE.MeshStandardMaterial({
+        color: 0x991b1b,
+        roughness: 0.42,
+        metalness: 0.18,
+        emissive: new THREE.Color(0x7f1d1d),
+        emissiveIntensity: studyLight ? 0.12 : 0.3,
+      });
+      const kinInner = new THREE.Mesh(kinInnerGeo, kinInnerMat);
+      kinInner.position.set(kinX, 0, 0);
+      group.add(kinInner);
+      this.registerMesh(kinInner, 'kinetochore', strand, new THREE.Vector3(sideSign * 5.6, 0, 2.5), kinInnerMat);
 
-    const kinOuterGeo = new THREE.CylinderGeometry(0.58, 0.72, 0.24, 24);
-    kinOuterGeo.rotateZ(Math.PI / 2);
-    this.modelGeometries.push(kinOuterGeo);
-    const kinOuterMat = new THREE.MeshPhysicalMaterial({
-      color: getPartColorNum('kinetochore', this.colorblindMode),
-      roughness: 0.24,
-      metalness: 0.24,
-      clearcoat: 0.75,
-      emissive: new THREE.Color(this.colorblindMode ? 0x993e00 : 0xdc2626),
-      emissiveIntensity: studyLight ? 0.18 : 0.48,
-    });
-    const kinOuter = new THREE.Mesh(kinOuterGeo, kinOuterMat);
-    kinOuter.position.set(kinX + sideSign * 0.30, 0, 0);
-    group.add(kinOuter);
-    this.registerMesh(kinOuter, 'kinetochore', strand, new THREE.Vector3(sideSign * 6.5, 0, 3.0), kinOuterMat);
+      const kinOuterGeo = new THREE.CylinderGeometry(0.58, 0.72, 0.24, 24);
+      kinOuterGeo.rotateZ(Math.PI / 2);
+      this.modelGeometries.push(kinOuterGeo);
+      const kinOuterMat = new THREE.MeshPhysicalMaterial({
+        color: getPartColorNum('kinetochore', this.colorblindMode),
+        roughness: 0.24,
+        metalness: 0.24,
+        clearcoat: 0.75,
+        emissive: new THREE.Color(this.colorblindMode ? 0x993e00 : 0xdc2626),
+        emissiveIntensity: studyLight ? 0.18 : 0.48,
+      });
+      const kinOuter = new THREE.Mesh(kinOuterGeo, kinOuterMat);
+      kinOuter.position.set(kinX + sideSign * 0.30, 0, 0);
+      group.add(kinOuter);
+      this.registerMesh(kinOuter, 'kinetochore', strand, new THREE.Vector3(sideSign * 6.5, 0, 3.0), kinOuterMat);
+    }
 
     // Telomere protective cap + T-loop motif:
     // Biologically, on acrocentric chromosomes the NOR stalk + satellite lie distal to the short p-arm,
@@ -1391,47 +1440,83 @@ export class ChromosomeScene {
     // Stalk penetrates slightly into both the p-arm end and the satellite base to prevent any gap.
     if (showSatellite) {
       const pEnd = pCurve.getPointAt(1);
-      const satPos = new THREE.Vector3(
-        pEnd.x + sideSign * 0.24,
-        pEnd.y + cfg.satelliteOffset * 0.92,
-        pEnd.z,
-      );
-      const stalkCurve = new THREE.CatmullRomCurve3([
-        pEnd.clone().add(new THREE.Vector3(0, -0.35, 0)),
-        pEnd.clone().lerp(satPos, 0.5).add(new THREE.Vector3(sideSign * 0.06, 0, 0)),
-        satPos.clone().add(new THREE.Vector3(0, -0.15, 0)),
-      ]);
-      const stalkGeo = new THREE.TubeGeometry(stalkCurve, 12, 0.20, 14, false);
-      this.modelGeometries.push(stalkGeo);
-      const stalkMat = new THREE.MeshStandardMaterial({
-        color: getPartColorNum('satellite', this.colorblindMode),
-        roughness: 0.38,
-        emissive: new THREE.Color(this.colorblindMode ? 0x00664a : 0x047857),
-        emissiveIntensity: studyLight ? 0.1 : 0.28,
-      });
-      const stalk = new THREE.Mesh(stalkGeo, stalkMat);
-      group.add(stalk);
-      this.registerMesh(stalk, 'satellite', strand, new THREE.Vector3(sideSign * 3.0, 4.2, 0), stalkMat);
+      if (useBlender) {
+        const satGroupGeo = this.blenderCore!.norSatellite.clone();
+        const scaleY = cfg.satelliteOffset / 1.92;
+        const scaleXZ = rad / 1.05;
+        satGroupGeo.scale(scaleXZ, scaleY, scaleXZ);
+        this.modelGeometries.push(satGroupGeo);
+        const satMat = new THREE.MeshPhysicalMaterial({
+          color: this.colorblindMode ? getPartColorNum('satellite', true) : 0x34d399,
+          vertexColors: Boolean(satGroupGeo.attributes.color),
+          roughness: 0.34,
+          metalness: 0.08,
+          clearcoat: 0.42,
+          emissive: new THREE.Color(this.colorblindMode ? 0x00664a : 0x059669),
+          emissiveIntensity: studyLight ? 0.12 : 0.32,
+        });
+        const satMesh = new THREE.Mesh(satGroupGeo, satMat);
+        satMesh.position.set(pEnd.x, pEnd.y - 0.18, pEnd.z);
+        satMesh.rotation.z = -sideSign * 0.08;
+        group.add(satMesh);
+        this.registerMesh(satMesh, 'satellite', strand, new THREE.Vector3(sideSign * 3.2, 4.8, 0), satMat);
 
-      const satGeo = new THREE.SphereGeometry(rad * 0.56, 22, 22);
-      satGeo.scale(1.05, 0.92, 0.95);
-      this.modelGeometries.push(satGeo);
-      const satMat = new THREE.MeshPhysicalMaterial({
-        color: this.colorblindMode ? getPartColorNum('satellite', true) : 0x34d399,
-        roughness: 0.32,
-        metalness: 0.1,
-        clearcoat: 0.45,
-        bumpMap: this.microBumpMap,
-        bumpScale: 0.05,
-        emissive: new THREE.Color(this.colorblindMode ? 0x00664a : 0x059669),
-        emissiveIntensity: studyLight ? 0.12 : 0.32,
-      });
-      const sat = new THREE.Mesh(satGeo, satMat);
-      sat.position.copy(satPos);
-      group.add(sat);
-      this.registerMesh(sat, 'satellite', strand, new THREE.Vector3(sideSign * 3.4, 5.2, 0), satMat);
+        this.addTelomereCap(
+          group,
+          new THREE.Vector3(
+            pEnd.x + sideSign * (0.18 * scaleY),
+            pEnd.y + cfg.satelliteOffset * 1.10,
+            pEnd.z,
+          ),
+          1,
+          rad * 0.60,
+          strand,
+          sideSign,
+          studyLight,
+        );
+      } else {
+        const satPos = new THREE.Vector3(
+          pEnd.x + sideSign * 0.24,
+          pEnd.y + cfg.satelliteOffset * 0.92,
+          pEnd.z,
+        );
+        const stalkCurve = new THREE.CatmullRomCurve3([
+          pEnd.clone().add(new THREE.Vector3(0, -0.35, 0)),
+          pEnd.clone().lerp(satPos, 0.5).add(new THREE.Vector3(sideSign * 0.06, 0, 0)),
+          satPos.clone().add(new THREE.Vector3(0, -0.15, 0)),
+        ]);
+        const stalkGeo = new THREE.TubeGeometry(stalkCurve, 12, 0.20, 14, false);
+        this.modelGeometries.push(stalkGeo);
+        const stalkMat = new THREE.MeshStandardMaterial({
+          color: getPartColorNum('satellite', this.colorblindMode),
+          roughness: 0.38,
+          emissive: new THREE.Color(this.colorblindMode ? 0x00664a : 0x047857),
+          emissiveIntensity: studyLight ? 0.1 : 0.28,
+        });
+        const stalk = new THREE.Mesh(stalkGeo, stalkMat);
+        group.add(stalk);
+        this.registerMesh(stalk, 'satellite', strand, new THREE.Vector3(sideSign * 3.0, 4.2, 0), stalkMat);
 
-      this.addTelomereCap(group, satPos.clone().add(new THREE.Vector3(0, rad * 0.32, 0)), 1, rad * 0.68, strand, sideSign, studyLight);
+        const satGeo = new THREE.SphereGeometry(rad * 0.56, 22, 22);
+        satGeo.scale(1.05, 0.92, 0.95);
+        this.modelGeometries.push(satGeo);
+        const satMat = new THREE.MeshPhysicalMaterial({
+          color: this.colorblindMode ? getPartColorNum('satellite', true) : 0x34d399,
+          roughness: 0.32,
+          metalness: 0.1,
+          clearcoat: 0.45,
+          bumpMap: this.microBumpMap,
+          bumpScale: 0.05,
+          emissive: new THREE.Color(this.colorblindMode ? 0x00664a : 0x059669),
+          emissiveIntensity: studyLight ? 0.12 : 0.32,
+        });
+        const sat = new THREE.Mesh(satGeo, satMat);
+        sat.position.copy(satPos);
+        group.add(sat);
+        this.registerMesh(sat, 'satellite', strand, new THREE.Vector3(sideSign * 3.4, 5.2, 0), satMat);
+
+        this.addTelomereCap(group, satPos.clone().add(new THREE.Vector3(0, rad * 0.32, 0)), 1, rad * 0.68, strand, sideSign, studyLight);
+      }
     }
   }
 
@@ -1444,6 +1529,32 @@ export class ChromosomeScene {
     sideSign: -1 | 1,
     studyLight: boolean,
   ): void {
+    const useBlender = this.activePipeline === 'blender_hd' && this.blenderCore !== null;
+    if (useBlender) {
+      const capGeo = this.blenderCore!.telomereTloop.clone();
+      capGeo.scale(rad * 0.94, rad * 0.94, rad * 0.94);
+      this.modelGeometries.push(capGeo);
+      const capMat = new THREE.MeshPhysicalMaterial({
+        color: this.colorblindMode
+          ? getPartColorNum('telomere', true)
+          : this.visualMode === 'fluorescent'
+            ? 0xfacc15
+            : 0xeab308,
+        vertexColors: Boolean(capGeo.attributes.color),
+        roughness: 0.26,
+        metalness: 0.20,
+        clearcoat: 0.68,
+        emissive: new THREE.Color(this.colorblindMode ? 0xb5aa19 : 0xca8a04),
+        emissiveIntensity: studyLight ? 0.16 : 0.44,
+      });
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.set(tip.x, tip.y + yDir * 0.08, tip.z);
+      if (yDir < 0) cap.rotation.x = Math.PI;
+      group.add(cap);
+      this.registerMesh(cap, 'telomere', strand, new THREE.Vector3(sideSign * 3.6, yDir * 4.6, 0), capMat);
+      return;
+    }
+
     const capGeo = new THREE.SphereGeometry(rad * 0.88, 24, 18);
     capGeo.scale(1.0, 0.72, 1.0);
     this.modelGeometries.push(capGeo);
@@ -1685,10 +1796,58 @@ export class ChromosomeScene {
     this.callbacks.onTransitionUpdate?.({ active: false, title: '', stage: '', progress: 0 });
   }
 
+  public setLabDetailMode(mode: LabDetailMode): void {
+    this.labDetailMode = mode;
+    this.syncPipeline();
+  }
+
+  private syncPipeline(): void {
+    const res = resolveRenderPipeline(this.experienceMode, this.labDetailMode, this.effectiveTier);
+    if (!res.wantsBlenderAssets) {
+      if (this.activePipeline !== 'three_procedural') {
+        this.activePipeline = 'three_procedural';
+        this.callbacks.onPipelineChange?.('three_procedural');
+        this.rebuildModel();
+      }
+      return;
+    }
+
+    if (this.blenderCore) {
+      if (this.activePipeline !== 'blender_hd') {
+        this.activePipeline = 'blender_hd';
+        this.callbacks.onPipelineChange?.('blender_hd');
+        this.rebuildModel();
+      }
+      return;
+    }
+
+    if (!this.blenderLoadRequested) {
+      this.blenderLoadRequested = true;
+      loadBlenderCoreAssets().then((assets) => {
+        if (this.disposed) return;
+        this.blenderLoadRequested = false;
+        if (assets) {
+          this.blenderCore = assets;
+          const nowRes = resolveRenderPipeline(
+            this.experienceMode,
+            this.labDetailMode,
+            this.effectiveTier,
+          );
+          if (nowRes.wantsBlenderAssets) {
+            this.activePipeline = 'blender_hd';
+            this.callbacks.onPipelineChange?.('blender_hd');
+            this.rebuildModel();
+          }
+        }
+      });
+    }
+  }
+
   public setExperienceMode(mode: ExperienceMode): void {
     this.experienceMode = mode;
     this.targetThemeBlend = mode === 'lab' ? 1 : 0;
     this.clearActiveTransition();
+    this.syncPipeline();
     this.rebuildModel();
     this.setPostProcessing({
       bloomEnabled: this.bloomEnabled,

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Layers, X } from 'lucide-react';
+import type { LabDetailMode, RenderPipelineTier } from '../three/renderTierConfig';
 import type {
   CameraControlMode,
   CameraStepAction,
@@ -48,6 +49,8 @@ interface ControlsPanelProps {
   dofAperture: number;
   envReflectionIntensity: number;
   qualitySetting: QualityTierSetting;
+  labDetailMode: LabDetailMode;
+  activePipeline: RenderPipelineTier;
   perfStats: PerformanceStats;
   clipPlane: ClipPlaneState;
   measureMode: MeasureMode;
@@ -85,6 +88,7 @@ interface ControlsPanelProps {
   onCameraStep: (action: CameraStepAction) => void;
   onResetCamera: () => void;
   onChangeQualitySetting: (setting: QualityTierSetting) => void;
+  onChangeLabDetailMode: (mode: LabDetailMode) => void;
   onChangeClipPlane: (next: ClipPlaneState) => void;
   onChangeMeasureMode: (mode: MeasureMode) => void;
   onChangeMeasureUnit: (unit: MeasureUnit) => void;
@@ -220,6 +224,8 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
       {activeTab === 'optics' && (
         <OpticsTab
           qualitySetting={props.qualitySetting}
+          labDetailMode={props.labDetailMode}
+          activePipeline={props.activePipeline}
           perfStats={props.perfStats}
           clipPlane={props.clipPlane}
           autoRotate={props.autoRotate}
@@ -233,6 +239,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           colorblindMode={props.colorblindMode}
           onToggleColorblind={props.onToggleColorblind}
           onChangeQualitySetting={props.onChangeQualitySetting}
+          onChangeLabDetailMode={props.onChangeLabDetailMode}
           onChangeClipPlane={props.onChangeClipPlane}
           onToggleAutoRotate={props.onToggleAutoRotate}
           onSelectCameraMode={props.onSelectCameraMode}

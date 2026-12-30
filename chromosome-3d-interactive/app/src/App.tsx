@@ -19,6 +19,12 @@ import { STRUCTURAL_MUTATIONS } from './science/iscnCytogenetics';
 import { fetchRcsbPdb, parsePdbText } from './science/pdbParser';
 import { ChromosomeScene } from './three/ChromosomeScene';
 import {
+  type LabDetailMode,
+  type RenderPipelineTier,
+  loadSavedLabDetailMode,
+  saveLabDetailMode,
+} from './three/renderTierConfig';
+import {
   BLOOM_PRESETS,
   type AnnotationDomUpdater,
   type CameraControlMode,
@@ -107,6 +113,8 @@ export function App() {
 
   // Quality, Post-Processing & Optics
   const [qualitySetting, setQualitySetting] = useState<QualityTierSetting>('auto');
+  const [labDetailMode, setLabDetailMode] = useState<LabDetailMode>(() => loadSavedLabDetailMode());
+  const [activePipeline, setActivePipeline] = useState<RenderPipelineTier>('three_procedural');
   const [perfStats, setPerfStats] = useState<PerformanceStats>({
     fps: 0,
     dpr: 1,
@@ -287,8 +295,9 @@ export function App() {
         onMeasureOverlayUpdate: (data) => measureOverlayUpdaterRef.current?.(data),
         onTransitionUpdate: (st) => transitionUpdaterRef.current?.(st),
         onScaleBarUpdate: setScaleBar,
+        onPipelineChange: setActivePipeline,
       },
-      initialModeConfig.mode,
+      sharedUrl.mode ?? initialModeConfig.mode,
     );
     sceneRef.current = engine;
     engine.setAnnotationDomUpdater((items) => annotationUpdaterRef.current?.(items));
@@ -298,6 +307,7 @@ export function App() {
     if (sharedUrl.mut) engine.setStructuralMutation(sharedUrl.mut);
     if (typeof sharedUrl.labels === 'boolean') engine.setLabelsVisible(sharedUrl.labels);
     engine.setColorblindMode(loadColorblindMode());
+    engine.setLabDetailMode(loadSavedLabDetailMode());
     return () => {
       engine.dispose();
       sceneRef.current = null;
@@ -461,6 +471,12 @@ export function App() {
   const handleQualitySetting = useCallback((setting: QualityTierSetting) => {
     setQualitySetting(setting);
     sceneRef.current?.setQualitySetting(setting);
+  }, []);
+
+  const handleLabDetailMode = useCallback((mode: LabDetailMode) => {
+    setLabDetailMode(mode);
+    saveLabDetailMode(mode);
+    sceneRef.current?.setLabDetailMode(mode);
   }, []);
 
   const handleClipPlane = useCallback((next: ClipPlaneState) => {
@@ -756,6 +772,8 @@ export function App() {
           dofAperture={dofAperture}
           envReflectionIntensity={envReflectionIntensity}
           qualitySetting={qualitySetting}
+          labDetailMode={labDetailMode}
+          activePipeline={activePipeline}
           perfStats={perfStats}
           clipPlane={clipPlane}
           measureMode={measureMode}
@@ -808,6 +826,7 @@ export function App() {
           onCameraStep={handleCameraStep}
           onResetCamera={() => sceneRef.current?.adjustCameraForViewport()}
           onChangeQualitySetting={handleQualitySetting}
+          onChangeLabDetailMode={handleLabDetailMode}
           onChangeClipPlane={handleClipPlane}
           onChangeMeasureMode={handleMeasureMode}
           onChangeMeasureUnit={setMeasureUnit}
@@ -838,6 +857,7 @@ export function App() {
         <>
           <Header
             experienceMode={experienceMode}
+            activePipeline={activePipeline}
             fps={perfStats.fps}
             gateOpen={gateOpen}
             controlsOpen={controlsOpen}
@@ -918,6 +938,8 @@ export function App() {
                 dofAperture={dofAperture}
                 envReflectionIntensity={envReflectionIntensity}
                 qualitySetting={qualitySetting}
+                labDetailMode={labDetailMode}
+                activePipeline={activePipeline}
                 perfStats={perfStats}
                 clipPlane={clipPlane}
                 measureMode={measureMode}
@@ -975,6 +997,7 @@ export function App() {
                 onCameraStep={handleCameraStep}
                 onResetCamera={() => sceneRef.current?.adjustCameraForViewport()}
                 onChangeQualitySetting={handleQualitySetting}
+                onChangeLabDetailMode={handleLabDetailMode}
                 onChangeClipPlane={handleClipPlane}
                 onChangeMeasureMode={handleMeasureMode}
                 onChangeMeasureUnit={setMeasureUnit}

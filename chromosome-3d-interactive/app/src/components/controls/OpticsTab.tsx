@@ -8,6 +8,11 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
+  type LabDetailMode,
+  type RenderPipelineTier,
+  resolveRenderPipeline,
+} from '../../three/renderTierConfig';
+import {
   BLOOM_PRESETS,
   type BloomPresetType,
   type CameraControlMode,
@@ -23,6 +28,8 @@ import type {
 
 interface OpticsTabProps {
   qualitySetting: QualityTierSetting;
+  labDetailMode: LabDetailMode;
+  activePipeline: RenderPipelineTier;
   perfStats: PerformanceStats;
   clipPlane: ClipPlaneState;
   autoRotate: boolean;
@@ -36,6 +43,7 @@ interface OpticsTabProps {
   colorblindMode: boolean;
   onToggleColorblind: () => void;
   onChangeQualitySetting: (setting: QualityTierSetting) => void;
+  onChangeLabDetailMode: (mode: LabDetailMode) => void;
   onChangeClipPlane: (next: ClipPlaneState) => void;
   onToggleAutoRotate: () => void;
   onSelectCameraMode: (mode: CameraControlMode) => void;
@@ -53,6 +61,8 @@ interface OpticsTabProps {
 
 export const OpticsTab: React.FC<OpticsTabProps> = ({
   qualitySetting,
+  labDetailMode,
+  activePipeline,
   perfStats,
   clipPlane,
   autoRotate,
@@ -66,6 +76,7 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
   colorblindMode,
   onToggleColorblind,
   onChangeQualitySetting,
+  onChangeLabDetailMode,
   onChangeClipPlane,
   onToggleAutoRotate,
   onSelectCameraMode,
@@ -148,6 +159,53 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
             <strong className="text-[11px] font-mono-num">{perfStats.frameMs}ms</strong>
           </div>
         </div>
+
+        {/* Dual-Pipeline Asset Selector (mirrors DNA 3D v3.0+ Mode Lab separation) */}
+        {(() => {
+          const pipeInfo = resolveRenderPipeline('lab', labDetailMode, perfStats.effectiveTier);
+          return (
+            <div className="mt-2.5 hud-card rounded-xl p-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="font-bold hud-muted">Jalur Aset 3D Mode Lab</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded font-bold text-[9px] ${
+                    activePipeline === 'blender_hd'
+                      ? 'bg-amber-500/25 text-amber-300'
+                      : 'bg-sky-500/20 text-sky-300'
+                  }`}
+                >
+                  {activePipeline === 'blender_hd' ? 'BLENDER HD' : 'THREE.JS'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { key: 'auto', label: 'Auto' },
+                    { key: 'three', label: 'Three.js' },
+                    { key: 'blender', label: 'Blender HD' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={labDetailMode === opt.key}
+                    onClick={() => onChangeLabDetailMode(opt.key)}
+                    className={`py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                      labDetailMode === opt.key
+                        ? opt.key === 'blender'
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-indigo-600 text-white'
+                        : 'bg-slate-800/60 text-slate-200 hover:bg-slate-700/70'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[9.5px] hud-muted leading-snug">{pipeInfo.reason}</p>
+            </div>
+          );
+        })()}
       </div>
 
       <div className="hud-divider" />

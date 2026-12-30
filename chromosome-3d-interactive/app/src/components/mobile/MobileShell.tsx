@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Expand, Eye, Microscope, RotateCcw, SlidersHorizontal, X, Zap } from 'lucide-react';
+import type { LabDetailMode, RenderPipelineTier } from '../../three/renderTierConfig';
 import type {
   CameraControlMode,
   CameraStepAction,
@@ -52,6 +53,8 @@ interface MobileShellProps {
   dofAperture: number;
   envReflectionIntensity: number;
   qualitySetting: QualityTierSetting;
+  labDetailMode: LabDetailMode;
+  activePipeline: RenderPipelineTier;
   perfStats: PerformanceStats;
   clipPlane: ClipPlaneState;
   measureMode: MeasureMode;
@@ -84,6 +87,7 @@ interface MobileShellProps {
   onCameraStep: (action: CameraStepAction) => void;
   onResetCamera: () => void;
   onChangeQualitySetting: (setting: QualityTierSetting) => void;
+  onChangeLabDetailMode: (mode: LabDetailMode) => void;
   onChangeClipPlane: (next: ClipPlaneState) => void;
   onChangeMeasureMode: (mode: MeasureMode) => void;
   onChangeMeasureUnit: (unit: MeasureUnit) => void;
@@ -274,6 +278,8 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
             {sheetTab === 'optics' && (
               <OpticsTab
                 qualitySetting={props.qualitySetting}
+                labDetailMode={props.labDetailMode}
+                activePipeline={props.activePipeline}
                 perfStats={props.perfStats}
                 clipPlane={props.clipPlane}
                 autoRotate={props.autoRotate}
@@ -287,6 +293,7 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 colorblindMode={props.colorblindMode}
                 onToggleColorblind={props.onToggleColorblind}
                 onChangeQualitySetting={props.onChangeQualitySetting}
+                onChangeLabDetailMode={props.onChangeLabDetailMode}
                 onChangeClipPlane={props.onChangeClipPlane}
                 onToggleAutoRotate={props.onToggleAutoRotate}
                 onSelectCameraMode={props.onSelectCameraMode}
