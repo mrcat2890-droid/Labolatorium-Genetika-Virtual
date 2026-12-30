@@ -9,6 +9,7 @@ import type {
   FilterId,
   MorphologyId,
   ScreenAnnotation,
+  StructuralMutationId,
   VisualModeId,
 } from '../types/chromosome';
 import { createArmColorTexture, createChromatinMicroTextures } from './chromatinTextures';
@@ -17,6 +18,7 @@ export interface ChromosomeSceneCallbacks {
   onSelectPart: (partId: ChromosomePartId) => void;
   onAnnotationsUpdate: (items: ScreenAnnotation[]) => void;
   onHoverPart?: (partId: ChromosomePartId | null) => void;
+  onFpsUpdate?: (fps: number) => void;
 }
 
 interface ManagedMeshRecord {
@@ -147,6 +149,7 @@ export class ChromosomeScene {
   private chromatid1Group = new THREE.Group();
   private chromatid2Group = new THREE.Group();
   private cohesinGroup = new THREE.Group();
+  private mutationOverlayGroup = new THREE.Group();
   private centrosomeLeft = new THREE.Group();
   private centrosomeRight = new THREE.Group();
 
@@ -155,6 +158,7 @@ export class ChromosomeScene {
   private themeBlend = 0; // 0 = learn daylight, 1 = lab darkfield
   private targetThemeBlend = 0;
   private morphology: MorphologyId = 'metacentric';
+  private mutation: StructuralMutationId = 'normal';
   private visualMode: VisualModeId = 'sem';
   private assemblyState: AssemblyState = 'assembled';
   private activeFilter: FilterId = 'all';
@@ -162,6 +166,8 @@ export class ChromosomeScene {
   private spindleVisible = true;
   private thermalActive = true;
   private autoRotateActive = true;
+  private fpsFrames = 0;
+  private fpsLastEmit = 0;
 
   // Textures cached across rebuilds
   private microBumpMap: THREE.CanvasTexture;
@@ -255,7 +261,12 @@ export class ChromosomeScene {
     this.scene.add(this.bokehGroup);
 
     this.chromosomeGroup.rotation.z = 0.06;
-    this.chromosomeGroup.add(this.chromatid1Group, this.chromatid2Group, this.cohesinGroup);
+    this.chromosomeGroup.add(
+      this.chromatid1Group,
+      this.chromatid2Group,
+      this.cohesinGroup,
+      this.mutationOverlayGroup,
+    );
     this.scene.add(this.chromosomeGroup);
     this.scene.add(this.spindleGroup);
 
@@ -303,8 +314,12 @@ export class ChromosomeScene {
     this.camera.aspect = aspect;
 
     const cfg = MORPHOLOGY_CONFIGS[this.morphology];
-    const topY = cfg.pLength + (cfg.hasSatellite ? cfg.satelliteOffset + 1.4 : 1.2);
-    const botY = -(cfg.qLength + 1.2);
+    const effP = this.getEffectivePLength();
+    const effQ = this.getEffectiveQLength();
+    const showSat = cfg.hasSatellite && this.mutation !== 'rob_14_21';
+    const extraDel = this.mutation === 'del_5p' ? 5.2 : 0;
+    const topY = effP + (showSat ? cfg.satelliteOffset + 1.4 : 1.4) + extraDel;
+    const botY = -(effQ + 1.2);
     const centerY = (topY + botY) / 2;
     const totalHeight = topY - botY;
 
@@ -488,6 +503,7 @@ export class ChromosomeScene {
     this.clearGroup(this.chromatid1Group);
     this.clearGroup(this.chromatid2Group);
     this.clearGroup(this.cohesinGroup);
+    this.clearGroup(this.mutationOverlayGroup);
     this.clearGroup(this.spindleGroup);
     this.disposeModelResources();
 
@@ -506,23 +522,169 @@ export class ChromosomeScene {
 
     this.buildChromatidBranch(-1, pTex, qTex, studyLight);
     this.buildChromatidBranch(1, pTex, qTex, studyLight);
+    this.buildMutationOverlays(studyLight);
     this.buildSpindleSystem(studyLight);
+
+    const effP = this.getEffectivePLength();
+    const effQ = this.getEffectiveQLength();
+    const showSat = cfg.hasSatellite && this.mutation !== 'rob_14_21';
 
     // Update annotation anchor positions spread cleanly outside arms to minimize collisions
     this.annotationAnchors = {
-      parm: new THREE.Vector3(-4.4, cfg.pLength * 0.58 + 0.5, 0),
-      qarm: new THREE.Vector3(4.8, -cfg.qLength * 0.56, 0),
+      parm: new THREE.Vector3(-4.4, effP * 0.58 + 0.5, 0),
+      qarm: new THREE.Vector3(4.8, -effQ * 0.56, 0),
       centromere: new THREE.Vector3(4.2, 0.8, 0.8),
       kinetochore: new THREE.Vector3(-5.0, -0.6, 0.35),
-      telomere: cfg.hasSatellite
-        ? new THREE.Vector3(4.4, -cfg.qLength, 0)
-        : new THREE.Vector3(-4.2, cfg.pLength + 0.9, 0),
-      satellite: cfg.hasSatellite ? new THREE.Vector3(-4.8, cfg.pLength + cfg.satelliteOffset, 0) : undefined,
+      telomere: showSat
+        ? new THREE.Vector3(4.4, -effQ, 0)
+        : new THREE.Vector3(-4.2, effP + 0.9, 0),
+      satellite: showSat ? new THREE.Vector3(-4.8, effP + cfg.satelliteOffset, 0) : undefined,
     };
 
     this.spindleGroup.visible = this.spindleVisible;
     this.applyFilter(this.activeFilter);
     this.adjustCameraForViewport();
+  }
+
+  private getEffectivePLength(): number {
+    const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+    if (this.mutation === 'del_5p') return Math.max(3.1, cfg.pLength * 0.48);
+    if (this.mutation === 'rob_14_21') return 14.2; // Fused Chr 14q arm
+    return cfg.pLength;
+  }
+
+  private getEffectiveQLength(): number {
+    const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+    if (this.mutation === 'rob_14_21') return 11.4; // Fused Chr 21q arm
+    if (this.mutation === 't_9_22') return Math.max(10.8, cfg.qLength * 0.62); // Shortened der(22) Philadelphia
+    return cfg.qLength;
+  }
+
+  private buildMutationOverlays(studyLight: boolean): void {
+    const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+    const effP = this.getEffectivePLength();
+    const effQ = this.getEffectiveQLength();
+    const rad = cfg.radius;
+
+    if (this.mutation === 'del_5p') {
+      // Glowing red breakpoint collar + detached fading ghost 5p15.2 segment floating above both arms
+      for (const sideSign of [-1, 1] as const) {
+        const breakGeo = new THREE.TorusGeometry(rad * 0.98, 0.14, 12, 28);
+        breakGeo.rotateX(Math.PI / 2);
+        this.modelGeometries.push(breakGeo);
+        const breakMat = new THREE.MeshStandardMaterial({
+          color: 0xef4444,
+          emissive: new THREE.Color(0xdc2626),
+          emissiveIntensity: studyLight ? 0.55 : 0.95,
+          roughness: 0.25,
+        });
+        const breakRing = new THREE.Mesh(breakGeo, breakMat);
+        breakRing.position.set(sideSign * (1.72 + effP * 0.085), effP + 0.12, 0);
+        this.mutationOverlayGroup.add(breakRing);
+        this.registerMesh(breakRing, 'parm', sideSign < 0 ? 1 : 2, new THREE.Vector3(0, 2, 0), breakMat);
+
+        const ghostLen = Math.max(2.6, cfg.pLength - effP);
+        const ghostGeo = new THREE.CylinderGeometry(rad * 0.86, rad * 0.9, ghostLen, 20);
+        this.modelGeometries.push(ghostGeo);
+        const ghostMat = new THREE.MeshStandardMaterial({
+          color: 0xfca5a5,
+          emissive: new THREE.Color(0xef4444),
+          emissiveIntensity: 0.35,
+          transparent: true,
+          opacity: 0.36,
+          depthWrite: false,
+        });
+        const ghost = new THREE.Mesh(ghostGeo, ghostMat);
+        ghost.position.set(sideSign * (2.35 + cfg.pLength * 0.1), effP + ghostLen * 0.72 + 1.6, 0.35);
+        ghost.rotation.z = -sideSign * 0.24;
+        this.mutationOverlayGroup.add(ghost);
+        this.registerMesh(ghost, 'parm', sideSign < 0 ? 1 : 2, new THREE.Vector3(0, 4, 0), ghostMat);
+
+        // Lost telomere ghost cap
+        const gCapGeo = new THREE.SphereGeometry(rad * 0.78, 18, 14);
+        gCapGeo.scale(1, 0.65, 1);
+        this.modelGeometries.push(gCapGeo);
+        const gCapMat = new THREE.MeshStandardMaterial({
+          color: 0xfde047,
+          transparent: true,
+          opacity: 0.38,
+          depthWrite: false,
+        });
+        const gCap = new THREE.Mesh(gCapGeo, gCapMat);
+        gCap.position.set(
+          ghost.position.x + sideSign * (Math.sin(0.24) * (ghostLen * 0.52)),
+          ghost.position.y + ghostLen * 0.52,
+          0.35,
+        );
+        this.mutationOverlayGroup.add(gCap);
+        this.registerMesh(gCap, 'telomere', sideSign < 0 ? 1 : 2, new THREE.Vector3(0, 5, 0), gCapMat);
+      }
+    } else if (this.mutation === 'inv_9') {
+      // Glowing violet pericentric inversion bracket collars around p11–cen–q13
+      for (const yPos of [effP * 0.36, -effQ * 0.20]) {
+        const invGeo = new THREE.TorusGeometry(rad * 2.25, 0.12, 12, 42);
+        invGeo.rotateX(Math.PI / 2);
+        this.modelGeometries.push(invGeo);
+        const invMat = new THREE.MeshStandardMaterial({
+          color: 0xc084fc,
+          emissive: new THREE.Color(0x9333ea),
+          emissiveIntensity: studyLight ? 0.45 : 0.85,
+          transparent: true,
+          opacity: 0.88,
+        });
+        const ring = new THREE.Mesh(invGeo, invMat);
+        ring.position.set(0, yPos, 0);
+        this.mutationOverlayGroup.add(ring);
+        this.registerMesh(ring, 'centromere', 1, new THREE.Vector3(0, 0, 5), invMat);
+      }
+    } else if (this.mutation === 'rob_14_21') {
+      // Fusion seam highlight between Chr 14q (upper arm) and Chr 21q (lower arm)
+      const seamGeo = new THREE.TorusGeometry(rad * 1.95, 0.15, 12, 36);
+      seamGeo.rotateX(Math.PI / 2);
+      this.modelGeometries.push(seamGeo);
+      const seamMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: new THREE.Color(0xd97706),
+        emissiveIntensity: studyLight ? 0.5 : 0.9,
+      });
+      const seam = new THREE.Mesh(seamGeo, seamMat);
+      this.mutationOverlayGroup.add(seam);
+      this.registerMesh(seam, 'centromere', 1, new THREE.Vector3(0, 0, 5), seamMat);
+    } else if (this.mutation === 't_9_22') {
+      // Bright rose/magenta translocated 9q34.1 tip closely matching the curved q-arm shaft + BCR::ABL1 ring
+      for (const sideSign of [-1, 1] as const) {
+        const subCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(sideSign * (1.78 + effQ * 0.07), -effQ * 0.72, 0.14),
+          new THREE.Vector3(sideSign * (1.84 + effQ * 0.085), -effQ * 0.87, 0.06),
+          new THREE.Vector3(sideSign * (1.88 + effQ * 0.095), -effQ * 0.99, 0),
+        ]);
+        const segGeo = new THREE.TubeGeometry(subCurve, 14, rad * 0.91, 22, false);
+        this.modelGeometries.push(segGeo);
+        const segMat = new THREE.MeshPhysicalMaterial({
+          color: 0xec4899,
+          emissive: new THREE.Color(0xdb2777),
+          emissiveIntensity: studyLight ? 0.28 : 0.58,
+          roughness: 0.42,
+          clearcoat: 0.45,
+        });
+        const seg = new THREE.Mesh(segGeo, segMat);
+        this.mutationOverlayGroup.add(seg);
+        this.registerMesh(seg, 'qarm', sideSign < 0 ? 1 : 2, new THREE.Vector3(sideSign * 4, -4, 0), segMat);
+
+        const fusionGeo = new THREE.TorusGeometry(rad * 0.98, 0.13, 12, 28);
+        fusionGeo.rotateX(Math.PI / 2);
+        this.modelGeometries.push(fusionGeo);
+        const fusionMat = new THREE.MeshStandardMaterial({
+          color: 0xf472b6,
+          emissive: new THREE.Color(0xe11d48),
+          emissiveIntensity: studyLight ? 0.55 : 0.92,
+        });
+        const fusionRing = new THREE.Mesh(fusionGeo, fusionMat);
+        fusionRing.position.set(sideSign * (1.78 + effQ * 0.07), -effQ * 0.72, 0.14);
+        this.mutationOverlayGroup.add(fusionRing);
+        this.registerMesh(fusionRing, 'qarm', sideSign < 0 ? 1 : 2, new THREE.Vector3(sideSign * 4, -4, 0), fusionMat);
+      }
+    }
   }
 
   private buildChromatidBranch(
@@ -534,32 +696,34 @@ export class ChromosomeScene {
     const group = sideSign < 0 ? this.chromatid1Group : this.chromatid2Group;
     const strand: 1 | 2 = sideSign < 0 ? 1 : 2;
     const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+    const effP = this.getEffectivePLength();
+    const effQ = this.getEffectiveQLength();
+    const showSatellite = cfg.hasSatellite && this.mutation !== 'rob_14_21';
     const rad = cfg.radius;
     const isHier = this.visualMode === 'hierarchical';
     const isFluor = this.visualMode === 'fluorescent';
 
     const waistX = sideSign * 0.92;
-    const pTopX = sideSign * (1.72 + cfg.pLength * 0.085);
-    const qBotX = sideSign * (1.88 + cfg.qLength * 0.095);
+    const pTopX = sideSign * (1.72 + effP * 0.085);
+    const qBotX = sideSign * (1.88 + effQ * 0.095);
 
     const pCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(waistX, 0.25, 0),
-      new THREE.Vector3(sideSign * 1.48, cfg.pLength * 0.40, sideSign * 0.14),
-      new THREE.Vector3(pTopX, cfg.pLength, -sideSign * 0.10),
+      new THREE.Vector3(sideSign * 1.48, effP * 0.40, sideSign * 0.14),
+      new THREE.Vector3(pTopX, effP, -sideSign * 0.10),
     ]);
 
     const qCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(waistX, -0.25, 0),
-      new THREE.Vector3(sideSign * 1.56, -cfg.qLength * 0.36, -sideSign * 0.16),
-      new THREE.Vector3(sideSign * (1.78 + cfg.qLength * 0.07), -cfg.qLength * 0.72, sideSign * 0.14),
-      new THREE.Vector3(qBotX, -cfg.qLength, 0),
+      new THREE.Vector3(sideSign * 1.56, -effQ * 0.36, -sideSign * 0.16),
+      new THREE.Vector3(sideSign * (1.78 + effQ * 0.07), -effQ * 0.72, sideSign * 0.14),
+      new THREE.Vector3(qBotX, -effQ, 0),
     ]);
 
     // p-arm
     const pGeo = createOrganicArmGeometry(pCurve, rad, 42, 26, sideSign * 1.7 + 0.5, isHier);
     this.modelGeometries.push(pGeo);
-    const pMat = new THREE.MeshPhysicalMaterial({
-      map: pTex,
+    const pMatParams: THREE.MeshPhysicalMaterialParameters = {
       bumpMap: this.microBumpMap,
       bumpScale: isHier ? 0.015 : 0.07,
       roughnessMap: this.microRoughnessMap,
@@ -567,12 +731,26 @@ export class ChromosomeScene {
       metalness: isFluor ? 0.08 : 0.03,
       clearcoat: isFluor ? 0.52 : studyLight ? 0.25 : 0.18,
       clearcoatRoughness: 0.45,
-      emissive: new THREE.Color(isFluor ? 0x0c4a6e : isHier ? 0x4c1d95 : 0x090b1d),
+      emissive: new THREE.Color(
+        this.mutation === 'rob_14_21'
+          ? 0x0284c7
+          : isFluor
+            ? 0x0c4a6e
+            : isHier
+              ? 0x4c1d95
+              : 0x090b1d,
+      ),
       emissiveIntensity: isFluor ? 0.35 : isHier ? 0.2 : studyLight ? 0.04 : 0.12,
       transparent: isHier,
       opacity: isHier ? 0.32 : 1.0,
       depthWrite: !isHier,
-    });
+    };
+    if (this.mutation === 'rob_14_21') {
+      pMatParams.color = 0x38bdf8;
+    } else {
+      pMatParams.map = pTex;
+    }
+    const pMat = new THREE.MeshPhysicalMaterial(pMatParams);
     const pMesh = new THREE.Mesh(pGeo, pMat);
     group.add(pMesh);
     this.registerMesh(pMesh, 'parm', strand, new THREE.Vector3(sideSign * 3.8, 3.6, 0), pMat);
@@ -580,8 +758,7 @@ export class ChromosomeScene {
     // q-arm
     const qGeo = createOrganicArmGeometry(qCurve, rad, 56, 26, sideSign * 3.1 + 1.2, isHier);
     this.modelGeometries.push(qGeo);
-    const qMat = new THREE.MeshPhysicalMaterial({
-      map: qTex,
+    const qMatParams: THREE.MeshPhysicalMaterialParameters = {
       bumpMap: this.microBumpMap,
       bumpScale: isHier ? 0.015 : 0.07,
       roughnessMap: this.microRoughnessMap,
@@ -589,20 +766,34 @@ export class ChromosomeScene {
       metalness: isFluor ? 0.08 : 0.03,
       clearcoat: isFluor ? 0.52 : studyLight ? 0.25 : 0.18,
       clearcoatRoughness: 0.45,
-      emissive: new THREE.Color(isFluor ? 0x1e3a8a : isHier ? 0x164e63 : 0x090b1d),
+      emissive: new THREE.Color(
+        this.mutation === 'rob_14_21'
+          ? 0xb45309
+          : isFluor
+            ? 0x1e3a8a
+            : isHier
+              ? 0x164e63
+              : 0x090b1d,
+      ),
       emissiveIntensity: isFluor ? 0.35 : isHier ? 0.2 : studyLight ? 0.04 : 0.12,
       transparent: isHier,
       opacity: isHier ? 0.32 : 1.0,
       depthWrite: !isHier,
-    });
+    };
+    if (this.mutation === 'rob_14_21') {
+      qMatParams.color = 0xf59e0b;
+    } else {
+      qMatParams.map = qTex;
+    }
+    const qMat = new THREE.MeshPhysicalMaterial(qMatParams);
     const qMesh = new THREE.Mesh(qGeo, qMat);
     group.add(qMesh);
     this.registerMesh(qMesh, 'qarm', strand, new THREE.Vector3(sideSign * 4.2, -4.4, 0), qMat);
 
     // Hierarchical mode internal spiral staircase condensin scaffold + nested loop rings
     if (isHier) {
-      this.addHierarchicalScaffold(group, pCurve, cfg.pLength, strand, sideSign, 0xa855f7, 'parm');
-      this.addHierarchicalScaffold(group, qCurve, cfg.qLength, strand, sideSign, 0x22d3ee, 'qarm');
+      this.addHierarchicalScaffold(group, pCurve, effP, strand, sideSign, 0xa855f7, 'parm');
+      this.addHierarchicalScaffold(group, qCurve, effQ, strand, sideSign, 0x22d3ee, 'qarm');
     }
 
     // Subtle flush G-band marker collars (so "bands" filter isolates bands clearly without floating sleeves)
@@ -687,16 +878,27 @@ export class ChromosomeScene {
 
     // Telomere protective cap + T-loop motif:
     // Biologically, on acrocentric chromosomes the NOR stalk + satellite lie distal to the short p-arm,
-    // so the terminal telomere caps the outer tip of the satellite (not between p-arm and NOR stalk!).
-    if (!cfg.hasSatellite) {
+    // so the terminal telomere caps the outer tip of the satellite. In del(5)(p15.2) the terminal cap is lost.
+    if (!showSatellite && this.mutation !== 'del_5p') {
       this.addTelomereCap(group, pCurve.getPointAt(1), 1, rad, strand, sideSign, studyLight);
     }
     this.addTelomereCap(group, qCurve.getPointAt(1), -1, rad, strand, sideSign, studyLight);
 
     // Acrocentric NOR secondary constriction stalk + trabant satellite body + terminal telomere
-    if (cfg.hasSatellite) {
+    // Stalk penetrates slightly into both the p-arm end and the satellite base to prevent any gap.
+    if (showSatellite) {
       const pEnd = pCurve.getPointAt(1);
-      const stalkGeo = new THREE.CylinderGeometry(0.18, 0.24, cfg.satelliteOffset * 0.65, 16);
+      const satPos = new THREE.Vector3(
+        pEnd.x + sideSign * 0.24,
+        pEnd.y + cfg.satelliteOffset * 0.92,
+        pEnd.z,
+      );
+      const stalkCurve = new THREE.CatmullRomCurve3([
+        pEnd.clone().add(new THREE.Vector3(0, -0.35, 0)),
+        pEnd.clone().lerp(satPos, 0.5).add(new THREE.Vector3(sideSign * 0.06, 0, 0)),
+        satPos.clone().add(new THREE.Vector3(0, -0.15, 0)),
+      ]);
+      const stalkGeo = new THREE.TubeGeometry(stalkCurve, 12, 0.20, 14, false);
       this.modelGeometries.push(stalkGeo);
       const stalkMat = new THREE.MeshStandardMaterial({
         color: 0x10b981,
@@ -705,16 +907,9 @@ export class ChromosomeScene {
         emissiveIntensity: studyLight ? 0.1 : 0.28,
       });
       const stalk = new THREE.Mesh(stalkGeo, stalkMat);
-      stalk.position.set(pEnd.x + sideSign * 0.16, pEnd.y + cfg.satelliteOffset * 0.42, pEnd.z);
-      stalk.rotation.z = -sideSign * 0.09;
       group.add(stalk);
       this.registerMesh(stalk, 'satellite', strand, new THREE.Vector3(sideSign * 3.0, 4.2, 0), stalkMat);
 
-      const satPos = new THREE.Vector3(
-        pEnd.x + sideSign * 0.32,
-        pEnd.y + cfg.satelliteOffset * 0.92,
-        pEnd.z,
-      );
       const satGeo = new THREE.SphereGeometry(rad * 0.56, 22, 22);
       satGeo.scale(1.05, 0.92, 0.95);
       this.modelGeometries.push(satGeo);
@@ -971,6 +1166,25 @@ export class ChromosomeScene {
     this.rebuildModel();
   }
 
+  public setStructuralMutation(mutation: StructuralMutationId): void {
+    if (this.mutation === mutation) return;
+    this.mutation = mutation;
+    this.rebuildModel();
+  }
+
+  public focusPart(partId: ChromosomePartId): void {
+    const anchor = this.annotationAnchors[partId];
+    if (!anchor) {
+      this.adjustCameraForViewport();
+      return;
+    }
+    const targetWorld = anchor.clone();
+    this.chromosomeGroup.localToWorld(targetWorld);
+    const camDest = targetWorld.clone().add(new THREE.Vector3(0, 1.5, 24));
+    this.animateVector(this.controls.target, targetWorld, 650, easeInOutCubic);
+    this.animateVector(this.camera.position, camDest, 650, easeInOutCubic);
+  }
+
   public setFilter(filter: FilterId): void {
     this.activeFilter = filter;
     this.applyFilter(filter);
@@ -1148,15 +1362,16 @@ export class ChromosomeScene {
     if (w <= 0 || h <= 0) return;
 
     const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+    const isRob = this.mutation === 'rob_14_21';
     const items: ScreenAnnotation[] = [];
-    const list: Array<{ id: ChromosomePartId; side: 'left' | 'right'; subtitle: string }> = [
-      { id: 'parm', side: 'left', subtitle: 'Petite Arm' },
-      { id: 'centromere', side: 'right', subtitle: 'Kohesin & CENP-A' },
+    const list: Array<{ id: ChromosomePartId; side: 'left' | 'right'; title?: string; subtitle: string }> = [
+      { id: 'parm', side: 'left', title: isRob ? 'Lengan 14q' : undefined, subtitle: isRob ? 'Fusi Robertsonik' : 'Petite Arm' },
+      { id: 'centromere', side: 'right', subtitle: isRob ? 'Titik Fusi q10' : 'Kohesin & CENP-A' },
       { id: 'kinetochore', side: 'left', subtitle: 'Jaringan KMN' },
-      { id: 'qarm', side: 'right', subtitle: 'Queue Arm' },
+      { id: 'qarm', side: 'right', title: isRob ? 'Lengan 21q' : undefined, subtitle: isRob ? 'Fusi Robertsonik' : 'Queue Arm' },
       { id: 'telomere', side: 'left', subtitle: '(TTAGGG)ₙ · T-Loop' },
     ];
-    if (cfg.hasSatellite) {
+    if (cfg.hasSatellite && !isRob) {
       list.push({ id: 'satellite', side: 'right', subtitle: 'NOR · rRNA' });
     }
 
@@ -1178,7 +1393,7 @@ export class ChromosomeScene {
 
       items.push({
         id: entry.id,
-        title: CHROMOSOME_PARTS[entry.id].shortLabel,
+        title: entry.title ?? CHROMOSOME_PARTS[entry.id].shortLabel,
         subtitle: entry.subtitle,
         side: entry.side,
         x,
@@ -1190,8 +1405,8 @@ export class ChromosomeScene {
 
     // 2D collision-avoidance pass so nearby callout pills never overlap at any rotation angle
     const visibleItems = items.filter((a) => a.visible).sort((a, b) => a.y - b.y);
-    const minGapY = 46;
-    const minGapX = 128;
+    const minGapY = 52;
+    const minGapX = 136;
     for (let i = 1; i < visibleItems.length; i++) {
       for (let j = 0; j < i; j++) {
         const prev = visibleItems[j];
@@ -1246,6 +1461,16 @@ export class ChromosomeScene {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this.emitAnnotations(now);
+
+    if (this.callbacks.onFpsUpdate) {
+      this.fpsFrames += 1;
+      if (now - this.fpsLastEmit >= 1000) {
+        const fps = Math.round((this.fpsFrames * 1000) / Math.max(1, now - this.fpsLastEmit));
+        this.callbacks.onFpsUpdate(fps);
+        this.fpsFrames = 0;
+        this.fpsLastEmit = now;
+      }
+    }
   };
 
   public dispose(): void {

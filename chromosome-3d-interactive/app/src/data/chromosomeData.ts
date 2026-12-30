@@ -66,6 +66,7 @@ export const CHROMOSOME_PARTS: Record<ChromosomePartId, ChromosomePartInfo> = {
     id: 'centromere',
     name: 'Sentromer (Konstriksi Primer)',
     shortLabel: 'Sentromer',
+    code: 'CEN',
     classification: 'Heterokromatin sentromerik terkondensasi padat',
     composition: 'DNA satelit alfa (~171 bp berulang) + nukleosom varian CENP-A',
     location: 'Penyempitan primer penghubung dua kromatid saudara',
@@ -84,6 +85,7 @@ export const CHROMOSOME_PARTS: Record<ChromosomePartId, ChromosomePartInfo> = {
     id: 'kinetochore',
     name: 'Kinetokor Trilaminar',
     shortLabel: 'Kinetokor',
+    code: 'KIN',
     classification: 'Kompleks multi-protein berlapis tiga (Jaringan KMN)',
     composition: 'Pelat dalam (CENP-C/T) + interzona + pelat luar (Ndc80, Mis12, Knl1)',
     location: 'Permukaan lateral heterokromatin sentromerik di kedua kromatid',
@@ -102,6 +104,7 @@ export const CHROMOSOME_PARTS: Record<ChromosomePartId, ChromosomePartInfo> = {
     id: 'telomere',
     name: 'Telomer & Struktur T-Loop',
     shortLabel: 'Telomer',
+    code: 'TEL',
     classification: 'Tudung pelindung terminal & kompleks shelterin',
     composition: 'Ulangan tandem (TTAGGG)ₙ (~10–15 kb) + shelterin (TRF1, TRF2, POT1)',
     location: 'Keempat ujung terminal lengan kromatid p dan q',
@@ -120,6 +123,7 @@ export const CHROMOSOME_PARTS: Record<ChromosomePartId, ChromosomePartInfo> = {
     id: 'parm',
     name: 'Lengan Pendek (Lengan p)',
     shortLabel: 'Lengan p',
+    code: 'p',
     classification: 'Segmen kromatin superior di atas sentromer',
     composition:
       'Massa nukleosom ~10–11 nm tersusun dalam lup bersarang kondensin II (~400 kb) & kondensin I (~80 kb)',
@@ -139,6 +143,7 @@ export const CHROMOSOME_PARTS: Record<ChromosomePartId, ChromosomePartInfo> = {
     id: 'qarm',
     name: 'Lengan Panjang (Lengan q)',
     shortLabel: 'Lengan q',
+    code: 'q',
     classification: 'Segmen kromatin inferior di bawah sentromer',
     composition:
       'Lup kondensin II (~400 kb) & kondensin I (~80 kb) berporos heliks + Topoisomerase IIα',
@@ -158,6 +163,7 @@ export const CHROMOSOME_PARTS: Record<ChromosomePartId, ChromosomePartInfo> = {
     id: 'bands',
     name: 'Pita G-Bands (Pewarnaan Giemsa)',
     shortLabel: 'G-Bands',
+    code: 'G-B',
     classification: 'Pola pita melintang sitogenetika standar ISCN 2020',
     composition: 'Pita gelap G+ (heterokromatin kaya A–T) vs pita terang G− (eukromatin kaya G–C)',
     location: 'Berselang-seling di sepanjang lengan p dan q',
@@ -176,6 +182,7 @@ export const CHROMOSOME_PARTS: Record<ChromosomePartId, ChromosomePartInfo> = {
     id: 'satellite',
     name: 'Satelit & Daerah NOR',
     shortLabel: 'Satelit NOR',
+    code: 'NOR',
     classification: 'Trabant terminal & konstriksi sekunder akrosentris',
     composition: 'Kluster tandem gen rRNA (18S, 5.8S, 28S) + UBF / RNA Polimerase I',
     location:
@@ -195,6 +202,7 @@ export const CHROMOSOME_PARTS: Record<ChromosomePartId, ChromosomePartInfo> = {
     id: 'spindle',
     name: 'Serat Spindel Kinetokor (K-Fibers)',
     shortLabel: 'K-Fibers',
+    code: 'K-F',
     classification: 'Berkas mikrotubulus paralel polimer α/β-tubulin',
     composition: '20–30 mikrotubulus (Ø 25 nm) per kinetokor yang tertambat di kompleks Ndc80',
     location: 'Membentang dari sentrosom kutub sel hingga pelat luar kinetokor',
@@ -343,3 +351,10 @@ export const PART_ORDER: ChromosomePartId[] = [
   'satellite',
   'spindle',
 ];
+
+export const QUICK_INSPECTOR_COMPONENTS = PART_ORDER.map((id) => ({
+  key: id,
+  code: CHROMOSOME_PARTS[id].code,
+  label: CHROMOSOME_PARTS[id].shortLabel,
+  color: CHROMOSOME_PARTS[id].colorHex,
+}));

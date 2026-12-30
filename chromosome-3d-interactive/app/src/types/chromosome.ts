@@ -27,10 +27,18 @@ export type ExperienceMode = 'learn' | 'lab';
 
 export type GlassTier = 'clear' | 'medium' | 'solid';
 
+export type StructuralMutationId =
+  | 'normal'
+  | 'del_5p'
+  | 'inv_9'
+  | 'rob_14_21'
+  | 't_9_22';
+
 export interface ChromosomePartInfo {
   id: ChromosomePartId;
   name: string;
   shortLabel: string;
+  code: string;
   classification: string;
   composition: string;
   location: string;

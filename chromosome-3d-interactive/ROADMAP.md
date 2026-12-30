@@ -68,20 +68,12 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
 - [x] Rapikan `index.html` (hapus `user-scalable=no`, tambah `viewport-fit=cover`, SVG favicon inline).
 - [x] Bangun **`ModeSelectModal`** di atas kanvas kromosom metafase 3D hidup (pratinjau langsung **Mode Belajar** *pearl–indigo–violet daylight* kaca iOS 3 tingkat `Bening / Sedang / Jelas` vs **Mode Lab** *cytogenetics obsidian–indigo darkfield*). Audit Chrome DevTools `1440×900` & `390×844` **`0/0/0`**.
 
-### Fase 2 — Mode Belajar Ramah SMA (6 Misi, Kartu Analogi 3D & Lab Mini Mutasi Struktural)
-- [ ] Susun **6 Misi Terpandu (`src/data/studyContent.ts`)** yang otomatis mengatur morfologi, mode representasi, filter komponen, & animasi mitosis:
-  1. Kenalan dengan Lengan `p`, Lengan `q`, & Sentromer.
-  2. Kinetokor Trilaminar & Tarikan Anafase (*Spindle Assembly Checkpoint*).
-  3. Telomer `T-Loop`, Kompleks Shelterin, & Penuaan Sel.
-  4. Morfologi `ISCN 2020` (Metasentris–Akrosentris) & Satelit `NOR`.
-  5. Pita `G-Bands`: Kode Batang Genetik Manusia (`A-T` vs `G-C`).
-  6. Aneuploidi (*Nondisjunction*) & Translokasi Kromosom di Kariotipe.
-- [ ] **Kartu Analogi Ketuk 3D (`StudyPartAnalogyToast`)** saat siswa mengetuk bagian kromosom di Mode Belajar, lengkap dengan tombol pintas ke Mode Lab.
-- [ ] **Lab Mini Mutasi Struktural Kromosom (`ChromosomeMutationLab`)** interaktif di 3D *(verifikasi koordinat breakpoint ISCN sebelum coding)*:
-  - **Normal** vs **Delesi `5p-`** (*Cri-du-chat*)
-  - **Inversi Perisentrik / Parasentrik**
-  - **Translokasi Robertsonik `rob(14;21)`** (terhubung ke kasus Sindrom Down translokasi)
-  - **Translokasi Resiprokal `t(9;22)(q34;q11)`** (*Kromosom Philadelphia* / `BCR-ABL1`)
+### Fase 2 — Mode Belajar Ramah SMA (6 Misi, Kartu Analogi 3D & Lab Mini Mutasi Struktural) *(✅ Selesai — selaras arsitektur `dna-3d-interactive`)*
+- [x] Refactor modul selaras **`dna-3d-interactive/app/src/`** (tanpa VR demi performa): `Header.tsx`, `ControlsPanel.tsx`, `InspectorPanel.tsx` (`QUICK_INSPECTOR_COMPONENTS` + auto-fokus 3D), `AnnotationsOverlay.tsx`, `InteractionHint.tsx`, `study/StudyOverlay.tsx` (5 tab: `Misi`, `Mutasi`, `Susun`, `Coba`, `Kuis`).
+- [x] **6 Misi Terpandu (`src/data/studyContent.ts`)** + pelacakan progres `localStorage` (`src/utils/studyProgress.ts`).
+- [x] **Kartu Analogi Ketuk 3D** di Mode Belajar dengan saling-tutup otomatis di layar mobile `390×844`.
+- [x] **Lab Mini Mutasi Struktural (`StructuralMutationLab.tsx`, `src/science/iscnCytogenetics.ts`)** terverifikasi breakpoint `ISCN 2020/2024`: `Normal`, **`del(5)(p15.2)`**, **`inv(9)(p11q13)`**, **`rob(14;21)(q10;q10)`**, dan **`t(9;22)(q34.1;q11.2)` (`BCR::ABL1`)** — masing-masing merender perubahan geometri 3D spesifik.
+- [x] **Mini-Game `Susun` (`KaryotypeBuilderGame.tsx`)** klasifikasi morfologi/indeks sentromer Levan (1964) dengan streak, akurasi, dan rekor `localStorage`. Audit Chrome DevTools **`0/0/0/0`**, **`7/7` test PASS**.
 
 ### Fase 3 — Modularisasi Dock, UI Khusus HP/Landscape, Mode Zen & Kualitas Adaptif
 - [ ] Pisahkan antarmuka ke `src/components/dock/*` (`LearnDockContent`, `LabMorphologyTab`, `LabMitosisTab`, `LabInspectorTab`, `LabExportTab`).
@@ -123,7 +115,7 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
 | Fase | Fokus Utama | Versi Target |
 | :--- | :--- | :--- |
 | **Fase 1** | Migrasi React 19 + TS + Vite 8 + Three.js `0.187` + Koreksi Ilmiah + `ModeSelectModal` | ✅ Selesai (`v2.0.0-alpha.1`) |
-| **Fase 2** | 6 Misi SMA + Kartu Analogi 3D + Lab Mini Mutasi Struktural (`5p-`, `rob`, `t(9;22)`) | `v2.0.0-alpha.2` |
+| **Fase 2** | 6 Misi SMA + Kartu Analogi 3D + Lab Mini Mutasi Struktural (`5p-`, `rob`, `t(9;22)`) | ✅ Selesai (`v2.0.0-alpha.2`) |
 | **Fase 3** | Modular Dock + UI HP/Landscape + Mode Zen + `setViewOffset` + Kualitas Adaptif | `v2.0.0-alpha.3` |
 | **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Mode Guru Tersembunyi | `v2.0.0-alpha.4` |
 | **Fase 5** | Palet `Okabe-Ito` + Dual Chromosome Split View (`1` `WebGLRenderer`) | `v2.0.0-alpha.5` |

@@ -1,0 +1,181 @@
+import React from 'react';
+import { Microscope, X } from 'lucide-react';
+import {
+  CHROMOSOME_PARTS,
+  MORPHOLOGY_CONFIGS,
+  QUICK_INSPECTOR_COMPONENTS,
+  calculateArmRatio,
+  calculateCentromereIndex,
+  classifyLevanMorphology,
+} from '../data/chromosomeData';
+import { STRUCTURAL_MUTATIONS } from '../science/iscnCytogenetics';
+import type {
+  ChromosomePartId,
+  MorphologyId,
+  StructuralMutationId,
+} from '../types/chromosome';
+
+interface InspectorPanelProps {
+  open: boolean;
+  morphology: MorphologyId;
+  mutation: StructuralMutationId;
+  selectedPart: ChromosomePartId | null;
+  onSelectPartAndFocus: (partId: ChromosomePartId) => void;
+  onClose: () => void;
+}
+
+export const InspectorPanel: React.FC<InspectorPanelProps> = ({
+  open,
+  morphology,
+  mutation,
+  selectedPart,
+  onSelectPartAndFocus,
+  onClose,
+}) => {
+  if (!open) return null;
+
+  const activeMorph = MORPHOLOGY_CONFIGS[morphology];
+  const mutSpec = STRUCTURAL_MUTATIONS[mutation];
+  const ciValue = calculateCentromereIndex(activeMorph.pLength, activeMorph.qLength);
+  const ratioValue = calculateArmRatio(activeMorph.pLength, activeMorph.qLength);
+  const levanLabelId: Record<string, string> = {
+    metacentric: 'Metasentris',
+    submetacentric: 'Submetasentris',
+    subtelocentric: 'Subtelosentris',
+    acrocentric: 'Akrosentris',
+    telocentric: 'Telosentris',
+  };
+  const levanClass = levanLabelId[classifyLevanMorphology(activeMorph.pLength, activeMorph.qLength)] ?? 'Metasentris';
+  const partInfo = selectedPart ? CHROMOSOME_PARTS[selectedPart] : null;
+
+  return (
+    <aside
+      aria-label="Inspektor Sitogenetika"
+      className="hud-surface thin-scroll fixed z-30 left-2.5 right-2.5 bottom-[74px] max-h-[58vh] lg:left-auto lg:top-[76px] lg:bottom-4 lg:w-[324px] lg:max-h-none overflow-y-auto rounded-2xl p-3.5"
+    >
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-[11px] font-bold tracking-wider uppercase text-indigo-400">
+          Inspektor Sitogenetika
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-7 h-7 rounded-lg hud-card flex items-center justify-center lg:hidden cursor-pointer"
+          aria-label="Tutup inspektor"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Quick Component Focus Strip (mirrors DNA 3D InspectorPanel) */}
+      <div className="flex flex-wrap gap-[3px] mb-3">
+        {QUICK_INSPECTOR_COMPONENTS.filter(
+          (item) =>
+            item.key !== 'satellite' || (activeMorph.hasSatellite && mutation !== 'rob_14_21'),
+        ).map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => onSelectPartAndFocus(item.key)}
+            className={`px-1.5 py-1 rounded-lg text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+              selectedPart === item.key ? 'bg-indigo-600 text-white' : 'hud-card hover:opacity-90'
+            }`}
+            title={`Fokus 3D ke ${item.label}`}
+          >
+            <span
+              className="w-1.5 h-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: item.color }}
+            />
+            {item.code}
+          </button>
+        ))}
+      </div>
+
+      {/* Active Quantitative Readout */}
+      <div className="hud-card rounded-xl p-3 mb-2.5">
+        <div className="flex items-center justify-between text-[11px] mb-1">
+          <span className="font-bold">Indeks Sentromer (CI)</span>
+          <span className="font-mono-num font-bold text-indigo-400">{ciValue.toFixed(1)}%</span>
+        </div>
+        <div className="flex items-center justify-between text-[11px] mb-1">
+          <span className="hud-muted">Rasio Lengan (q / p)</span>
+          <span className="font-mono-num font-semibold">{ratioValue.toFixed(2)}</span>
+        </div>
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="hud-muted">Klasifikasi Levan</span>
+          <span className="font-semibold">{levanClass}</span>
+        </div>
+        <p className="text-[10px] hud-muted mt-1.5 leading-snug">{activeMorph.referenceNote}</p>
+      </div>
+
+      {mutation !== 'normal' && (
+        <div
+          className="rounded-xl p-3 mb-2.5 border text-[11px]"
+          style={{
+            borderColor: `${mutSpec.accentHex}66`,
+            backgroundColor: `${mutSpec.accentHex}18`,
+          }}
+        >
+          <span className="block text-[10px] font-bold uppercase tracking-wider mb-0.5">
+            Kelainan Aktif · {mutSpec.iscnNotation}
+          </span>
+          <strong className="block text-xs">{mutSpec.title}</strong>
+          <p className="hud-muted mt-1 leading-snug">{mutSpec.molecularNote}</p>
+        </div>
+      )}
+
+      {!partInfo ? (
+        <div className="hud-card rounded-xl p-4 text-center">
+          <Microscope className="w-7 h-7 mx-auto text-indigo-400 mb-2" />
+          <h3 className="text-xs font-bold">Ketuk Bagian Kromosom 3D</h3>
+          <p className="text-[11px] hud-muted mt-1 leading-relaxed">
+            Gunakan chip cepat di atas atau ketuk langsung sentromer, kinetokor, telomer, lengan
+            p/q, G-bands, atau K-fibers untuk fokus otomatis.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          <div className="flex items-start gap-2.5">
+            <span
+              className="w-3.5 h-3.5 rounded-full mt-1 shrink-0"
+              style={{
+                backgroundColor: partInfo.colorHex,
+                boxShadow: `0 0 12px ${partInfo.colorHex}`,
+              }}
+            />
+            <div>
+              <h2 className="text-sm font-bold leading-snug">{partInfo.name}</h2>
+              <p className="text-[10.5px] hud-muted">{partInfo.classification}</p>
+            </div>
+          </div>
+
+          <div className="hud-card rounded-xl p-3 space-y-2 text-[11px]">
+            <div>
+              <span className="block text-[10px] hud-muted">Komposisi Molekuler</span>
+              <span className="font-semibold">{partInfo.composition}</span>
+            </div>
+            <div>
+              <span className="block text-[10px] hud-muted">Lokasi Sitologis</span>
+              <span className="font-semibold">{partInfo.location}</span>
+            </div>
+            <div>
+              <span className="block text-[10px] hud-muted">Signifikansi Klinis</span>
+              <span className="font-semibold">{partInfo.clinical}</span>
+            </div>
+          </div>
+
+          <div className="hud-card rounded-xl p-3 text-[11px] leading-relaxed">
+            <h4 className="font-bold text-indigo-400 text-[10px] uppercase tracking-wider mb-1">
+              Morfologi Modern
+            </h4>
+            <p className="hud-muted">{partInfo.description}</p>
+            <h4 className="font-bold text-indigo-400 text-[10px] uppercase tracking-wider mt-2.5 mb-1">
+              Peran Mitosis
+            </h4>
+            <p className="hud-muted">{partInfo.functionText}</p>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+};

@@ -1,0 +1,415 @@
+import React, { useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Expand,
+  FlaskConical,
+  RotateCcw,
+  Sparkles,
+  X,
+  Zap,
+} from 'lucide-react';
+import { VISUAL_MODES } from '../../data/chromosomeData';
+import {
+  STUDY_COMPONENT_CARDS,
+  STUDY_MISSIONS,
+  type StudyMissionStep,
+} from '../../data/studyContent';
+import type {
+  AssemblyState,
+  ChromosomePartId,
+  GlassTier,
+  MorphologyId,
+  StructuralMutationId,
+  VisualModeId,
+} from '../../types/chromosome';
+import { GLASS_TIER_OPTIONS } from '../../utils/learningMode';
+import { markMissionCompleted, readCompletedMissions } from '../../utils/studyProgress';
+import { KaryotypeBuilderGame } from './KaryotypeBuilderGame';
+import { StructuralMutationLab } from './StructuralMutationLab';
+
+type StudyTab = 'lesson' | 'mutation' | 'builder' | 'explore' | 'quiz';
+
+interface StudyOverlayProps {
+  open: boolean;
+  onClose: () => void;
+  glassTier: GlassTier;
+  onChangeGlassTier: (tier: GlassTier) => void;
+  visualMode: VisualModeId;
+  morphology: MorphologyId;
+  mutation: StructuralMutationId;
+  assemblyState: AssemblyState;
+  selectedPart: ChromosomePartId | null;
+  onClearSelectedPart: () => void;
+  onApplyMission: (step: StudyMissionStep) => void;
+  onSelectVisualMode: (mode: VisualModeId) => void;
+  onSelectMorphology: (morph: MorphologyId) => void;
+  onSelectMutation: (mut: StructuralMutationId) => void;
+  onAnaphase: () => void;
+  onExplode: () => void;
+  onResetAssembly: () => void;
+  onSwitchToLab: () => void;
+}
+
+/**
+ * 5-Tab Mode Belajar Workspace mirroring dna-3d-interactive/app/src/components/study/StudyOverlay.tsx:
+ * Misi · Mutasi · Susun · Coba · Kuis + floating 3D tap Analogy Card.
+ */
+export const StudyOverlay: React.FC<StudyOverlayProps> = ({
+  open,
+  onClose,
+  glassTier,
+  onChangeGlassTier,
+  visualMode,
+  morphology,
+  mutation,
+  assemblyState,
+  selectedPart,
+  onClearSelectedPart,
+  onApplyMission,
+  onSelectVisualMode,
+  onSelectMorphology,
+  onSelectMutation,
+  onAnaphase,
+  onExplode,
+  onResetAssembly,
+  onSwitchToLab,
+}) => {
+  const [activeTab, setActiveTab] = useState<StudyTab>('lesson');
+  const [missionIdx, setMissionIdx] = useState(0);
+  const [completedIds, setCompletedIds] = useState<number[]>(() => readCompletedMissions());
+
+  const step = STUDY_MISSIONS[missionIdx];
+  const quickCard = selectedPart ? STUDY_COMPONENT_CARDS[selectedPart] : null;
+
+  const goToMission = (nextIdx: number) => {
+    const clamped = Math.max(0, Math.min(STUDY_MISSIONS.length - 1, nextIdx));
+    setMissionIdx(clamped);
+    const mission = STUDY_MISSIONS[clamped];
+    setCompletedIds(markMissionCompleted(mission.id));
+    onApplyMission(mission);
+  };
+
+  return (
+    <>
+      {/* Left 5-tab study panel (mirrors DNA 3D study-left-card) */}
+      {open && (
+        <aside
+          aria-label="Panduan Belajar Kromosom"
+          className="hud-surface thin-scroll fixed z-30 left-2.5 right-2.5 bottom-[74px] max-h-[60vh] lg:right-auto lg:top-[76px] lg:bottom-4 lg:w-[320px] lg:max-h-none overflow-y-auto rounded-2xl p-3.5"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-extrabold tracking-wider uppercase text-indigo-700">
+              Mode Belajar SMA
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-7 h-7 rounded-lg hud-card flex items-center justify-center lg:hidden cursor-pointer"
+              aria-label="Tutup panel belajar"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* 5-Tab Bar matching DNA 3D StudyOverlay */}
+          <div
+            className="grid grid-cols-5 gap-1 p-1 rounded-xl hud-card mb-3"
+            role="tablist"
+            aria-label="Tab Belajar"
+          >
+            {(
+              [
+                { key: 'lesson', label: 'Misi' },
+                { key: 'mutation', label: 'Mutasi' },
+                { key: 'builder', label: 'Susun' },
+                { key: 'explore', label: 'Coba' },
+                { key: 'quiz', label: 'Kuis' },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === t.key}
+                onClick={() => setActiveTab(t.key)}
+                className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer transition-colors ${
+                  activeTab === t.key ? 'bg-indigo-600 text-white shadow-sm' : 'hover:opacity-80'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Tab 1: 6 Guided SMA Missions */}
+          {activeTab === 'lesson' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="px-2 py-0.5 rounded-full bg-indigo-600/15 text-indigo-800 text-[10px] font-bold">
+                  {step.badge}
+                </span>
+                <span className="text-[10px] font-semibold hud-muted">
+                  {completedIds.length}/{STUDY_MISSIONS.length} selesai
+                </span>
+              </div>
+
+              <div className="flex gap-1">
+                {STUDY_MISSIONS.map((m, i) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-label={`Misi ${m.id}`}
+                    onClick={() => goToMission(i)}
+                    className={`h-1.5 flex-1 rounded-full cursor-pointer transition-all ${
+                      i === missionIdx
+                        ? 'bg-indigo-600'
+                        : completedIds.includes(m.id)
+                          ? 'bg-emerald-500'
+                          : 'bg-slate-400/40'
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <div>
+                <h3 className="text-sm font-extrabold leading-snug">{step.title}</h3>
+                <p className="text-[11.5px] leading-relaxed hud-muted mt-1.5">{step.summary}</p>
+              </div>
+
+              <div className="hud-card rounded-xl p-2.5 text-[11px] space-y-1.5">
+                <p className="leading-snug">
+                  <strong className="text-indigo-700">Tips: </strong>
+                  {step.tip}
+                </p>
+                <p className="leading-snug">
+                  <strong className="text-violet-700">Fakta Unik: </strong>
+                  {step.funFact}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => goToMission(missionIdx)}
+                className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" /> Terapkan Adegan Misi Ini
+              </button>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={missionIdx === 0}
+                  onClick={() => goToMission(missionIdx - 1)}
+                  className="px-3 py-1.5 rounded-xl hud-card text-[11px] font-semibold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> Sebelum
+                </button>
+                <button
+                  type="button"
+                  disabled={missionIdx === STUDY_MISSIONS.length - 1}
+                  onClick={() => goToMission(missionIdx + 1)}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                >
+                  Lanjut <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 2: Structural Mutation Lab */}
+          {activeTab === 'mutation' && (
+            <StructuralMutationLab
+              mutation={mutation}
+              onSelectMutation={onSelectMutation}
+              onSwitchToLab={onSwitchToLab}
+            />
+          )}
+
+          {/* Tab 3: Karyotype Morphology Builder Game */}
+          {activeTab === 'builder' && (
+            <KaryotypeBuilderGame
+              onLoadSpecimen={(morph, mut) => {
+                onSelectMorphology(morph);
+                onSelectMutation(mut);
+              }}
+            />
+          )}
+
+          {/* Tab 4: Free Exploration & iOS Glass Tier */}
+          {activeTab === 'explore' && (
+            <div className="space-y-3">
+              <div>
+                <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
+                  Tingkat Kaca iOS
+                </p>
+                <div className="grid grid-cols-3 gap-1">
+                  {GLASS_TIER_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeGlassTier(opt.id)}
+                      className={`py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                        glassTier === opt.id ? 'bg-indigo-600 text-white' : 'hud-card'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
+                  Mode Visual
+                </p>
+                <div className="grid gap-1.5">
+                  {VISUAL_MODES.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => onSelectVisualMode(m.id)}
+                      className={`w-full text-left rounded-xl px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
+                        visualMode === m.id ? 'bg-indigo-600 text-white' : 'hud-card'
+                      }`}
+                    >
+                      {m.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
+                  Bentuk Kromosom
+                </p>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: 'metacentric', label: 'Meta' },
+                      { id: 'submetacentric', label: 'Submeta' },
+                      { id: 'acrocentric', label: 'Akro+NOR' },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectMorphology(item.id)}
+                      className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
+                        morphology === item.id ? 'bg-violet-600 text-white' : 'hud-card'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid gap-1.5">
+                {assemblyState === 'assembled' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onAnaphase}
+                      className="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Zap className="w-3.5 h-3.5" /> Pisahkan Kromatid (Anafase)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onExplode}
+                      className="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Expand className="w-3.5 h-3.5" /> Uraikan Bagian
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onResetAssembly}
+                    className="w-full py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Gabungkan Kembali
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Tab 5: Quiz Entry (full 18-question bank + PNG certificate lands in Fase 4) */}
+          {activeTab === 'quiz' && (
+            <div className="space-y-3 text-center py-2">
+              <CheckCircle2 className="w-9 h-9 mx-auto text-indigo-600" />
+              <h3 className="text-sm font-extrabold">Bank Kuis 18 Soal &amp; Bukti Belajar</h3>
+              <p className="text-[11.5px] hud-muted leading-relaxed">
+                Selesaikan keenam misi dan latihan <strong>Susun</strong> terlebih dahulu. Bank Kuis
+                dinamis (18 soal + sertifikat PNG 1200×675) dijadwalkan pada{' '}
+                <strong>Fase 4</strong>.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('builder')}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+              >
+                Latihan di Tab Susun
+              </button>
+            </div>
+          )}
+        </aside>
+      )}
+
+      {/* Floating 3D Tap Analogy Card (right side, mirrors DNA 3D study quick card) */}
+      {quickCard && (
+        <aside
+          aria-label="Kartu Analogi Komponen"
+          className="hud-surface fixed z-30 right-2.5 left-2.5 bottom-[74px] lg:left-auto lg:top-[76px] lg:bottom-auto lg:w-[290px] rounded-2xl p-3.5 shadow-xl"
+        >
+          <div className="flex items-start justify-between gap-2 mb-1.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="w-3 h-3 rounded-full shrink-0"
+                style={{ backgroundColor: quickCard.colorHex }}
+              />
+              <div className="min-w-0">
+                <h3 className="text-xs font-extrabold leading-tight truncate">{quickCard.title}</h3>
+                <span className="text-[10px] hud-muted block truncate">{quickCard.nickname}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClearSelectedPart}
+              aria-label="Tutup kartu analogi"
+              className="w-6 h-6 rounded-lg hud-card flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600/12 text-indigo-800 mb-2">
+            {quickCard.pairLabel}
+          </span>
+
+          <div className="space-y-1.5 text-[11px] leading-relaxed">
+            <p>
+              <strong>Analogi: </strong>
+              <span className="hud-muted">{quickCard.analogy}</span>
+            </p>
+            <p>
+              <strong>Kenapa Penting: </strong>
+              <span className="hud-muted">{quickCard.whyItMatters}</span>
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onSwitchToLab}
+            className="w-full mt-2.5 py-1.5 rounded-xl bg-violet-700 hover:bg-violet-600 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <FlaskConical className="w-3.5 h-3.5" /> Lihat Detail di Mode Lab
+          </button>
+        </aside>
+      )}
+    </>
+  );
+};
