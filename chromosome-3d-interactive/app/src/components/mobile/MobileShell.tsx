@@ -1,24 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  BookOpen,
-  Columns2,
-  Expand,
-  Eye,
-  EyeOff,
-  Microscope,
-  Palette,
-  RotateCcw,
-  SlidersHorizontal,
-  X,
-  Zap,
-} from 'lucide-react';
-import {
-  CHROMOSOME_PARTS,
-  MORPHOLOGY_CONFIGS,
-  calculateArmRatio,
-  calculateCentromereIndex,
-} from '../../data/chromosomeData';
+import { Expand, Eye, Microscope, RotateCcw, SlidersHorizontal, X, Zap } from 'lucide-react';
+import type {
+  CameraControlMode,
+  CameraStepAction,
+  CameraViewPreset,
+} from '../../three/types';
 import type {
   AssemblyState,
   ChromosomePartId,
@@ -37,6 +23,8 @@ import { BiophysicsTab } from '../controls/BiophysicsTab';
 import { ExportTab } from '../controls/ExportTab';
 import { OpticsTab } from '../controls/OpticsTab';
 import { StructureTab } from '../controls/StructureTab';
+import { MobileHeader } from './MobileHeader';
+import { MobileInspectorCard } from './MobileInspectorCard';
 
 type SheetDetent = 'closed' | 'half' | 'full';
 type SheetTab = 'structure' | 'biophysics' | 'optics' | 'export' | 'detail';
@@ -51,7 +39,16 @@ interface MobileShellProps {
   spindleVisible: boolean;
   thermalActive: boolean;
   labelsVisible: boolean;
+  metricScaleVisible: boolean;
+  anaphaseProgress: number;
   autoRotate: boolean;
+  cameraControlMode: CameraControlMode;
+  bloomEnabled: boolean;
+  bloomStrength: number;
+  bloomThreshold: number;
+  dofEnabled: boolean;
+  dofAperture: number;
+  envReflectionIntensity: number;
   qualitySetting: QualityTierSetting;
   perfStats: PerformanceStats;
   clipPlane: ClipPlaneState;
@@ -65,29 +62,43 @@ interface MobileShellProps {
   onSelectMorphology: (morph: MorphologyId) => void;
   onSelectMutation: (mut: StructuralMutationId) => void;
   onSelectFilter: (filter: FilterId) => void;
-  onSelectPartAndFocus: (partId: ChromosomePartId) => void;
+  onCyclePartFocus: (partId: ChromosomePartId) => void;
   onAnaphase: () => void;
   onExplode: () => void;
   onResetAssembly: () => void;
+  onScrubAnaphase: (t: number) => void;
   onToggleSpindle: () => void;
   onToggleThermal: () => void;
   onToggleLabels: () => void;
+  onToggleMetricScale: () => void;
   onToggleAutoRotate: () => void;
+  onSelectCameraMode: (mode: CameraControlMode) => void;
+  onCameraPreset: (preset: CameraViewPreset) => void;
+  onCameraStep: (action: CameraStepAction) => void;
   onResetCamera: () => void;
   onChangeQualitySetting: (setting: QualityTierSetting) => void;
   onChangeClipPlane: (next: ClipPlaneState) => void;
   onChangeMeasureMode: (mode: MeasureMode) => void;
   onApplyMeasurePreset: (preset: MeasurePresetId) => void;
   onClearMeasurements: () => void;
+  onToggleBloom: () => void;
+  onChangeBloomPreset: (preset: 'subtle' | 'cinematic' | 'extreme') => void;
+  onChangeBloomStrength: (v: number) => void;
+  onChangeBloomThreshold: (v: number) => void;
+  onToggleDof: () => void;
+  onChangeDofAperture: (v: number) => void;
+  onChangeEnvReflection: (v: number) => void;
   colorblindMode: boolean;
   onToggleColorblind: () => void;
   onOpenCompare: () => void;
   onCapturePng: (scale: 1 | 2) => string | null;
+  onExportGlb: (filename: string) => Promise<void>;
+  onExportStl: (filename: string) => void;
 }
 
 /**
- * Compact Mode Lab mobile & short-landscape shell (mirrors DNA 3D MobileShell.tsx).
- * Features 1-tap quick strip, 2-detent bottom sheet (half/full) with swipe-down dismiss, and Mode Zen.
+ * Compact Mode Lab mobile & tablet shell decomposed with MobileHeader & MobileInspectorCard
+ * (1:1 structural parity with dna-3d-interactive/app/src/components/mobile/).
  */
 export const MobileShell: React.FC<MobileShellProps> = (props) => {
   const [detent, setDetent] = useState<SheetDetent>('closed');
@@ -139,77 +150,17 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
     else if (dy < -55) setDetent('full');
   };
 
-  const activeMorph = MORPHOLOGY_CONFIGS[props.morphology];
-  const ci = calculateCentromereIndex(activeMorph.pLength, activeMorph.qLength);
-  const ratio = calculateArmRatio(activeMorph.pLength, activeMorph.qLength);
-  const partInfo = props.selectedPart ? CHROMOSOME_PARTS[props.selectedPart] : null;
-
   return (
     <>
-      {/* Compact Top Bar */}
-      <header className="fixed top-0 left-0 right-0 z-30 p-2 pointer-events-none">
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="hud-surface-subtle rounded-xl px-2 py-1.5 flex items-center gap-1.5 pointer-events-auto min-w-0">
-            <a
-              href="../index.html"
-              className="p-1 rounded-lg hud-card shrink-0"
-              aria-label="Kembali ke Beranda"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-            </a>
-            <span className="font-display text-[10.5px] font-extrabold tracking-wide truncate">
-              KROMO-LAB
-            </span>
-            {props.perfStats.fps > 0 && (
-              <span className="font-mono-num text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
-                {props.perfStats.fps}
-              </span>
-            )}
-          </div>
+      <MobileHeader
+        fps={props.perfStats.fps}
+        colorblindMode={props.colorblindMode}
+        onToggleColorblind={props.onToggleColorblind}
+        onOpenCompare={props.onOpenCompare}
+        onSwitchToStudy={props.onSwitchToStudy}
+        onToggleZenMode={props.onToggleZenMode}
+      />
 
-          <div className="flex items-center gap-1 pointer-events-auto shrink-0">
-            <button
-              type="button"
-              aria-pressed={props.colorblindMode}
-              onClick={props.onToggleColorblind}
-              className={`hud-surface-subtle rounded-xl p-1.5 cursor-pointer ${
-                props.colorblindMode ? 'hud-pill-active-amber' : ''
-              }`}
-              aria-label="Palet Okabe-Ito"
-              title="Okabe-Ito"
-            >
-              <Palette className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={props.onOpenCompare}
-              className="hud-surface-subtle rounded-xl p-1.5 cursor-pointer"
-              aria-label="Bandingkan 2 Kromosom"
-              title="Split View"
-            >
-              <Columns2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={props.onSwitchToStudy}
-              className="hud-surface-subtle rounded-xl px-2 py-1.5 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
-            >
-              <BookOpen className="w-3.5 h-3.5" /> Belajar
-            </button>
-            <button
-              type="button"
-              onClick={props.onToggleZenMode}
-              className="hud-surface-subtle rounded-xl p-1.5 cursor-pointer"
-              aria-label="Mode Zen"
-              title="Sembunyikan UI"
-            >
-              <EyeOff className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* 2-Detent Bottom Sheet */}
       {detent !== 'closed' && (
         <section
           className="hud-surface fixed z-30 left-2 right-2 bottom-[66px] rounded-2xl flex flex-col overflow-hidden transition-all duration-200"
@@ -281,14 +232,18 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 spindleVisible={props.spindleVisible}
                 thermalActive={props.thermalActive}
                 labelsVisible={props.labelsVisible}
+                metricScaleVisible={props.metricScaleVisible}
+                anaphaseProgress={props.anaphaseProgress}
                 measureMode={props.measureMode}
                 measurementResult={props.measurementResult}
                 onAnaphase={props.onAnaphase}
                 onExplode={props.onExplode}
                 onResetAssembly={props.onResetAssembly}
+                onScrubAnaphase={props.onScrubAnaphase}
                 onToggleSpindle={props.onToggleSpindle}
                 onToggleThermal={props.onToggleThermal}
                 onToggleLabels={props.onToggleLabels}
+                onToggleMetricScale={props.onToggleMetricScale}
                 onChangeMeasureMode={props.onChangeMeasureMode}
                 onApplyMeasurePreset={props.onApplyMeasurePreset}
                 onClearMeasurements={props.onClearMeasurements}
@@ -301,10 +256,27 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 perfStats={props.perfStats}
                 clipPlane={props.clipPlane}
                 autoRotate={props.autoRotate}
+                cameraControlMode={props.cameraControlMode}
+                bloomEnabled={props.bloomEnabled}
+                bloomStrength={props.bloomStrength}
+                bloomThreshold={props.bloomThreshold}
+                dofEnabled={props.dofEnabled}
+                dofAperture={props.dofAperture}
+                envReflectionIntensity={props.envReflectionIntensity}
                 onChangeQualitySetting={props.onChangeQualitySetting}
                 onChangeClipPlane={props.onChangeClipPlane}
                 onToggleAutoRotate={props.onToggleAutoRotate}
+                onSelectCameraMode={props.onSelectCameraMode}
+                onCameraPreset={props.onCameraPreset}
+                onCameraStep={props.onCameraStep}
                 onResetCamera={props.onResetCamera}
+                onToggleBloom={props.onToggleBloom}
+                onChangeBloomPreset={props.onChangeBloomPreset}
+                onChangeBloomStrength={props.onChangeBloomStrength}
+                onChangeBloomThreshold={props.onChangeBloomThreshold}
+                onToggleDof={props.onToggleDof}
+                onChangeDofAperture={props.onChangeDofAperture}
+                onChangeEnvReflection={props.onChangeEnvReflection}
               />
             )}
             {sheetTab === 'export' && (
@@ -315,35 +287,21 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 colorblindMode={props.colorblindMode}
                 measurementResult={props.measurementResult}
                 onCapturePng={props.onCapturePng}
+                onExportGlb={props.onExportGlb}
+                onExportStl={props.onExportStl}
               />
             )}
             {sheetTab === 'detail' && (
-              <div className="space-y-2.5 text-[11px]">
-                <div className="hud-card rounded-xl p-2.5 flex items-center justify-between font-mono-num">
-                  <span>CI: {ci.toFixed(1)}%</span>
-                  <span>q/p: {ratio.toFixed(2)}</span>
-                </div>
-                {partInfo ? (
-                  <div className="space-y-1.5">
-                    <strong className="block text-xs">{partInfo.name}</strong>
-                    <p className="hud-muted leading-relaxed">{partInfo.description}</p>
-                    <p className="hud-muted leading-relaxed">
-                      <strong>Klinis: </strong>
-                      {partInfo.clinical}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="hud-muted text-center py-3">
-                    Ketuk bagian kromosom 3D untuk melihat detail sitogenetikanya.
-                  </p>
-                )}
-              </div>
+              <MobileInspectorCard
+                morphology={props.morphology}
+                selectedPart={props.selectedPart}
+                onCycleNextPart={props.onCyclePartFocus}
+              />
             )}
           </div>
         </section>
       )}
 
-      {/* Bottom Quick-Strip Dock */}
       <nav className="fixed bottom-2 left-2 right-2 z-30 flex justify-center">
         <div className="hud-surface-subtle rounded-2xl p-1 flex items-center gap-1 w-full max-w-sm">
           {props.assemblyState === 'assembled' ? (

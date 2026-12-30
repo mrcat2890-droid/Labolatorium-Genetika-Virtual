@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Camera, FileJson, FileSpreadsheet } from 'lucide-react';
+import { Box, Camera, FileJson, FileSpreadsheet, Printer } from 'lucide-react';
 import {
   generateChromosomeCsvContent,
   generateChromosomeJsonContent,
@@ -20,11 +20,13 @@ interface ExportTabProps {
   colorblindMode: boolean;
   measurementResult: MeasurementResult | null;
   onCapturePng: (scale: 1 | 2) => string | null;
+  onExportGlb: (filename: string) => Promise<void>;
+  onExportStl: (filename: string) => void;
 }
 
 /**
- * Mode Lab Export Studio (mirrors DNA 3D ExportTab.tsx):
- * Synchronous PNG 1× / 2× snapshot + CSV telemetry + structured JSON report.
+ * Mode Lab Export Studio (1:1 parity with DNA 3D ExportTab.tsx):
+ * PNG 1×/2× HD + CSV + JSON + GLB (Blender/Web) + STL (3D Printing).
  */
 export const ExportTab: React.FC<ExportTabProps> = ({
   morphology,
@@ -33,12 +35,15 @@ export const ExportTab: React.FC<ExportTabProps> = ({
   colorblindMode,
   measurementResult,
   onCapturePng,
+  onExportGlb,
+  onExportStl,
 }) => {
   const [status, setStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const notify = (msg: string) => {
     setStatus(msg);
-    setTimeout(() => setStatus(null), 2400);
+    setTimeout(() => setStatus(null), 2600);
   };
 
   const handlePng = (scale: 1 | 2) => {
@@ -79,6 +84,27 @@ export const ExportTab: React.FC<ExportTabProps> = ({
     notify('Laporan kariotipe .JSON diunduh!');
   };
 
+  const handleGlb = async () => {
+    setBusy(true);
+    try {
+      await onExportGlb(`kromo-lab-${morphology}-${mutation}.glb`);
+      notify('Model 3D .GLB siap dibuka di Blender!');
+    } catch {
+      notify('Ekspor .GLB gagal — coba ulangi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleStl = () => {
+    try {
+      onExportStl(`kromo-lab-${morphology}-${mutation}.stl`);
+      notify('File .STL siap untuk 3D printing!');
+    } catch {
+      notify('Ekspor .STL gagal — coba ulangi.');
+    }
+  };
+
   return (
     <div className="space-y-3">
       <div>
@@ -89,28 +115,50 @@ export const ExportTab: React.FC<ExportTabProps> = ({
           <button
             type="button"
             onClick={() => handlePng(1)}
-            className="rounded-xl py-2.5 px-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center gap-1.5 cursor-pointer"
+            className="rounded-xl py-2 px-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Camera className="w-3.5 h-3.5" /> PNG 1×
           </button>
           <button
             type="button"
             onClick={() => handlePng(2)}
-            className="rounded-xl py-2.5 px-2 text-xs font-bold bg-violet-600 hover:bg-violet-500 text-white flex items-center justify-center gap-1.5 cursor-pointer"
+            className="rounded-xl py-2 px-2 text-xs font-bold bg-violet-600 hover:bg-violet-500 text-white flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Camera className="w-3.5 h-3.5" /> PNG 2× HD
           </button>
         </div>
-        <p className="text-[10px] hud-muted mt-1.5 leading-snug">
-          Dirender sinkron langsung dari WebGL tanpa overhead <code className="font-mono-num">preserveDrawingBuffer</code>.
-        </p>
       </div>
 
       <div className="hud-divider" />
 
       <div>
         <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
-          02. Laporan Sitogenetika
+          02. Model 3D (Blender / Print)
+        </p>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleGlb}
+            className="hud-card rounded-xl py-2 px-2 text-xs font-bold flex items-center justify-center gap-1.5 hover:ring-1 hover:ring-amber-400 cursor-pointer disabled:opacity-50"
+          >
+            <Box className="w-3.5 h-3.5 text-amber-400" /> .GLB
+          </button>
+          <button
+            type="button"
+            onClick={handleStl}
+            className="hud-card rounded-xl py-2 px-2 text-xs font-bold flex items-center justify-center gap-1.5 hover:ring-1 hover:ring-cyan-400 cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5 text-cyan-400" /> .STL
+          </button>
+        </div>
+      </div>
+
+      <div className="hud-divider" />
+
+      <div>
+        <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
+          03. Laporan Sitogenetika
         </p>
         <div className="grid gap-1.5">
           <button

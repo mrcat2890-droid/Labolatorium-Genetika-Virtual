@@ -13,7 +13,7 @@ test('PWA assets and package version are aligned at v2.0.0', () => {
   const sw = fs.readFileSync(path.join(appRoot, 'public', 'sw.js'), 'utf8');
   const icon = fs.readFileSync(path.join(appRoot, 'public', 'icon.svg'), 'utf8');
 
-  assert.equal(pkg.version, '2.0.0');
+  assert.equal(pkg.version, '2.1.0');
   assert.equal(manifest.start_url, './');
   assert.equal(manifest.scope, './');
   assert.ok(sw.includes(`chromosome-3d-v${pkg.version}`));

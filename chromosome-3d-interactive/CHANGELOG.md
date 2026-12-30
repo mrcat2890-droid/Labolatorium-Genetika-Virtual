@@ -1,5 +1,13 @@
 # CHANGELOG — `KROMO-LAB 3D` (`chromosome-3d-interactive`)
 
+## `v2.1.0` (2026-12-30) — Parity Pack 1:1 `dna-3d-interactive` (Non-VR)
+- **Post-Processing Studio (`OpticsTab.tsx`):** `EffectComposer` + `RenderPass` + `UnrealBloomPass` (`Subtle / Cinematic / Extreme` + slider *Glow/Ambang*), `BokehPass` (*Depth-of-Field* + slider *Aperture*), dan slider `Refleksi Lingkungan Studio` (`envMapIntensity`).
+- **Ekspor 3D (`three/exporters.ts`):** unduh model aktif **`.GLB`** (Blender/Web) dan **`.STL`** (*3D printing*) langsung dari `ExportTab.tsx`.
+- **Kontrol Kamera Lengkap (`three/cameraController.ts`):** mode `Orbit / Geser (Pan)`, preset sudut pandang `Depan / Samping / Atas`, dan langkah `Zoom +/−`, `Auto`, `Reset`.
+- **Kurva Pemisahan Anafase (`AnaphaseCurveChart.tsx`, `science/anaphasePhysics.ts`):** grafik SVG interaktif untuk menggeser (*scrub*) progres *Metafase → Pemotongan Kohesin → Anafase A → Anafase B* langsung pada model 3D.
+- **Alat Inspeksi & Kalibrasi Lanjutan:** **`TransitionProgressBar.tsx`** (DOM-ref tanpa re-render React), **`Metric Scale Bar (µm)`** real-time, tombol **`Berikutnya`** di `InspectorPanel` / `MobileInspectorCard` (siklus instans), dan **Sorot Pita Lokus ISCN** (`p22`, `q23`, `q31`, dll.).
+- **Dekomposisi & Mode Belajar:** `ChromosomeCanvas.tsx`, `MobileHeader.tsx`, `MobileInspectorCard.tsx`, tombol **`Tutup Panel / Buka Panel`** Mode Belajar desktop, serta pintasan **`Okabe-Ito`** & **`Bandingkan 2×`** di tab `Coba` (`StudyOverlay` & `MobileStudyShell`). Cache `sw.js` naik ke `chromosome-3d-v2.1.0`.
+
 ## `v2.0.0` (2026-12-30) — Rilis Produksi PWA & Integrasi Portal
 - **Fase 7:** PWA Offline (`icon.svg`, `manifest.webmanifest`, `sw.js` `chromosome-3d-v2.0.0`), integrasi portal dua arah dengan `Simulasi-Deteksi-Kromosom.html` (`#mode-choice-overlay`, `?view=theory`, `Deteksi Kariotipe` ↔ `3D KROMO-LAB`), `README.md`, `CHANGELOG.md`, `pwaAndRelease.test.ts`, dan audit final 6 viewport.
 - **Fase 6 (`v2.0.0-beta.1`):** Kalkulator Ideogram & Indeks Sentromer `ISCN 2020` (SVG interaktif), bioinformatika live UniProt/PDB dengan cache TTL 24 jam (`CENP-A P49450 / PDB:3AN2`, `TRF2 Q15554`, `SMC2 O95347`, `Nukleosom P68431 / PDB:1AOI`), kluster manik nukleosom `~10–11 nm` pada mode `Hierarki Kromatin`, dan Studio Ekspor (`PNG 1×/2× HD`, `.CSV`, `.JSON`).

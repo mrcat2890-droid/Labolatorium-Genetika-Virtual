@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { CHROMOSOME_PARTS, MORPHOLOGY_CONFIGS } from '../data/chromosomeData';
 import type {
   AssemblyState,
@@ -31,8 +36,16 @@ import {
   type SplitSideConfig,
   resolveSplitPreset,
 } from '../utils/splitView';
+import { computePresetCameraPose, computeStepCameraPose } from './cameraController';
 import { createArmColorTexture, createChromatinMicroTextures } from './chromatinTextures';
-import { angleDegreesABC, distanceToUm } from './measurementTool';
+import { exportObjectToGlb, exportObjectToStl } from './exporters';
+import { SCENE_UNITS_TO_UM, angleDegreesABC, distanceToUm } from './measurementTool';
+import type {
+  CameraControlMode,
+  CameraStepAction,
+  CameraViewPreset,
+  TransitionStatus,
+} from './types';
 
 export interface ChromosomeSceneCallbacks {
   onSelectPart: (partId: ChromosomePartId) => void;
@@ -42,6 +55,8 @@ export interface ChromosomeSceneCallbacks {
   onPerfStatsUpdate?: (stats: PerformanceStats) => void;
   onMeasureUpdate?: (result: MeasurementResult) => void;
   onMeasureOverlayUpdate?: (data: MeasureOverlayData) => void;
+  onTransitionUpdate?: (status: TransitionStatus) => void;
+  onScaleBarUpdate?: (info: { label: string; widthPx: number }) => void;
 }
 
 interface ManagedMeshRecord {
@@ -223,6 +238,23 @@ export class ChromosomeScene {
   private measurePointsLocal: THREE.Vector3[] = [];
   private measurePresetLabel: string | null = null;
 
+  // Post-Processing Studio (Bloom, DoF, Env Reflection) — active in Mode Lab only
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private bokehPass: BokehPass | null = null;
+  private bloomEnabled = false;
+  private bloomStrength = 0.36;
+  private bloomThreshold = 0.72;
+  private dofEnabled = false;
+  private dofAperture = 0.00025;
+  private envReflectionIntensity = 1.0;
+
+  // Sub-part cycle, band highlight & transition progress
+  private highlightedBandLabel: string | null = null;
+  private cycleIndexByPart: Partial<Record<ChromosomePartId, number>> = {};
+  private activeTransition: { title: string; stage: string; start: number; duration: number } | null = null;
+  private lastScaleEmit = 0;
+
   // Textures cached across rebuilds
   private microBumpMap: THREE.CanvasTexture;
   private microRoughnessMap: THREE.CanvasTexture;
@@ -273,6 +305,35 @@ export class ChromosomeScene {
     this.renderer.localClippingEnabled = true;
     this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
+
+    // Optional Post-Processing Studio (Bloom + DoF + OutputPass)
+    try {
+      const composer = new EffectComposer(this.renderer);
+      const renderPass = new RenderPass(this.scene, this.camera);
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(w, h),
+        this.bloomStrength,
+        0.5,
+        this.bloomThreshold,
+      );
+      bloomPass.enabled = false;
+      const bokehPass = new BokehPass(this.scene, this.camera, {
+        focus: 52,
+        aperture: this.dofAperture,
+        maxblur: 0.006,
+      });
+      bokehPass.enabled = false;
+      const outputPass = new OutputPass();
+      composer.addPass(renderPass);
+      composer.addPass(bloomPass);
+      composer.addPass(bokehPass);
+      composer.addPass(outputPass);
+      this.composer = composer;
+      this.bloomPass = bloomPass;
+      this.bokehPass = bokehPass;
+    } catch {
+      this.composer = null;
+    }
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
@@ -434,6 +495,8 @@ export class ChromosomeScene {
     this.applyCameraViewOffset(w, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.composer?.setSize(w, h);
+    this.bloomPass?.resolution.set(w, h);
   };
 
   private applyCameraViewOffset(w: number, h: number): void {
@@ -852,6 +915,11 @@ export class ChromosomeScene {
     this.spindleGroup.visible = this.spindleVisible;
     this.applyFilter(this.activeFilter);
     this.setClipPlane(this.clipPlaneState);
+    for (const r of this.records) {
+      if ('envMapIntensity' in r.material) {
+        r.material.envMapIntensity = this.envReflectionIntensity;
+      }
+    }
     this.adjustCameraForViewport();
   }
 
@@ -1318,7 +1386,7 @@ export class ChromosomeScene {
   private addBandHighlightRings(
     group: THREE.Group,
     curve: THREE.CatmullRomCurve3,
-    bands: Array<{ tStart: number; tEnd: number; stain: string }>,
+    bands: Array<{ tStart: number; tEnd: number; stain: string; label: string }>,
     rad: number,
     strand: 1 | 2,
     sideSign: -1 | 1,
@@ -1333,17 +1401,17 @@ export class ChromosomeScene {
       const idx = Math.min(40, Math.round(tMid * 40));
       const tan = tangents[idx];
 
-      // Subtle slightly-tinted band ring hidden during normal view, vivid when isolating G-bands
-      const geo = new THREE.CylinderGeometry(rad * 1.03, rad * 1.03, Math.max(0.55, len * 0.85), 24, 1, true);
+      // Subtle band ring hidden during normal view, vivid when isolating G-bands or highlighting a specific ISCN locus
+      const geo = new THREE.CylinderGeometry(rad * 1.04, rad * 1.04, Math.max(0.55, len * 0.85), 24, 1, true);
       this.modelGeometries.push(geo);
       const mat = new THREE.MeshStandardMaterial({
-        color: this.visualMode === 'fluorescent' ? 0x38bdf8 : 0xe2e8f0,
-        roughness: 0.4,
+        color: this.visualMode === 'fluorescent' ? 0x38bdf8 : 0xfde047,
+        roughness: 0.35,
         transparent: true,
         opacity: 0.0,
         side: THREE.DoubleSide,
-        emissive: new THREE.Color(this.visualMode === 'fluorescent' ? 0x0284c7 : 0x64748b),
-        emissiveIntensity: 0.35,
+        emissive: new THREE.Color(this.visualMode === 'fluorescent' ? 0x0284c7 : 0xf59e0b),
+        emissiveIntensity: 0.65,
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(geo, mat);
@@ -1357,6 +1425,7 @@ export class ChromosomeScene {
         new THREE.Vector3(sideSign * 3.0, armPart === 'parm' ? 2.8 : -2.8, 2.0),
         mat,
       );
+      mesh.userData.bandLabel = band.label;
     }
   }
 
@@ -1513,6 +1582,14 @@ export class ChromosomeScene {
     this.experienceMode = mode;
     this.targetThemeBlend = mode === 'lab' ? 1 : 0;
     this.rebuildModel();
+    this.setPostProcessing({
+      bloomEnabled: this.bloomEnabled,
+      bloomStrength: this.bloomStrength,
+      bloomThreshold: this.bloomThreshold,
+      dofEnabled: this.dofEnabled,
+      dofAperture: this.dofAperture,
+      envReflectionIntensity: this.envReflectionIntensity,
+    });
   }
 
   public setVisualMode(mode: VisualModeId): void {
@@ -1805,9 +1882,11 @@ export class ChromosomeScene {
       }
 
       if (r.partId === 'bands') {
-        const showBandOverlay = filter === 'bands';
+        const label = String(r.mesh.userData.bandLabel || '');
+        const isTargetBand = Boolean(this.highlightedBandLabel && label === this.highlightedBandLabel);
+        const showBandOverlay = filter === 'bands' || isTargetBand;
         r.material.transparent = true;
-        r.material.opacity = showBandOverlay ? 0.92 : 0.0;
+        r.material.opacity = isTargetBand ? 0.96 : showBandOverlay ? 0.88 : 0.0;
         r.material.needsUpdate = true;
         r.mesh.visible = showBandOverlay;
         continue;
@@ -1868,8 +1947,153 @@ export class ChromosomeScene {
     }
   }
 
+  public setHighlightedBand(label: string | null): void {
+    this.highlightedBandLabel = label;
+    this.applyFilter(this.activeFilter);
+    if (label) {
+      const targetRec = this.records.find(
+        (r) => r.partId === 'bands' && r.mesh.userData.bandLabel === label,
+      );
+      if (targetRec) {
+        const wp = new THREE.Vector3();
+        targetRec.mesh.getWorldPosition(wp);
+        this.animateVector(this.controls.target, wp, 600, easeInOutCubic);
+        this.animateVector(
+          this.camera.position,
+          wp.clone().add(new THREE.Vector3(0, 1.2, 24)),
+          600,
+          easeInOutCubic,
+        );
+      }
+    }
+  }
+
+  public cycleFocusPart(partId: ChromosomePartId): void {
+    const matches = this.records.filter((r) => r.partId === partId && r.mesh.visible);
+    if (matches.length === 0) {
+      this.focusPart(partId);
+      return;
+    }
+    const idx = (this.cycleIndexByPart[partId] ?? 0) % matches.length;
+    this.cycleIndexByPart[partId] = idx + 1;
+    const wp = new THREE.Vector3();
+    matches[idx].mesh.getWorldPosition(wp);
+    this.animateVector(this.controls.target, wp, 580, easeInOutCubic);
+    this.animateVector(
+      this.camera.position,
+      wp.clone().add(new THREE.Vector3(0, 1.2, 24)),
+      580,
+      easeInOutCubic,
+    );
+  }
+
+  public setCameraControlMode(mode: CameraControlMode): void {
+    this.controls.mouseButtons.LEFT =
+      mode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    this.controls.touches.ONE =
+      mode === 'pan' ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+  }
+
+  public setCameraPreset(preset: CameraViewPreset): void {
+    const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+    const centerY = (this.getEffectivePLength() - this.getEffectiveQLength()) / 2;
+    const dist = Math.max(48, Math.max(cfg.pLength, cfg.qLength) * 2.5);
+    const pose = computePresetCameraPose(preset, dist, centerY);
+    this.animateVector(this.controls.target, pose.target, 600, easeInOutCubic);
+    this.animateVector(this.camera.position, pose.position, 600, easeInOutCubic);
+  }
+
+  public stepCamera(action: CameraStepAction): void {
+    if (action === 'reset') {
+      this.adjustCameraForViewport();
+      return;
+    }
+    const pose = computeStepCameraPose(
+      action,
+      this.camera.position,
+      this.controls.target,
+      this.controls.minDistance,
+      this.controls.maxDistance,
+    );
+    if (pose) {
+      this.animateVector(this.camera.position, pose.position, 320, easeInOutCubic);
+    }
+  }
+
+  public setPostProcessing(opts: {
+    bloomEnabled: boolean;
+    bloomStrength: number;
+    bloomThreshold: number;
+    dofEnabled: boolean;
+    dofAperture: number;
+    envReflectionIntensity: number;
+  }): void {
+    this.bloomEnabled = opts.bloomEnabled;
+    this.bloomStrength = opts.bloomStrength;
+    this.bloomThreshold = opts.bloomThreshold;
+    this.dofEnabled = opts.dofEnabled;
+    this.dofAperture = opts.dofAperture;
+    this.envReflectionIntensity = opts.envReflectionIntensity;
+
+    if (this.bloomPass) {
+      this.bloomPass.enabled = opts.bloomEnabled && this.experienceMode === 'lab';
+      this.bloomPass.strength = opts.bloomStrength;
+      this.bloomPass.threshold = opts.bloomThreshold;
+    }
+    if (this.bokehPass) {
+      this.bokehPass.enabled = opts.dofEnabled && this.experienceMode === 'lab';
+      const u = this.bokehPass.uniforms as Record<string, { value: number }>;
+      if (u.aperture) u.aperture.value = opts.dofAperture;
+    }
+    for (const r of this.records) {
+      if ('envMapIntensity' in r.material) {
+        r.material.envMapIntensity = opts.envReflectionIntensity;
+      }
+    }
+  }
+
+  public setAnaphaseProgress(tNorm: number): void {
+    const t = THREE.MathUtils.clamp(tNorm, 0, 1);
+    const sep = t < 0.2 ? 0 : (t - 0.2) / 0.8;
+    const pullX = sep * 11.2;
+    const bend = sep * (this.morphology === 'acrocentric' ? 0.18 : 0.28);
+    this.tweens = [];
+    this.assemblyState = t > 0.08 ? 'anaphase' : 'assembled';
+    this.chromatid1Group.position.set(-pullX, 0, 0);
+    this.chromatid2Group.position.set(pullX, 0, 0);
+    this.chromatid1Group.rotation.set(0, 0, bend);
+    this.chromatid2Group.rotation.set(0, 0, -bend);
+
+    const cohesinAlpha = t < 0.18 ? 1 : t > 0.34 ? 0 : 1 - (t - 0.18) / 0.16;
+    for (const ring of this.cohesinMeshes) {
+      ring.visible = cohesinAlpha > 0.03;
+      const mat = ring.material as THREE.MeshPhysicalMaterial;
+      mat.transparent = true;
+      mat.opacity = cohesinAlpha * 0.96;
+    }
+    for (const f of this.spindleFibers) {
+      const poleSign = (f.userData.strand as 1 | 2) === 1 ? -1 : 1;
+      f.scale.set(1 - sep * 0.52, 1, 1);
+      f.position.set(poleSign * sep * 9.0, 0, 0);
+    }
+  }
+
+  public async exportGlb(filename: string): Promise<void> {
+    await exportObjectToGlb(this.chromosomeGroup, filename);
+  }
+
+  public exportStl(filename: string): void {
+    exportObjectToStl(this.chromosomeGroup, filename);
+  }
+
+  private startTransitionBanner(title: string, stage: string, duration: number): void {
+    this.activeTransition = { title, stage, start: performance.now(), duration };
+    this.callbacks.onTransitionUpdate?.({ active: true, title, stage, progress: 0 });
+  }
+
   public runAnaphase(): void {
     this.assemblyState = 'anaphase';
+    this.startTransitionBanner('Pemisahan Anafase', 'Separase memotong cincin kohesin…', 1500);
     const pullX = 11.2;
     const bend = this.morphology === 'acrocentric' ? 0.18 : 0.28;
 
@@ -1899,6 +2123,7 @@ export class ChromosomeScene {
 
   public runExplode(): void {
     this.assemblyState = 'exploded';
+    this.startTransitionBanner('Exploded View', 'Menguraikan sub-komponen kromosom…', 1150);
     this.animateVector(this.chromatid1Group.position, { x: 0, y: 0, z: 0 }, 420);
     this.animateVector(this.chromatid2Group.position, { x: 0, y: 0, z: 0 }, 420);
     this.animateVector(this.chromatid1Group.rotation, { x: 0, y: 0, z: 0 }, 420);
@@ -1916,6 +2141,7 @@ export class ChromosomeScene {
 
   public resetAssembly(): void {
     this.assemblyState = 'assembled';
+    this.startTransitionBanner('Rekonstruksi Metafase', 'Menyatukan kembali kromatid saudara…', 1100);
     this.animateVector(this.chromatid1Group.position, { x: 0, y: 0, z: 0 }, 1100);
     this.animateVector(this.chromatid2Group.position, { x: 0, y: 0, z: 0 }, 1100);
     this.animateVector(this.chromatid1Group.rotation, { x: 0, y: 0, z: 0 }, 1100);
@@ -2074,6 +2300,25 @@ export class ChromosomeScene {
       }
     }
 
+    if (this.activeTransition) {
+      const p = Math.min(1, (now - this.activeTransition.start) / this.activeTransition.duration);
+      const stage =
+        this.activeTransition.title === 'Pemisahan Anafase'
+          ? p < 0.35
+            ? 'Separase memotong cincin kohesin…'
+            : p < 0.85
+              ? 'K-fibers menarik kromatid ke kutub…'
+              : 'Kromatid terpisah lengkap!'
+          : this.activeTransition.stage;
+      this.callbacks.onTransitionUpdate?.({
+        active: p < 1,
+        title: this.activeTransition.title,
+        stage,
+        progress: p,
+      });
+      if (p >= 1) this.activeTransition = null;
+    }
+
     if (this.autoRotateActive && this.assemblyState === 'assembled') {
       this.chromosomeGroup.rotation.y += dt * 0.22;
       this.spindleGroup.rotation.y = this.chromosomeGroup.rotation.y;
@@ -2138,12 +2383,39 @@ export class ChromosomeScene {
       this.camera.aspect = savedAspect;
       this.camera.position.z = savedZ;
       this.camera.updateProjectionMatrix();
+    } else if (
+      this.composer &&
+      this.experienceMode === 'lab' &&
+      (this.bloomEnabled || this.dofEnabled)
+    ) {
+      if (this.bokehPass && this.bokehPass.enabled) {
+        const focusDist = this.camera.position.distanceTo(this.controls.target);
+        const u = this.bokehPass.uniforms as Record<string, { value: number }>;
+        if (u.focus) u.focus.value = focusDist;
+      }
+      this.renderer.setClearColor(0x06081a, 1);
+      this.composer.render();
     } else {
+      this.renderer.setClearColor(0x000000, 0);
       this.renderer.render(this.scene, this.camera);
     }
     const frameMs = performance.now() - frameStart;
     this.emitAnnotations(now);
     this.emitMeasureOverlay();
+
+    // Live calibrated µm scale bar synced to camera distance & FOV (~5 Hz)
+    if (this.callbacks.onScaleBarUpdate && now - this.lastScaleEmit > 180) {
+      this.lastScaleEmit = now;
+      const h = Math.max(1, this.container.clientHeight);
+      const dist = this.camera.position.distanceTo(this.controls.target);
+      const vFov = THREE.MathUtils.degToRad(this.camera.fov);
+      const worldHeight = 2 * dist * Math.tan(vFov / 2);
+      const pxPerUnit = h / Math.max(0.01, worldHeight);
+      const pxPerUm = pxPerUnit / SCENE_UNITS_TO_UM;
+      const targetUm = pxPerUm * 1.0 > 180 ? 0.5 : pxPerUm * 1.0 < 48 ? 2.0 : 1.0;
+      const widthPx = Math.max(36, Math.min(200, Math.round(pxPerUm * targetUm)));
+      this.callbacks.onScaleBarUpdate({ label: `${targetUm} µm`, widthPx });
+    }
 
     this.fpsFrames += 1;
     if (now - this.fpsLastEmit >= 1000) {
@@ -2190,6 +2462,7 @@ export class ChromosomeScene {
     this.clearCompareResources();
     this.microBumpMap.dispose();
     this.microRoughnessMap.dispose();
+    this.composer?.dispose();
     this.envRT.dispose();
     this.pmrem.dispose();
     this.controls.dispose();

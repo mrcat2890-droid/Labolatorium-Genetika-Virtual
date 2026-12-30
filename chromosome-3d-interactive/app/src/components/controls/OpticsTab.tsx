@@ -1,5 +1,19 @@
 import React from 'react';
-import { RotateCw, Scissors } from 'lucide-react';
+import {
+  Move,
+  RotateCcw,
+  RotateCw,
+  Scissors,
+  Sparkles,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import {
+  BLOOM_PRESETS,
+  type CameraControlMode,
+  type CameraStepAction,
+  type CameraViewPreset,
+} from '../../three/types';
 import type {
   ClipAxis,
   ClipPlaneState,
@@ -12,10 +26,27 @@ interface OpticsTabProps {
   perfStats: PerformanceStats;
   clipPlane: ClipPlaneState;
   autoRotate: boolean;
+  cameraControlMode: CameraControlMode;
+  bloomEnabled: boolean;
+  bloomStrength: number;
+  bloomThreshold: number;
+  dofEnabled: boolean;
+  dofAperture: number;
+  envReflectionIntensity: number;
   onChangeQualitySetting: (setting: QualityTierSetting) => void;
   onChangeClipPlane: (next: ClipPlaneState) => void;
   onToggleAutoRotate: () => void;
+  onSelectCameraMode: (mode: CameraControlMode) => void;
+  onCameraPreset: (preset: CameraViewPreset) => void;
+  onCameraStep: (action: CameraStepAction) => void;
   onResetCamera: () => void;
+  onToggleBloom: () => void;
+  onChangeBloomPreset: (preset: 'subtle' | 'cinematic' | 'extreme') => void;
+  onChangeBloomStrength: (v: number) => void;
+  onChangeBloomThreshold: (v: number) => void;
+  onToggleDof: () => void;
+  onChangeDofAperture: (v: number) => void;
+  onChangeEnvReflection: (v: number) => void;
 }
 
 export const OpticsTab: React.FC<OpticsTabProps> = ({
@@ -23,14 +54,31 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
   perfStats,
   clipPlane,
   autoRotate,
+  cameraControlMode,
+  bloomEnabled,
+  bloomStrength,
+  bloomThreshold,
+  dofEnabled,
+  dofAperture,
+  envReflectionIntensity,
   onChangeQualitySetting,
   onChangeClipPlane,
   onToggleAutoRotate,
+  onSelectCameraMode,
+  onCameraPreset,
+  onCameraStep,
   onResetCamera,
+  onToggleBloom,
+  onChangeBloomPreset,
+  onChangeBloomStrength,
+  onChangeBloomThreshold,
+  onToggleDof,
+  onChangeDofAperture,
+  onChangeEnvReflection,
 }) => {
   return (
     <div className="space-y-3">
-      {/* 01. Adaptive Quality Tier (mirrors DNA 3D OpticsTab) */}
+      {/* 01. Adaptive Quality Tier */}
       <div>
         <div className="flex items-center justify-between mb-1.5">
           <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted">
@@ -66,7 +114,6 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
             </button>
           ))}
         </div>
-
         <div className="grid grid-cols-4 gap-1 mt-2 text-center">
           <div className="hud-card rounded-lg py-1.5">
             <span className="block text-[9px] hud-muted">FPS</span>
@@ -89,11 +136,122 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
 
       <div className="hud-divider" />
 
-      {/* 02. Real-Time Cross-Section ClipPlane (mirrors DNA 3D OpticsTab) */}
+      {/* 02. Post-Processing Studio (Bloom, DoF, Env Reflections) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted flex items-center gap-1">
+            <Sparkles className="w-3 h-3" /> 02. Studio Bloom &amp; DoF
+          </p>
+          <button
+            type="button"
+            aria-pressed={bloomEnabled}
+            onClick={onToggleBloom}
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
+              bloomEnabled ? 'bg-indigo-600 text-white' : 'hud-card'
+            }`}
+          >
+            Bloom {bloomEnabled ? 'On' : 'Off'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1">
+          {(['subtle', 'cinematic', 'extreme'] as const).map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => onChangeBloomPreset(p)}
+              className={`py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                bloomEnabled && Math.abs(bloomStrength - BLOOM_PRESETS[p].strength) < 0.02
+                  ? 'bg-violet-600 text-white'
+                  : 'hud-card'
+              }`}
+            >
+              {BLOOM_PRESETS[p].label}
+            </button>
+          ))}
+        </div>
+
+        {bloomEnabled && (
+          <div className="grid grid-cols-2 gap-2 text-[10px] hud-muted">
+            <label>
+              Glow <strong className="font-mono-num">{bloomStrength.toFixed(2)}</strong>
+              <input
+                type="range"
+                min={0.1}
+                max={0.9}
+                step={0.02}
+                value={bloomStrength}
+                onChange={(e) => onChangeBloomStrength(Number(e.target.value))}
+                className="w-full accent-indigo-500 cursor-pointer"
+              />
+            </label>
+            <label>
+              Ambang <strong className="font-mono-num">{bloomThreshold.toFixed(2)}</strong>
+              <input
+                type="range"
+                min={0.3}
+                max={1.0}
+                step={0.02}
+                value={bloomThreshold}
+                onChange={(e) => onChangeBloomThreshold(Number(e.target.value))}
+                className="w-full accent-indigo-500 cursor-pointer"
+              />
+            </label>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between pt-0.5">
+          <span className="text-[10.5px] hud-muted">Depth-of-Field (Bokeh)</span>
+          <button
+            type="button"
+            aria-pressed={dofEnabled}
+            onClick={onToggleDof}
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
+              dofEnabled ? 'bg-indigo-600 text-white' : 'hud-card'
+            }`}
+          >
+            {dofEnabled ? 'Aktif' : 'Nonaktif'}
+          </button>
+        </div>
+
+        {dofEnabled && (
+          <label className="block text-[10px] hud-muted">
+            Bukaan (Aperture){' '}
+            <strong className="font-mono-num">{(dofAperture * 10000).toFixed(1)}</strong>
+            <input
+              type="range"
+              min={0.0001}
+              max={0.0008}
+              step={0.00005}
+              value={dofAperture}
+              onChange={(e) => onChangeDofAperture(Number(e.target.value))}
+              className="w-full accent-indigo-500 cursor-pointer"
+            />
+          </label>
+        )}
+
+        <label className="block text-[10px] hud-muted">
+          Refleksi Lingkungan Studio:{' '}
+          <strong className="font-mono-num">{envReflectionIntensity.toFixed(2)}×</strong>
+          <input
+            type="range"
+            min={0.2}
+            max={1.8}
+            step={0.05}
+            value={envReflectionIntensity}
+            onChange={(e) => onChangeEnvReflection(Number(e.target.value))}
+            className="w-full accent-indigo-500 cursor-pointer"
+          />
+        </label>
+      </div>
+
+      <div className="hud-divider" />
+
+      {/* 03. Real-Time Cross-Section ClipPlane */}
       <div>
         <div className="flex items-center justify-between mb-1.5">
           <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted flex items-center gap-1">
-            <Scissors className="w-3 h-3" /> 02. Potongan Melintang
+            <Scissors className="w-3 h-3" /> 03. Potongan Melintang
           </p>
           <button
             type="button"
@@ -105,11 +263,6 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
             {clipPlane.enabled ? 'Aktif' : 'Nonaktif'}
           </button>
         </div>
-
-        <p className="text-[10px] hud-muted mb-2 leading-snug">
-          Iris kromatid secara langsung (terbaik di mode <strong>Hierarki Kromatin</strong>) untuk
-          mengamati perancah heliks kondensin di bagian dalam.
-        </p>
 
         <div className="grid grid-cols-3 gap-1 mb-2">
           {(['x', 'y', 'z'] as ClipAxis[]).map((axis) => (
@@ -142,11 +295,7 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
           step={0.05}
           value={clipPlane.offset}
           onChange={(e) =>
-            onChangeClipPlane({
-              ...clipPlane,
-              enabled: true,
-              offset: Number(e.target.value),
-            })
+            onChangeClipPlane({ ...clipPlane, enabled: true, offset: Number(e.target.value) })
           }
           className="w-full accent-indigo-500 cursor-pointer"
         />
@@ -154,35 +303,87 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
 
       <div className="hud-divider" />
 
-      {/* 03. Camera Navigation */}
-      <div>
-        <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
-          03. Navigasi Kamera
+      {/* 04. Camera Controller (Orbit / Pan, Presets, Step Zoom) */}
+      <div className="space-y-1.5">
+        <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted">
+          04. Kontrol Kamera
         </p>
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-2 gap-1">
+          <button
+            type="button"
+            onClick={() => onSelectCameraMode('orbit')}
+            className={`py-1 rounded-lg text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer ${
+              cameraControlMode === 'orbit' ? 'bg-indigo-600 text-white' : 'hud-card'
+            }`}
+          >
+            <RotateCw className="w-3 h-3" /> Orbit
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectCameraMode('pan')}
+            className={`py-1 rounded-lg text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer ${
+              cameraControlMode === 'pan' ? 'bg-indigo-600 text-white' : 'hud-card'
+            }`}
+          >
+            <Move className="w-3 h-3" /> Geser (Pan)
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1">
+          {(
+            [
+              { id: 'front', label: 'Depan' },
+              { id: 'side', label: 'Samping' },
+              { id: 'top', label: 'Atas' },
+            ] as const
+          ).map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => onCameraPreset(p.id)}
+              className="py-1 rounded-lg text-[10.5px] font-semibold hud-card hover:ring-1 hover:ring-indigo-400 cursor-pointer"
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-4 gap-1">
+          <button
+            type="button"
+            aria-label="Zoom In"
+            onClick={() => onCameraStep('zoom_in')}
+            className="py-1.5 rounded-lg hud-card flex items-center justify-center cursor-pointer"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom Out"
+            onClick={() => onCameraStep('zoom_out')}
+            className="py-1.5 rounded-lg hud-card flex items-center justify-center cursor-pointer"
+          >
+            <ZoomOut className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             onClick={onToggleAutoRotate}
-            className={`rounded-lg py-1.5 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+            className={`py-1.5 rounded-lg text-[10px] font-bold cursor-pointer ${
               autoRotate ? 'bg-indigo-600 text-white' : 'hud-card'
             }`}
           >
-            <RotateCw className="w-3 h-3" /> Putar Auto
+            Auto
           </button>
           <button
             type="button"
+            aria-label="Reset Kamera"
             onClick={onResetCamera}
-            className="rounded-lg py-1.5 text-[11px] font-semibold hud-card hover:opacity-85 cursor-pointer"
+            className="py-1.5 rounded-lg hud-card flex items-center justify-center cursor-pointer"
           >
-            Reset Kamera
+            <RotateCcw className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
-
-      <p className="text-[10px] hud-muted leading-snug pt-1">
-        Mode VR dilewati sesuai konfigurasi performa; fokus utama adalah ketajaman &amp; stabilitas
-        render. Aset <strong>Blender 5.2.3 LTS HD</strong> akan aktif di fase B1–B5.
-      </p>
     </div>
   );
 };

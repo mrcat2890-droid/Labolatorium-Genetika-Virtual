@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnnotationsOverlay } from './components/AnnotationsOverlay';
+import { ChromosomeCanvas } from './components/ChromosomeCanvas';
 import { CompareOverlay } from './components/CompareOverlay';
 import { ControlsPanel } from './components/ControlsPanel';
 import { Header } from './components/Header';
@@ -7,6 +8,7 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { InteractionHint } from './components/InteractionHint';
 import { MeasurementOverlay } from './components/MeasurementOverlay';
 import { ModeSelectModal } from './components/ModeSelectModal';
+import { TransitionProgressBar } from './components/TransitionProgressBar';
 import { TutorialModal } from './components/TutorialModal';
 import { MobileShell } from './components/mobile/MobileShell';
 import { MobileStudyShell } from './components/study/MobileStudyShell';
@@ -15,6 +17,13 @@ import type { StudyMissionStep } from './data/studyContent';
 import { useIsMobileViewport } from './hooks/useIsMobileViewport';
 import { STRUCTURAL_MUTATIONS } from './science/iscnCytogenetics';
 import { ChromosomeScene } from './three/ChromosomeScene';
+import {
+  BLOOM_PRESETS,
+  type CameraControlMode,
+  type CameraStepAction,
+  type CameraViewPreset,
+  type TransitionDomUpdater,
+} from './three/types';
 import type {
   AssemblyState,
   ChromosomePartId,
@@ -40,12 +49,12 @@ import {
   saveExperienceMode,
   saveGlassTier,
 } from './utils/learningMode';
+import { loadColorblindMode, saveColorblindMode } from './utils/palette';
 import {
   buildShareableUrl,
   copyTextToClipboard,
   parseSharedUrlState,
 } from './utils/shareState';
-import { loadColorblindMode, saveColorblindMode } from './utils/palette';
 import type { ComparePresetId } from './utils/splitView';
 
 export function App() {
@@ -62,14 +71,17 @@ export function App() {
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<ChromosomeScene | null>(null);
+  const transitionUpdaterRef = useRef<TransitionDomUpdater | null>(null);
 
-  const [gateOpen, setGateOpen] = useState(!initialModeConfig.skipGate && !sharedUrl.hasExplicitScene);
+  const [gateOpen, setGateOpen] = useState(
+    !initialModeConfig.skipGate && !sharedUrl.hasExplicitScene,
+  );
   const [experienceMode, setExperienceMode] = useState<ExperienceMode>(
     sharedUrl.mode ?? initialModeConfig.mode,
   );
   const [glassTier, setGlassTier] = useState<GlassTier>(() => loadSavedGlassTier());
 
-  // Hidden Teacher Mode: active ONLY via ?guru=1, Shift+G, or subtle "Akses Guru" link
+  // Hidden Teacher Mode
   const [isTeacherMode, setIsTeacherMode] = useState<boolean>(() => Boolean(sharedUrl.guru));
   const [isPresentationMode, setIsPresentationMode] = useState<boolean>(false);
   const [activeMissionId, setActiveMissionId] = useState<number>(sharedUrl.mission ?? 1);
@@ -77,14 +89,18 @@ export function App() {
   const [colorblindMode, setColorblindMode] = useState<boolean>(() => loadColorblindMode());
   const [comparePreset, setComparePreset] = useState<ComparePresetId>('off');
 
+  // Chromosome State
   const [visualMode, setVisualMode] = useState<VisualModeId>(sharedUrl.view ?? 'sem');
   const [morphology, setMorphology] = useState<MorphologyId>(sharedUrl.morph ?? 'metacentric');
   const [mutation, setMutation] = useState<StructuralMutationId>(sharedUrl.mut ?? 'normal');
   const [assemblyState, setAssemblyState] = useState<AssemblyState>('assembled');
+  const [anaphaseProgress, setAnaphaseProgress] = useState<number>(0);
   const [filterId, setFilterId] = useState<FilterId>('all');
   const [selectedPart, setSelectedPart] = useState<ChromosomePartId | null>(null);
+  const [highlightedBand, setHighlightedBand] = useState<string | null>(null);
   const [annotations, setAnnotations] = useState<ScreenAnnotation[]>([]);
 
+  // Quality, Post-Processing & Optics
   const [qualitySetting, setQualitySetting] = useState<QualityTierSetting>('auto');
   const [perfStats, setPerfStats] = useState<PerformanceStats>({
     fps: 0,
@@ -94,6 +110,13 @@ export function App() {
     effectiveTier: initialDevice.tier,
     deviceFormFactor: initialDevice.formFactor,
   });
+  const [cameraControlMode, setCameraControlMode] = useState<CameraControlMode>('orbit');
+  const [bloomEnabled, setBloomEnabled] = useState<boolean>(false);
+  const [bloomStrength, setBloomStrength] = useState<number>(BLOOM_PRESETS.cinematic.strength);
+  const [bloomThreshold, setBloomThreshold] = useState<number>(BLOOM_PRESETS.cinematic.threshold);
+  const [dofEnabled, setDofEnabled] = useState<boolean>(false);
+  const [dofAperture, setDofAperture] = useState<number>(0.00025);
+  const [envReflectionIntensity, setEnvReflectionIntensity] = useState<number>(1.0);
 
   const [clipPlane, setClipPlane] = useState<ClipPlaneState>({
     enabled: false,
@@ -110,9 +133,14 @@ export function App() {
   });
 
   const [labelsVisible, setLabelsVisible] = useState<boolean>(sharedUrl.labels ?? true);
-  const [spindleVisible, setSpindleVisible] = useState(true);
-  const [thermalActive, setThermalActive] = useState(true);
-  const [autoRotate, setAutoRotate] = useState(true);
+  const [spindleVisible, setSpindleVisible] = useState<boolean>(true);
+  const [thermalActive, setThermalActive] = useState<boolean>(true);
+  const [autoRotate, setAutoRotate] = useState<boolean>(true);
+  const [metricScaleVisible, setMetricScaleVisible] = useState<boolean>(true);
+  const [scaleBar, setScaleBar] = useState<{ label: string; widthPx: number }>({
+    label: '1 µm',
+    widthPx: 84,
+  });
 
   const [controlsOpen, setControlsOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
@@ -120,7 +148,24 @@ export function App() {
   const [isZenMode, setIsZenMode] = useState(false);
   const [mobileSheetFraction, setMobileSheetFraction] = useState(0);
 
-  // Esc exits Mode Zen; Shift+G toggles hidden Teacher Mode (mirrors DNA 3D)
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 2500);
+  }, []);
+
+  // Push post-processing settings whenever updated
+  useEffect(() => {
+    sceneRef.current?.setPostProcessing({
+      bloomEnabled,
+      bloomStrength,
+      bloomThreshold,
+      dofEnabled,
+      dofAperture,
+      envReflectionIntensity,
+    });
+  }, [bloomEnabled, bloomStrength, bloomThreshold, dofEnabled, dofAperture, envReflectionIntensity]);
+
+  // Esc exits Mode Zen; Shift+G toggles hidden Teacher Mode
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -130,20 +175,16 @@ export function App() {
       } else if (!typing && e.shiftKey && (e.key === 'G' || e.key === 'g')) {
         setIsTeacherMode((prev) => {
           const next = !prev;
-          setToastMsg(next ? 'Mode Guru aktif (Salin Link Kelas & Presentasi)' : 'Mode Guru disembunyikan');
-          setTimeout(() => setToastMsg(null), 2400);
+          showToast(
+            next ? 'Mode Guru aktif (Salin Link Kelas & Presentasi)' : 'Mode Guru disembunyikan',
+          );
           return next;
         });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isZenMode]);
-
-  const showToast = useCallback((msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 2500);
-  }, []);
+  }, [isZenMode, showToast]);
 
   const handleCopyShareLink = useCallback(async () => {
     const url = buildShareableUrl(window.location.href, {
@@ -162,9 +203,7 @@ export function App() {
     setIsPresentationMode((prev) => {
       const next = !prev;
       if (next && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {
-          // ignore fullscreen refusal in headless/iframe contexts
-        });
+        document.documentElement.requestFullscreen().catch(() => {});
       } else if (!next && document.fullscreenElement && document.exitFullscreen) {
         document.exitFullscreen().catch(() => {});
       }
@@ -199,11 +238,12 @@ export function App() {
         onPerfStatsUpdate: setPerfStats,
         onMeasureUpdate: setMeasurementResult,
         onMeasureOverlayUpdate: setMeasureOverlay,
+        onTransitionUpdate: (st) => transitionUpdaterRef.current?.(st),
+        onScaleBarUpdate: setScaleBar,
       },
       initialModeConfig.mode,
     );
     sceneRef.current = engine;
-    // Apply teacher-prepared shared URL scene parameters immediately on mount
     if (sharedUrl.view) engine.setVisualMode(sharedUrl.view);
     if (sharedUrl.morph) engine.setMorphology(sharedUrl.morph);
     if (sharedUrl.mut) engine.setStructuralMutation(sharedUrl.mut);
@@ -216,7 +256,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Dynamic setViewOffset so chromosome stays centered in unobstructed space
+  // Dynamic setViewOffset
   useEffect(() => {
     const engine = sceneRef.current;
     if (!engine) return;
@@ -226,10 +266,8 @@ export function App() {
     }
     if (isMobileViewport) {
       const h = window.innerHeight || 844;
-      const shiftY = Math.round(mobileSheetFraction * h * 0.36);
-      engine.setViewOffset(0, shiftY);
+      engine.setViewOffset(0, Math.round(mobileSheetFraction * h * 0.36));
     } else if (experienceMode === 'learn' && controlsOpen) {
-      // Shift chromosome gently right so left StudyOverlay doesn't crowd it
       engine.setViewOffset(-130, 0);
     } else {
       engine.setViewOffset(0, 0);
@@ -305,12 +343,18 @@ export function App() {
   const handleVisualMode = useCallback((mode: VisualModeId) => {
     setVisualMode(mode);
     setAssemblyState('assembled');
+    setAnaphaseProgress(0);
+    setHighlightedBand(null);
+    sceneRef.current?.setHighlightedBand(null);
     sceneRef.current?.setVisualMode(mode);
   }, []);
 
   const handleMorphology = useCallback((morph: MorphologyId) => {
     setMorphology(morph);
     setAssemblyState('assembled');
+    setAnaphaseProgress(0);
+    setHighlightedBand(null);
+    sceneRef.current?.setHighlightedBand(null);
     sceneRef.current?.setMorphology(morph);
   }, []);
 
@@ -319,6 +363,9 @@ export function App() {
     setMutation(mut);
     setMorphology(targetMorph);
     setAssemblyState('assembled');
+    setAnaphaseProgress(0);
+    setHighlightedBand(null);
+    sceneRef.current?.setHighlightedBand(null);
     sceneRef.current?.setMorphology(targetMorph);
     sceneRef.current?.setStructuralMutation(mut);
   }, []);
@@ -331,6 +378,7 @@ export function App() {
   const handleAnaphase = useCallback(() => {
     sceneRef.current?.runAnaphase();
     setAssemblyState('anaphase');
+    setAnaphaseProgress(1);
   }, []);
 
   const handleExplode = useCallback(() => {
@@ -341,6 +389,13 @@ export function App() {
   const handleResetAssembly = useCallback(() => {
     sceneRef.current?.resetAssembly();
     setAssemblyState('assembled');
+    setAnaphaseProgress(0);
+  }, []);
+
+  const handleScrubAnaphase = useCallback((t: number) => {
+    setAnaphaseProgress(t);
+    setAssemblyState(t > 0.08 ? 'anaphase' : 'assembled');
+    sceneRef.current?.setAnaphaseProgress(t);
   }, []);
 
   const handleQualitySetting = useCallback((setting: QualityTierSetting) => {
@@ -365,6 +420,31 @@ export function App() {
 
   const handleClearMeasurements = useCallback(() => {
     sceneRef.current?.clearMeasurements();
+  }, []);
+
+  const handleHighlightBand = useCallback((label: string | null) => {
+    setHighlightedBand(label);
+    sceneRef.current?.setHighlightedBand(label);
+  }, []);
+
+  const handleCameraMode = useCallback((mode: CameraControlMode) => {
+    setCameraControlMode(mode);
+    sceneRef.current?.setCameraControlMode(mode);
+  }, []);
+
+  const handleCameraPreset = useCallback((preset: CameraViewPreset) => {
+    sceneRef.current?.setCameraPreset(preset);
+  }, []);
+
+  const handleCameraStep = useCallback((action: CameraStepAction) => {
+    sceneRef.current?.stepCamera(action);
+  }, []);
+
+  const handleBloomPreset = useCallback((preset: 'subtle' | 'cinematic' | 'extreme') => {
+    const cfg = BLOOM_PRESETS[preset];
+    setBloomEnabled(true);
+    setBloomStrength(cfg.strength);
+    setBloomThreshold(cfg.threshold);
   }, []);
 
   const handleApplyMission = useCallback((step: StudyMissionStep) => {
@@ -401,15 +481,22 @@ export function App() {
       setTimeout(() => {
         sceneRef.current?.runAnaphase();
         setAssemblyState('anaphase');
+        setAnaphaseProgress(1);
       }, 120);
     } else {
       setAssemblyState('assembled');
+      setAnaphaseProgress(0);
     }
   }, []);
 
   const handleSelectPartAndFocus = useCallback((partId: ChromosomePartId) => {
     setSelectedPart(partId);
     sceneRef.current?.focusPart(partId);
+  }, []);
+
+  const handleCyclePartFocus = useCallback((partId: ChromosomePartId) => {
+    setSelectedPart(partId);
+    sceneRef.current?.cycleFocusPart(partId);
   }, []);
 
   const isStudy = experienceMode === 'learn';
@@ -419,7 +506,7 @@ export function App() {
       className={`app-shell ${isStudy ? 'theme-study' : 'theme-lab'}`}
       data-glass={isStudy ? glassTier : undefined}
     >
-      <div ref={canvasHostRef} className="fixed inset-0 z-0" />
+      <ChromosomeCanvas hostRef={canvasHostRef} />
 
       <AnnotationsOverlay
         visible={
@@ -458,10 +545,27 @@ export function App() {
         />
       )}
 
-      {/* Mobile & Short-Landscape Shells (mirrors DNA 3D) */}
+      {/* Calibrated Metric Scale Bar (µm) */}
+      {!gateOpen && !isZenMode && metricScaleVisible && comparePreset === 'off' && (
+        <div
+          className="fixed bottom-16 right-3 lg:bottom-4 lg:right-[352px] z-10 pointer-events-none hidden sm:flex flex-col items-end gap-0.5"
+          aria-hidden="true"
+        >
+          <span className="font-mono-num text-[10px] font-bold hud-muted">{scaleBar.label}</span>
+          <div
+            className="h-1.5 border-x-2 border-b-2 border-current opacity-80"
+            style={{ width: `${scaleBar.widthPx}px` }}
+          />
+        </div>
+      )}
+
+      <TransitionProgressBar updaterRef={transitionUpdaterRef} />
+
+      {/* Mobile & Tablet Shells */}
       {!gateOpen && isMobileViewport && isStudy && comparePreset === 'off' && (
         <MobileStudyShell
           glassTier={glassTier}
+          colorblindMode={colorblindMode}
           morphology={morphology}
           mutation={mutation}
           visualMode={visualMode}
@@ -471,6 +575,8 @@ export function App() {
           onSheetHeightChange={setMobileSheetFraction}
           onClearSelectedPart={() => setSelectedPart(null)}
           onChangeGlassTier={handleGlassTier}
+          onToggleColorblind={handleToggleColorblind}
+          onOpenCompare={() => handleChangeCompare('meta_vs_acro')}
           onApplyMission={handleApplyMission}
           onSelectMorphology={handleMorphology}
           onSelectMutation={handleMutation}
@@ -490,7 +596,16 @@ export function App() {
           spindleVisible={spindleVisible}
           thermalActive={thermalActive}
           labelsVisible={labelsVisible}
+          metricScaleVisible={metricScaleVisible}
+          anaphaseProgress={anaphaseProgress}
           autoRotate={autoRotate}
+          cameraControlMode={cameraControlMode}
+          bloomEnabled={bloomEnabled}
+          bloomStrength={bloomStrength}
+          bloomThreshold={bloomThreshold}
+          dofEnabled={dofEnabled}
+          dofAperture={dofAperture}
+          envReflectionIntensity={envReflectionIntensity}
           qualitySetting={qualitySetting}
           perfStats={perfStats}
           clipPlane={clipPlane}
@@ -504,10 +619,11 @@ export function App() {
           onSelectMorphology={handleMorphology}
           onSelectMutation={handleMutation}
           onSelectFilter={handleFilter}
-          onSelectPartAndFocus={handleSelectPartAndFocus}
+          onCyclePartFocus={handleCyclePartFocus}
           onAnaphase={handleAnaphase}
           onExplode={handleExplode}
           onResetAssembly={handleResetAssembly}
+          onScrubAnaphase={handleScrubAnaphase}
           onToggleSpindle={() =>
             setSpindleVisible((p) => {
               sceneRef.current?.setSpindleVisible(!p);
@@ -526,26 +642,39 @@ export function App() {
               return !p;
             })
           }
+          onToggleMetricScale={() => setMetricScaleVisible((v) => !v)}
           onToggleAutoRotate={() =>
             setAutoRotate((p) => {
               sceneRef.current?.setAutoRotate(!p);
               return !p;
             })
           }
+          onSelectCameraMode={handleCameraMode}
+          onCameraPreset={handleCameraPreset}
+          onCameraStep={handleCameraStep}
           onResetCamera={() => sceneRef.current?.adjustCameraForViewport()}
           onChangeQualitySetting={handleQualitySetting}
           onChangeClipPlane={handleClipPlane}
           onChangeMeasureMode={handleMeasureMode}
           onApplyMeasurePreset={handleApplyMeasurePreset}
           onClearMeasurements={handleClearMeasurements}
+          onToggleBloom={() => setBloomEnabled((b) => !b)}
+          onChangeBloomPreset={handleBloomPreset}
+          onChangeBloomStrength={setBloomStrength}
+          onChangeBloomThreshold={setBloomThreshold}
+          onToggleDof={() => setDofEnabled((d) => !d)}
+          onChangeDofAperture={setDofAperture}
+          onChangeEnvReflection={setEnvReflectionIntensity}
           colorblindMode={colorblindMode}
           onToggleColorblind={handleToggleColorblind}
           onOpenCompare={() => handleChangeCompare('meta_vs_acro')}
           onCapturePng={(scale) => sceneRef.current?.captureSnapshotPng(scale) ?? null}
+          onExportGlb={(name) => sceneRef.current?.exportGlb(name) ?? Promise.resolve()}
+          onExportStl={(name) => sceneRef.current?.exportStl(name)}
         />
       )}
 
-      {/* Desktop & Tablet Shells */}
+      {/* Desktop Shells */}
       {!isMobileViewport && (
         <>
           <Header
@@ -581,7 +710,10 @@ export function App() {
               open={controlsOpen}
               onClose={() => setControlsOpen(false)}
               glassTier={glassTier}
+              colorblindMode={colorblindMode}
               onChangeGlassTier={handleGlassTier}
+              onToggleColorblind={handleToggleColorblind}
+              onOpenCompare={() => handleChangeCompare('meta_vs_acro')}
               visualMode={visualMode}
               morphology={morphology}
               mutation={mutation}
@@ -603,7 +735,7 @@ export function App() {
             />
           )}
 
-          {!gateOpen && !isStudy && (
+          {!gateOpen && !isStudy && comparePreset === 'off' && (
             <>
               <ControlsPanel
                 open={controlsOpen}
@@ -615,7 +747,16 @@ export function App() {
                 spindleVisible={spindleVisible}
                 thermalActive={thermalActive}
                 labelsVisible={labelsVisible}
+                metricScaleVisible={metricScaleVisible}
+                anaphaseProgress={anaphaseProgress}
                 autoRotate={autoRotate}
+                cameraControlMode={cameraControlMode}
+                bloomEnabled={bloomEnabled}
+                bloomStrength={bloomStrength}
+                bloomThreshold={bloomThreshold}
+                dofEnabled={dofEnabled}
+                dofAperture={dofAperture}
+                envReflectionIntensity={envReflectionIntensity}
                 qualitySetting={qualitySetting}
                 perfStats={perfStats}
                 clipPlane={clipPlane}
@@ -623,6 +764,8 @@ export function App() {
                 measurementResult={measurementResult}
                 colorblindMode={colorblindMode}
                 onCapturePng={(scale) => sceneRef.current?.captureSnapshotPng(scale) ?? null}
+                onExportGlb={(name) => sceneRef.current?.exportGlb(name) ?? Promise.resolve()}
+                onExportStl={(name) => sceneRef.current?.exportStl(name)}
                 onClose={() => setControlsOpen(false)}
                 onSelectVisualMode={handleVisualMode}
                 onSelectMorphology={handleMorphology}
@@ -631,6 +774,7 @@ export function App() {
                 onAnaphase={handleAnaphase}
                 onExplode={handleExplode}
                 onResetAssembly={handleResetAssembly}
+                onScrubAnaphase={handleScrubAnaphase}
                 onToggleSpindle={() =>
                   setSpindleVisible((p) => {
                     sceneRef.current?.setSpindleVisible(!p);
@@ -649,18 +793,29 @@ export function App() {
                     return !p;
                   })
                 }
+                onToggleMetricScale={() => setMetricScaleVisible((v) => !v)}
                 onToggleAutoRotate={() =>
                   setAutoRotate((p) => {
                     sceneRef.current?.setAutoRotate(!p);
                     return !p;
                   })
                 }
+                onSelectCameraMode={handleCameraMode}
+                onCameraPreset={handleCameraPreset}
+                onCameraStep={handleCameraStep}
                 onResetCamera={() => sceneRef.current?.adjustCameraForViewport()}
                 onChangeQualitySetting={handleQualitySetting}
                 onChangeClipPlane={handleClipPlane}
                 onChangeMeasureMode={handleMeasureMode}
                 onApplyMeasurePreset={handleApplyMeasurePreset}
                 onClearMeasurements={handleClearMeasurements}
+                onToggleBloom={() => setBloomEnabled((b) => !b)}
+                onChangeBloomPreset={handleBloomPreset}
+                onChangeBloomStrength={setBloomStrength}
+                onChangeBloomThreshold={setBloomThreshold}
+                onToggleDof={() => setDofEnabled((d) => !d)}
+                onChangeDofAperture={setDofAperture}
+                onChangeEnvReflection={setEnvReflectionIntensity}
               />
 
               <InspectorPanel
@@ -668,13 +823,16 @@ export function App() {
                 morphology={morphology}
                 mutation={mutation}
                 selectedPart={selectedPart}
+                highlightedBand={highlightedBand}
                 onSelectPartAndFocus={handleSelectPartAndFocus}
+                onCyclePartFocus={handleCyclePartFocus}
+                onHighlightBand={handleHighlightBand}
                 onClose={() => setInspectorOpen(false)}
               />
             </>
           )}
 
-          <InteractionHint visible={!gateOpen} />
+          <InteractionHint visible={!gateOpen && comparePreset === 'off'} />
         </>
       )}
 

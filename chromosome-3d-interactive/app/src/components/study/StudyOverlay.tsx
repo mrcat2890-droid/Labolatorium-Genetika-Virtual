@@ -35,7 +35,10 @@ interface StudyOverlayProps {
   open: boolean;
   onClose: () => void;
   glassTier: GlassTier;
+  colorblindMode: boolean;
   onChangeGlassTier: (tier: GlassTier) => void;
+  onToggleColorblind: () => void;
+  onOpenCompare: () => void;
   visualMode: VisualModeId;
   morphology: MorphologyId;
   mutation: StructuralMutationId;
@@ -64,7 +67,10 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
   open,
   onClose,
   glassTier,
+  colorblindMode,
   onChangeGlassTier,
+  onToggleColorblind,
+  onOpenCompare,
   visualMode,
   morphology,
   mutation,
@@ -334,6 +340,25 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={onToggleColorblind}
+                  className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
+                    colorblindMode ? 'bg-amber-500 text-slate-950' : 'hud-card'
+                  }`}
+                >
+                  Okabe-Ito {colorblindMode ? 'On' : 'Off'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenCompare}
+                  className="py-1.5 rounded-lg text-[10.5px] font-bold hud-card hover:ring-1 hover:ring-indigo-500 cursor-pointer"
+                >
+                  Bandingkan 2×
+                </button>
               </div>
 
               <div className="grid gap-1.5">

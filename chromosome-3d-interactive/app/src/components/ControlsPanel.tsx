@@ -1,6 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { Layers, X } from 'lucide-react';
 import type {
+  CameraControlMode,
+  CameraStepAction,
+  CameraViewPreset,
+} from '../three/types';
+import type {
   AssemblyState,
   ClipPlaneState,
   FilterId,
@@ -30,7 +35,16 @@ interface ControlsPanelProps {
   spindleVisible: boolean;
   thermalActive: boolean;
   labelsVisible: boolean;
+  metricScaleVisible: boolean;
+  anaphaseProgress: number;
   autoRotate: boolean;
+  cameraControlMode: CameraControlMode;
+  bloomEnabled: boolean;
+  bloomStrength: number;
+  bloomThreshold: number;
+  dofEnabled: boolean;
+  dofAperture: number;
+  envReflectionIntensity: number;
   qualitySetting: QualityTierSetting;
   perfStats: PerformanceStats;
   clipPlane: ClipPlaneState;
@@ -38,6 +52,8 @@ interface ControlsPanelProps {
   measurementResult: MeasurementResult | null;
   colorblindMode: boolean;
   onCapturePng: (scale: 1 | 2) => string | null;
+  onExportGlb: (filename: string) => Promise<void>;
+  onExportStl: (filename: string) => void;
   onClose: () => void;
   onSelectVisualMode: (mode: VisualModeId) => void;
   onSelectMorphology: (morph: MorphologyId) => void;
@@ -46,22 +62,30 @@ interface ControlsPanelProps {
   onAnaphase: () => void;
   onExplode: () => void;
   onResetAssembly: () => void;
+  onScrubAnaphase: (t: number) => void;
   onToggleSpindle: () => void;
   onToggleThermal: () => void;
   onToggleLabels: () => void;
+  onToggleMetricScale: () => void;
   onToggleAutoRotate: () => void;
+  onSelectCameraMode: (mode: CameraControlMode) => void;
+  onCameraPreset: (preset: CameraViewPreset) => void;
+  onCameraStep: (action: CameraStepAction) => void;
   onResetCamera: () => void;
   onChangeQualitySetting: (setting: QualityTierSetting) => void;
   onChangeClipPlane: (next: ClipPlaneState) => void;
   onChangeMeasureMode: (mode: MeasureMode) => void;
   onApplyMeasurePreset: (preset: MeasurePresetId) => void;
   onClearMeasurements: () => void;
+  onToggleBloom: () => void;
+  onChangeBloomPreset: (preset: 'subtle' | 'cinematic' | 'extreme') => void;
+  onChangeBloomStrength: (v: number) => void;
+  onChangeBloomThreshold: (v: number) => void;
+  onToggleDof: () => void;
+  onChangeDofAperture: (v: number) => void;
+  onChangeEnvReflection: (v: number) => void;
 }
 
-/**
- * 4-Tab Lab Console mirroring dna-3d-interactive/app/src/components/ControlsPanel.tsx
- * (Struktur · Biofisika · Optik · Ekspor) with touch swipe-down dismiss.
- */
 export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
   const [activeTab, setActiveTab] = useState<LabPanelTab>('structure');
   const dragStartY = useRef<number | null>(null);
@@ -152,14 +176,18 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           spindleVisible={props.spindleVisible}
           thermalActive={props.thermalActive}
           labelsVisible={props.labelsVisible}
+          metricScaleVisible={props.metricScaleVisible}
+          anaphaseProgress={props.anaphaseProgress}
           measureMode={props.measureMode}
           measurementResult={props.measurementResult}
           onAnaphase={props.onAnaphase}
           onExplode={props.onExplode}
           onResetAssembly={props.onResetAssembly}
+          onScrubAnaphase={props.onScrubAnaphase}
           onToggleSpindle={props.onToggleSpindle}
           onToggleThermal={props.onToggleThermal}
           onToggleLabels={props.onToggleLabels}
+          onToggleMetricScale={props.onToggleMetricScale}
           onChangeMeasureMode={props.onChangeMeasureMode}
           onApplyMeasurePreset={props.onApplyMeasurePreset}
           onClearMeasurements={props.onClearMeasurements}
@@ -173,10 +201,27 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           perfStats={props.perfStats}
           clipPlane={props.clipPlane}
           autoRotate={props.autoRotate}
+          cameraControlMode={props.cameraControlMode}
+          bloomEnabled={props.bloomEnabled}
+          bloomStrength={props.bloomStrength}
+          bloomThreshold={props.bloomThreshold}
+          dofEnabled={props.dofEnabled}
+          dofAperture={props.dofAperture}
+          envReflectionIntensity={props.envReflectionIntensity}
           onChangeQualitySetting={props.onChangeQualitySetting}
           onChangeClipPlane={props.onChangeClipPlane}
           onToggleAutoRotate={props.onToggleAutoRotate}
+          onSelectCameraMode={props.onSelectCameraMode}
+          onCameraPreset={props.onCameraPreset}
+          onCameraStep={props.onCameraStep}
           onResetCamera={props.onResetCamera}
+          onToggleBloom={props.onToggleBloom}
+          onChangeBloomPreset={props.onChangeBloomPreset}
+          onChangeBloomStrength={props.onChangeBloomStrength}
+          onChangeBloomThreshold={props.onChangeBloomThreshold}
+          onToggleDof={props.onToggleDof}
+          onChangeDofAperture={props.onChangeDofAperture}
+          onChangeEnvReflection={props.onChangeEnvReflection}
         />
       )}
 
@@ -188,6 +233,8 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           colorblindMode={props.colorblindMode}
           measurementResult={props.measurementResult}
           onCapturePng={props.onCapturePng}
+          onExportGlb={props.onExportGlb}
+          onExportStl={props.onExportStl}
         />
       )}
     </aside>

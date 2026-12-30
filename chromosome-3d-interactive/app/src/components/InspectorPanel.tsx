@@ -21,7 +21,10 @@ interface InspectorPanelProps {
   morphology: MorphologyId;
   mutation: StructuralMutationId;
   selectedPart: ChromosomePartId | null;
+  highlightedBand: string | null;
   onSelectPartAndFocus: (partId: ChromosomePartId) => void;
+  onCyclePartFocus: (partId: ChromosomePartId) => void;
+  onHighlightBand: (label: string | null) => void;
   onClose: () => void;
 }
 
@@ -30,7 +33,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   morphology,
   mutation,
   selectedPart,
+  highlightedBand,
   onSelectPartAndFocus,
+  onCyclePartFocus,
+  onHighlightBand,
   onClose,
 }) => {
   if (!open) return null;
@@ -109,6 +115,38 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         <p className="text-[10px] hud-muted mt-1.5 leading-snug">{activeMorph.referenceNote}</p>
       </div>
 
+      {/* ISCN G-Band Locus Spotlight (mirrors DNA 3D highlightedPairRange) */}
+      <div className="hud-card rounded-xl p-2.5 mb-2.5 space-y-1.5">
+        <div className="flex items-center justify-between text-[10px]">
+          <strong className="uppercase tracking-wider hud-muted">Sorot Pita Lokus ISCN</strong>
+          {highlightedBand && (
+            <button
+              type="button"
+              onClick={() => onHighlightBand(null)}
+              className="text-indigo-400 font-bold hover:underline cursor-pointer"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {[...activeMorph.pBands, ...activeMorph.qBands]
+            .filter((b) => b.stain !== 'gneg')
+            .map((b) => (
+              <button
+                key={b.label}
+                type="button"
+                onClick={() => onHighlightBand(highlightedBand === b.label ? null : b.label)}
+                className={`px-1.5 py-0.5 rounded-md font-mono-num text-[9.5px] font-bold cursor-pointer ${
+                  highlightedBand === b.label ? 'bg-amber-400 text-slate-950' : 'bg-slate-800/70 text-slate-200 hover:bg-indigo-600/60'
+                }`}
+              >
+                {b.label}
+              </button>
+            ))}
+        </div>
+      </div>
+
       {mutation !== 'normal' && (
         <div
           className="rounded-xl p-3 mb-2.5 border text-[11px]"
@@ -136,18 +174,30 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </div>
       ) : (
         <div className="space-y-2.5">
-          <div className="flex items-start gap-2.5">
-            <span
-              className="w-3.5 h-3.5 rounded-full mt-1 shrink-0"
-              style={{
-                backgroundColor: partInfo.colorHex,
-                boxShadow: `0 0 12px ${partInfo.colorHex}`,
-              }}
-            />
-            <div>
-              <h2 className="text-sm font-bold leading-snug">{partInfo.name}</h2>
-              <p className="text-[10.5px] hud-muted">{partInfo.classification}</p>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <span
+                className="w-3.5 h-3.5 rounded-full mt-1 shrink-0"
+                style={{
+                  backgroundColor: partInfo.colorHex,
+                  boxShadow: `0 0 12px ${partInfo.colorHex}`,
+                }}
+              />
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold leading-snug">{partInfo.name}</h2>
+                <p className="text-[10.5px] hud-muted">{partInfo.classification}</p>
+              </div>
             </div>
+            {selectedPart && (
+              <button
+                type="button"
+                onClick={() => onCyclePartFocus(selectedPart)}
+                className="px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[9.5px] font-bold shrink-0 cursor-pointer"
+                title="Pindah fokus ke instans bagian berikutnya"
+              >
+                Berikutnya
+              </button>
+            )}
           </div>
 
           <div className="hud-card rounded-xl p-3 space-y-2 text-[11px]">

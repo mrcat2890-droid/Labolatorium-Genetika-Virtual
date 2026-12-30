@@ -182,31 +182,29 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="hidden md:inline">Tutorial</span>
           </button>
 
+          <button
+            type="button"
+            onClick={onToggleControls}
+            className={`hidden lg:flex hud-surface-subtle rounded-xl px-2.5 py-1.5 text-[11px] font-semibold items-center gap-1 cursor-pointer ${
+              controlsOpen ? 'ring-1 ring-indigo-500' : ''
+            }`}
+            title={isStudy ? 'Tampilkan/Sembunyikan Panel Belajar' : 'Tampilkan/Sembunyikan Menu'}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>{isStudy ? (controlsOpen ? 'Tutup Panel' : 'Buka Panel') : 'Menu'}</span>
+          </button>
           {!isStudy && (
-            <>
-              <button
-                type="button"
-                onClick={onToggleControls}
-                className={`hidden lg:flex hud-surface-subtle rounded-xl px-2.5 py-1.5 text-[11px] font-semibold items-center gap-1 cursor-pointer ${
-                  controlsOpen ? 'ring-1 ring-indigo-500' : ''
-                }`}
-                title="Tampilkan/Sembunyikan Menu"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>Menu</span>
-              </button>
-              <button
-                type="button"
-                onClick={onToggleInspector}
-                className={`hidden lg:flex hud-surface-subtle rounded-xl px-2.5 py-1.5 text-[11px] font-semibold items-center gap-1 cursor-pointer ${
-                  inspectorOpen ? 'ring-1 ring-indigo-500' : ''
-                }`}
-                title="Tampilkan/Sembunyikan Detail"
-              >
-                <Microscope className="w-3.5 h-3.5" />
-                <span>Detail</span>
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={onToggleInspector}
+              className={`hidden lg:flex hud-surface-subtle rounded-xl px-2.5 py-1.5 text-[11px] font-semibold items-center gap-1 cursor-pointer ${
+                inspectorOpen ? 'ring-1 ring-indigo-500' : ''
+              }`}
+              title="Tampilkan/Sembunyikan Detail"
+            >
+              <Microscope className="w-3.5 h-3.5" />
+              <span>Detail</span>
+            </button>
           )}
         </div>
       </div>

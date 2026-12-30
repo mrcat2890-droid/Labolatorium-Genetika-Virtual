@@ -16,6 +16,7 @@ import type {
   MeasurementResult,
   MorphologyId,
 } from '../../types/chromosome';
+import { AnaphaseCurveChart } from './AnaphaseCurveChart';
 import { IdeogramCalculatorSvg } from './IdeogramCalculatorSvg';
 
 interface BiophysicsTabProps {
@@ -23,14 +24,18 @@ interface BiophysicsTabProps {
   spindleVisible: boolean;
   thermalActive: boolean;
   labelsVisible: boolean;
+  metricScaleVisible: boolean;
+  anaphaseProgress: number;
   measureMode: MeasureMode;
   measurementResult: MeasurementResult | null;
   onAnaphase: () => void;
   onExplode: () => void;
   onResetAssembly: () => void;
+  onScrubAnaphase: (t: number) => void;
   onToggleSpindle: () => void;
   onToggleThermal: () => void;
   onToggleLabels: () => void;
+  onToggleMetricScale: () => void;
   onChangeMeasureMode: (mode: MeasureMode) => void;
   onApplyMeasurePreset: (preset: MeasurePresetId) => void;
   onClearMeasurements: () => void;
@@ -42,14 +47,18 @@ export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
   spindleVisible,
   thermalActive,
   labelsVisible,
+  metricScaleVisible,
+  anaphaseProgress,
   measureMode,
   measurementResult,
   onAnaphase,
   onExplode,
   onResetAssembly,
+  onScrubAnaphase,
   onToggleSpindle,
   onToggleThermal,
   onToggleLabels,
+  onToggleMetricScale,
   onChangeMeasureMode,
   onApplyMeasurePreset,
   onClearMeasurements,
@@ -61,7 +70,7 @@ export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
         <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
           01. Pemisahan &amp; Mitosis
         </p>
-        <div className="grid gap-1.5">
+        <div className="grid gap-1.5 mb-2">
           {assemblyState === 'assembled' ? (
             <>
               <button
@@ -89,6 +98,7 @@ export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
             </button>
           )}
         </div>
+        <AnaphaseCurveChart progress={anaphaseProgress} onChangeProgress={onScrubAnaphase} />
       </div>
 
       <div className="hud-divider" />
@@ -97,7 +107,7 @@ export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
         <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
           02. Aparatus Spindel &amp; Overlay
         </p>
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={onToggleSpindle}
@@ -125,12 +135,20 @@ export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
           >
             {labelsVisible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />} Label
           </button>
+          <button
+            type="button"
+            onClick={onToggleMetricScale}
+            className={`rounded-lg px-2 py-1.5 text-[10.5px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+              metricScaleVisible ? 'bg-indigo-600 text-white' : 'hud-card'
+            }`}
+          >
+            <Ruler className="w-3 h-3" /> Skala µm
+          </button>
         </div>
       </div>
 
       <div className="hud-divider" />
 
-      {/* 3D Measurement Tool (mirrors DNA 3D MeasurementSection) */}
       <div>
         <div className="flex items-center justify-between mb-1.5">
           <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted flex items-center gap-1">
