@@ -99,12 +99,10 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
 - [x] **Bioinformatika Live TTL 24 Jam (`src/science/bioinformatics.ts`, `BioinformaticsSection.tsx`):** terverifikasi **`CENP-A P49450 / PDB:3AN2`**, **`TRF2 Q15554`**, **`SMC2 O95347`**, **`Nukleosom P68431 / PDB:1AOI`** — *on-demand* (`0` request eksternal awal, `P49450` teruji live `140 aa · live` `200 OK`).
 - [x] **Studio Ekspor Mode Lab (`ExportTab.tsx`, `src/utils/scienceExport.ts`):** `PNG 1× / 2× HD` sinkron, `.CSV` metrik sitogenetika, dan `.JSON` laporan kariotipe. Audit Chrome DevTools **`0/0/0/0`**, **`19/19` test PASS**.
 
-### Fase 7 — PWA Offline, Integrasi Portal Dua Arah & Rilis `v2.0.0`
-- [ ] **PWA Offline (`base: './'`):** `public/icon.svg`, `public/manifest.webmanifest`, dan `public/sw.js` (`chromosome-3d-v2.0.0`, terdaftar khusus produksi).
-- [ ] **Integrasi Dua Arah dengan [Simulasi-Deteksi-Kromosom.html](file:///home/th3cat/Labolatorium-Genetika-Virtual/Simulasi%20Deteksi%20Kromosom/Simulasi-Deteksi-Kromosom.html)** *(mengikuti pola `Sickle-Mut 3D` & `HEMATO-LAB 3D`)*:
-  - Modal pilihan **`#mode-choice-overlay`** pada halaman teori (*Mode Belajar Teori / Deteksi Kariotipe* vs *Simulasi Kromosom 3D*, dengan parameter `?view=theory`).
-  - Navigasi header di modul 3D: **`← Deteksi Kariotipe`** dan **`← Beranda GEN-OS`**.
-- [ ] Audit Chrome DevTools **6 viewport** (`0 error / 0 warning / 0 issue`), `npm test` hijau, `npm run build`, serta dokumentasi `README.md` & `CHANGELOG.md` **`v2.0.0`**.
+### Fase 7 — PWA Offline, Integrasi Portal Dua Arah & Rilis `v2.0.0` *(✅ Selesai)*
+- [x] **PWA Offline (`base: './'`):** `public/icon.svg`, `public/manifest.webmanifest`, dan `public/sw.js` (`chromosome-3d-v2.0.0`, terdaftar khusus produksi di `src/main.tsx`, `models/lab/` & `textures/lab/` tetap di luar `CORE_ASSETS`).
+- [x] **Integrasi Dua Arah dengan [Simulasi-Deteksi-Kromosom.html](file:///home/th3cat/Labolatorium-Genetika-Virtual/Simulasi%20Deteksi%20Kromosom/Simulasi-Deteksi-Kromosom.html):** modal `#mode-choice-overlay` (`Deteksi Kariotipe GEN-K` vs `KROMO-LAB 3D`), parameter `?view=theory`, tombol `3D KROMO-LAB` di GEN-K, dan tautan `Deteksi Kariotipe` di `Header.tsx`.
+- [x] Audit Chrome DevTools **6 viewport** + verifikasi Service Worker `activated` (`0/0/0/0`), `21/21` test PASS, `npm run build`, serta dokumentasi `README.md` & `CHANGELOG.md` **`v2.0.0`**.
 
 ---
 
@@ -118,5 +116,5 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
 | **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Mode Guru Tersembunyi | ✅ Selesai (`v2.0.0-alpha.4`) |
 | **Fase 5** | Palet `Okabe-Ito` + Dual Chromosome Split View (`1` `WebGLRenderer`) | ✅ Selesai (`v2.0.0-alpha.5`) |
 | **Fase 6** | Hierarki Kromatin Nyata + Ideogram ISCN SVG + Bioinformatika + Ekspor | ✅ Selesai (`v2.0.0-beta.1`) |
-| **Fase 7** | PWA Offline + Integrasi Dua Arah `Simulasi-Deteksi-Kromosom.html` + Audit 6 Viewport | **`v2.0.0`** |
+| **Fase 7** | PWA Offline + Integrasi Dua Arah `Simulasi-Deteksi-Kromosom.html` + Audit 6 Viewport | ✅ Selesai (`v2.0.0`) |
 | **B1–B5** | Upgrade Aset Realistis **`Blender 5.2.3 LTS`** *(lihat [BLENDER_UPGRADE_PLAN.md](file:///home/th3cat/Labolatorium-Genetika-Virtual/chromosome-3d-interactive/BLENDER_UPGRADE_PLAN.md))* | **`v3.0.0`** |

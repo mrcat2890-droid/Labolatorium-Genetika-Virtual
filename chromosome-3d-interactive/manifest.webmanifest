@@ -1,0 +1,20 @@
+{
+  "name": "KROMO-LAB 3D — GEN-OS Sitogenetika Virtual",
+  "short_name": "KROMO-LAB 3D",
+  "description": "Eksplorasi 3D kromosom metafase manusia berbasis standar ISCN 2020 & model lup kondensin II/I (Maeshima 2016; Gibcus 2018) dengan Mode Belajar SMA dan Mode Lab.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#4f46e5",
+  "background_color": "#07081c",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

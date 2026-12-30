@@ -64,6 +64,13 @@ export const Header: React.FC<HeaderProps> = ({
             <ArrowLeft className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Beranda</span>
           </a>
+          <a
+            href="../Simulasi Deteksi Kromosom/Simulasi-Deteksi-Kromosom.html?view=theory"
+            className="hidden xl:inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg hud-card hover:opacity-85 shrink-0"
+            title="Buka Mode Teori & Deteksi Kariotipe (GEN-K)"
+          >
+            <span>Deteksi Kariotipe</span>
+          </a>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
