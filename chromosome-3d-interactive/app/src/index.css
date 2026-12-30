@@ -450,3 +450,38 @@
   box-shadow: 0 26px 64px -14px rgba(30, 41, 90, 0.30);
   color: #101b3d;
 }
+
+/* 3D Measurement Tool pins & value pill (mirrors DNA 3D MeasurementOverlay) */
+.measure-pin {
+  position: absolute;
+  transform: translate(-50%, -140%);
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #0b1120;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.measure-pin.pin-a { background: #38bdf8; }
+.measure-pin.pin-b { background: #fbbf24; }
+.measure-pin.pin-c { background: #f472b6; }
+
+.measure-value-pill {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fef08a;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}

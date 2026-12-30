@@ -1,33 +1,24 @@
-import React from 'react';
-import {
-  Compass,
-  Expand,
-  Eye,
-  EyeOff,
-  Layers,
-  RotateCcw,
-  RotateCw,
-  Sparkles,
-  X,
-  Zap,
-} from 'lucide-react';
-import {
-  CHROMOSOME_PARTS,
-  MORPHOLOGY_CONFIGS,
-  PART_ORDER,
-  VISUAL_MODES,
-} from '../data/chromosomeData';
-import {
-  STRUCTURAL_MUTATIONS,
-  STRUCTURAL_MUTATION_ORDER,
-} from '../science/iscnCytogenetics';
+import React, { useRef, useState } from 'react';
+import { Layers, X } from 'lucide-react';
 import type {
   AssemblyState,
+  ClipPlaneState,
   FilterId,
+  MeasureMode,
+  MeasurePresetId,
+  MeasurementResult,
   MorphologyId,
+  PerformanceStats,
+  QualityTierSetting,
   StructuralMutationId,
   VisualModeId,
 } from '../types/chromosome';
+import { BiophysicsTab } from './controls/BiophysicsTab';
+import { ExportTab } from './controls/ExportTab';
+import { OpticsTab } from './controls/OpticsTab';
+import { StructureTab } from './controls/StructureTab';
+
+export type LabPanelTab = 'structure' | 'biophysics' | 'optics' | 'export';
 
 interface ControlsPanelProps {
   open: boolean;
@@ -40,6 +31,11 @@ interface ControlsPanelProps {
   thermalActive: boolean;
   labelsVisible: boolean;
   autoRotate: boolean;
+  qualitySetting: QualityTierSetting;
+  perfStats: PerformanceStats;
+  clipPlane: ClipPlaneState;
+  measureMode: MeasureMode;
+  measurementResult: MeasurementResult | null;
   onClose: () => void;
   onSelectVisualMode: (mode: VisualModeId) => void;
   onSelectMorphology: (morph: MorphologyId) => void;
@@ -53,48 +49,53 @@ interface ControlsPanelProps {
   onToggleLabels: () => void;
   onToggleAutoRotate: () => void;
   onResetCamera: () => void;
+  onChangeQualitySetting: (setting: QualityTierSetting) => void;
+  onChangeClipPlane: (next: ClipPlaneState) => void;
+  onChangeMeasureMode: (mode: MeasureMode) => void;
+  onApplyMeasurePreset: (preset: MeasurePresetId) => void;
+  onClearMeasurements: () => void;
 }
 
-export const ControlsPanel: React.FC<ControlsPanelProps> = ({
-  open,
-  visualMode,
-  morphology,
-  mutation,
-  assemblyState,
-  filterId,
-  spindleVisible,
-  thermalActive,
-  labelsVisible,
-  autoRotate,
-  onClose,
-  onSelectVisualMode,
-  onSelectMorphology,
-  onSelectMutation,
-  onSelectFilter,
-  onAnaphase,
-  onExplode,
-  onResetAssembly,
-  onToggleSpindle,
-  onToggleThermal,
-  onToggleLabels,
-  onToggleAutoRotate,
-  onResetCamera,
-}) => {
-  if (!open) return null;
-  const activeMorph = MORPHOLOGY_CONFIGS[morphology];
+/**
+ * 4-Tab Lab Console mirroring dna-3d-interactive/app/src/components/ControlsPanel.tsx
+ * (Struktur · Biofisika · Optik · Ekspor) with touch swipe-down dismiss.
+ */
+export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
+  const [activeTab, setActiveTab] = useState<LabPanelTab>('structure');
+  const dragStartY = useRef<number | null>(null);
+
+  if (!props.open) return null;
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    dragStartY.current = e.touches[0].clientY;
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    if (dragStartY.current === null) return;
+    const delta = e.changedTouches[0].clientY - dragStartY.current;
+    dragStartY.current = null;
+    if (delta > 64) props.onClose();
+  };
 
   return (
     <aside
       aria-label="Panel Kontrol Sitogenetika"
-      className="hud-surface thin-scroll fixed z-30 left-2.5 right-2.5 bottom-[74px] max-h-[58vh] lg:right-auto lg:top-[76px] lg:bottom-4 lg:w-[300px] lg:max-h-none overflow-y-auto rounded-2xl p-3.5"
+      className="hud-surface thin-scroll fixed z-30 left-2.5 right-2.5 bottom-[74px] max-h-[60vh] lg:right-auto lg:top-[76px] lg:bottom-4 lg:w-[320px] lg:max-h-none overflow-y-auto rounded-2xl p-3.5"
     >
+      <div
+        className="flex justify-center pb-2 lg:hidden cursor-grab"
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+      >
+        <div className="w-10 h-1 rounded-full bg-slate-400/50" />
+      </div>
+
       <div className="flex items-center justify-between mb-2">
         <span className="text-[11px] font-bold tracking-wider uppercase flex items-center gap-1.5 text-indigo-400">
           <Layers className="w-3.5 h-3.5" /> Kontrol Sitogenetika
         </span>
         <button
           type="button"
-          onClick={onClose}
+          onClick={props.onClose}
           className="w-7 h-7 rounded-lg hud-card flex items-center justify-center lg:hidden cursor-pointer"
           aria-label="Tutup menu"
         >
@@ -102,217 +103,81 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = ({
         </button>
       </div>
 
-      <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
-        Mode Representasi
-      </p>
-      <div className="grid gap-1.5">
-        {VISUAL_MODES.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            onClick={() => onSelectVisualMode(m.id)}
-            className={`w-full text-left rounded-xl px-3 py-2 cursor-pointer transition-all ${
-              visualMode === m.id
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'hud-card hover:opacity-90'
-            }`}
-          >
-            <span className="block text-xs font-bold">{m.name}</span>
-            <span
-              className={`block text-[10.5px] mt-0.5 ${
-                visualMode === m.id ? 'text-indigo-100' : 'hud-muted'
-              }`}
-            >
-              {m.subtitle}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <div className="hud-divider" />
-
-      <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
-        Morfologi ISCN 2020 (Levan 1964)
-      </p>
-      <div className="grid gap-1.5">
-        {(['metacentric', 'submetacentric', 'acrocentric'] as MorphologyId[]).map((mId) => {
-          const cfg = MORPHOLOGY_CONFIGS[mId];
-          return (
-            <button
-              key={mId}
-              type="button"
-              onClick={() => onSelectMorphology(mId)}
-              className={`w-full text-left rounded-xl px-3 py-2 cursor-pointer transition-all ${
-                morphology === mId
-                  ? 'bg-violet-600 text-white shadow-sm'
-                  : 'hud-card hover:opacity-90'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold">{cfg.shortName}</span>
-                <span
-                  className={`font-mono-num text-[10px] ${
-                    morphology === mId ? 'text-violet-100' : 'hud-muted'
-                  }`}
-                >
-                  {cfg.iscnGroup}
-                </span>
-              </div>
-              <span
-                className={`block text-[10px] mt-0.5 ${
-                  morphology === mId ? 'text-violet-100' : 'hud-muted'
-                }`}
-              >
-                {cfg.ratioHint} · {cfg.exampleChromosomes}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="hud-divider" />
-
-      <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
-        Mutasi Struktural ISCN
-      </p>
-      <div className="flex flex-wrap gap-1.5">
-        {STRUCTURAL_MUTATION_ORDER.map((id) => {
-          const spec = STRUCTURAL_MUTATIONS[id];
-          const active = mutation === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onSelectMutation(id)}
-              className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold cursor-pointer ${
-                active ? 'bg-rose-600 text-white' : 'hud-card hover:opacity-90'
-              }`}
-            >
-              {spec.shortName}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="hud-divider" />
-
-      <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
-        Pemisahan &amp; Mitosis
-      </p>
-      <div className="grid gap-1.5">
-        {assemblyState === 'assembled' ? (
-          <>
-            <button
-              type="button"
-              onClick={onAnaphase}
-              className="w-full rounded-xl px-3 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5" /> Pisahkan Kromatid (Anafase)
-            </button>
-            <button
-              type="button"
-              onClick={onExplode}
-              className="w-full rounded-xl px-3 py-2 text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Expand className="w-3.5 h-3.5" /> Uraikan Bagian (Exploded View)
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            onClick={onResetAssembly}
-            className="w-full rounded-xl px-3 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> Gabungkan Kembali Kromosom
-          </button>
-        )}
-      </div>
-
-      <div className="hud-divider" />
-
-      <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
-        Biofisika &amp; Tampilan
-      </p>
-      <div className="grid grid-cols-2 gap-1.5">
-        <button
-          type="button"
-          onClick={onToggleSpindle}
-          className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
-            spindleVisible ? 'bg-indigo-600/90 text-white' : 'hud-card'
-          }`}
-        >
-          <Sparkles className="w-3 h-3" /> Spindel
-        </button>
-        <button
-          type="button"
-          onClick={onToggleThermal}
-          className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
-            thermalActive ? 'bg-indigo-600/90 text-white' : 'hud-card'
-          }`}
-        >
-          <Compass className="w-3 h-3" /> Termal
-        </button>
-        <button
-          type="button"
-          onClick={onToggleLabels}
-          className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
-            labelsVisible ? 'bg-indigo-600/90 text-white' : 'hud-card'
-          }`}
-        >
-          {labelsVisible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />} Label
-        </button>
-        <button
-          type="button"
-          onClick={onToggleAutoRotate}
-          className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
-            autoRotate ? 'bg-indigo-600/90 text-white' : 'hud-card'
-          }`}
-        >
-          <RotateCw className="w-3 h-3" /> Putar
-        </button>
-      </div>
-      <button
-        type="button"
-        onClick={onResetCamera}
-        className="w-full mt-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold hud-card hover:opacity-85 cursor-pointer"
+      <div
+        className="grid grid-cols-4 gap-1 p-1 rounded-xl hud-card mb-3"
+        role="tablist"
+        aria-label="Tab Kontrol Mode Lab"
       >
-        Reset Sudut Pandang Kamera
-      </button>
-
-      <div className="hud-divider" />
-
-      <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
-        Isolasi Komponen
-      </p>
-      <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          onClick={() => onSelectFilter('all')}
-          className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold cursor-pointer ${
-            filterId === 'all' ? 'bg-indigo-600 text-white' : 'hud-card'
-          }`}
-        >
-          Semua
-        </button>
-        {PART_ORDER.filter(
-          (id) => id !== 'satellite' || (activeMorph.hasSatellite && mutation !== 'rob_14_21'),
-        ).map((id) => (
+        {(
+          [
+            { id: 'structure', label: 'Struktur' },
+            { id: 'biophysics', label: 'Biofisika' },
+            { id: 'optics', label: 'Optik' },
+            { id: 'export', label: 'Ekspor' },
+          ] as const
+        ).map((tab) => (
           <button
-            key={id}
+            key={tab.id}
             type="button"
-            onClick={() => onSelectFilter(id)}
-            className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold cursor-pointer flex items-center gap-1 ${
-              filterId === id ? 'bg-indigo-600 text-white' : 'hud-card'
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer transition-colors ${
+              activeTab === tab.id ? 'bg-indigo-600 text-white shadow-sm' : 'hover:opacity-85'
             }`}
           >
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: CHROMOSOME_PARTS[id].colorHex }}
-            />
-            {CHROMOSOME_PARTS[id].shortLabel}
+            {tab.label}
           </button>
         ))}
       </div>
+
+      {activeTab === 'structure' && (
+        <StructureTab
+          visualMode={props.visualMode}
+          morphology={props.morphology}
+          mutation={props.mutation}
+          filterId={props.filterId}
+          onSelectVisualMode={props.onSelectVisualMode}
+          onSelectMorphology={props.onSelectMorphology}
+          onSelectMutation={props.onSelectMutation}
+          onSelectFilter={props.onSelectFilter}
+        />
+      )}
+
+      {activeTab === 'biophysics' && (
+        <BiophysicsTab
+          assemblyState={props.assemblyState}
+          spindleVisible={props.spindleVisible}
+          thermalActive={props.thermalActive}
+          labelsVisible={props.labelsVisible}
+          measureMode={props.measureMode}
+          measurementResult={props.measurementResult}
+          onAnaphase={props.onAnaphase}
+          onExplode={props.onExplode}
+          onResetAssembly={props.onResetAssembly}
+          onToggleSpindle={props.onToggleSpindle}
+          onToggleThermal={props.onToggleThermal}
+          onToggleLabels={props.onToggleLabels}
+          onChangeMeasureMode={props.onChangeMeasureMode}
+          onApplyMeasurePreset={props.onApplyMeasurePreset}
+          onClearMeasurements={props.onClearMeasurements}
+        />
+      )}
+
+      {activeTab === 'optics' && (
+        <OpticsTab
+          qualitySetting={props.qualitySetting}
+          perfStats={props.perfStats}
+          clipPlane={props.clipPlane}
+          autoRotate={props.autoRotate}
+          onChangeQualitySetting={props.onChangeQualitySetting}
+          onChangeClipPlane={props.onChangeClipPlane}
+          onToggleAutoRotate={props.onToggleAutoRotate}
+          onResetCamera={props.onResetCamera}
+        />
+      )}
+
+      {activeTab === 'export' && <ExportTab />}
     </aside>
   );
 };

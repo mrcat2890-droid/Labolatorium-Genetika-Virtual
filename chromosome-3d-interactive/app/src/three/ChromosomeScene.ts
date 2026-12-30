@@ -5,20 +5,37 @@ import { CHROMOSOME_PARTS, MORPHOLOGY_CONFIGS } from '../data/chromosomeData';
 import type {
   AssemblyState,
   ChromosomePartId,
+  ClipPlaneState,
+  EffectiveQualityTier,
   ExperienceMode,
   FilterId,
+  MeasureMode,
+  MeasureOverlayData,
+  MeasurePresetId,
+  MeasurementResult,
   MorphologyId,
+  PerformanceStats,
+  QualityTierSetting,
   ScreenAnnotation,
   StructuralMutationId,
   VisualModeId,
 } from '../types/chromosome';
+import {
+  QUALITY_PROFILES,
+  detectAutoQualityTier,
+  resolveEffectiveTier,
+} from '../utils/deviceProfile';
 import { createArmColorTexture, createChromatinMicroTextures } from './chromatinTextures';
+import { angleDegreesABC, distanceToUm } from './measurementTool';
 
 export interface ChromosomeSceneCallbacks {
   onSelectPart: (partId: ChromosomePartId) => void;
   onAnnotationsUpdate: (items: ScreenAnnotation[]) => void;
   onHoverPart?: (partId: ChromosomePartId | null) => void;
   onFpsUpdate?: (fps: number) => void;
+  onPerfStatsUpdate?: (stats: PerformanceStats) => void;
+  onMeasureUpdate?: (result: MeasurementResult) => void;
+  onMeasureOverlayUpdate?: (data: MeasureOverlayData) => void;
 }
 
 interface ManagedMeshRecord {
@@ -150,6 +167,7 @@ export class ChromosomeScene {
   private chromatid2Group = new THREE.Group();
   private cohesinGroup = new THREE.Group();
   private mutationOverlayGroup = new THREE.Group();
+  private measureGroup = new THREE.Group();
   private centrosomeLeft = new THREE.Group();
   private centrosomeRight = new THREE.Group();
 
@@ -166,8 +184,22 @@ export class ChromosomeScene {
   private spindleVisible = true;
   private thermalActive = true;
   private autoRotateActive = true;
+
+  // Quality & Performance
+  private autoDevice = detectAutoQualityTier();
+  private qualitySetting: QualityTierSetting = 'auto';
+  private effectiveTier: EffectiveQualityTier = 'high';
+  private currentDpr = 1;
   private fpsFrames = 0;
   private fpsLastEmit = 0;
+  private viewOffset = { x: 0, y: 0 };
+
+  // Clip Plane & 3D Measurement Tool
+  private clipPlaneState: ClipPlaneState = { enabled: false, axis: 'y', offset: 0 };
+  private clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  private measureMode: MeasureMode = 'off';
+  private measurePointsLocal: THREE.Vector3[] = [];
+  private measurePresetLabel: string | null = null;
 
   // Textures cached across rebuilds
   private microBumpMap: THREE.CanvasTexture;
@@ -206,13 +238,17 @@ export class ChromosomeScene {
       alpha: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.effectiveTier = resolveEffectiveTier(this.qualitySetting, this.autoDevice.tier);
+    const profile = QUALITY_PROFILES[this.effectiveTier];
+    this.currentDpr = Math.min(window.devicePixelRatio || 1, profile.maxDpr);
+    this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.setSize(w, h);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = initialMode === 'lab' ? 1.08 : 1.02;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = profile.shadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.localClippingEnabled = true;
     this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
 
@@ -227,7 +263,7 @@ export class ChromosomeScene {
     this.controls.zoomSpeed = 1.0;
     this.controls.panSpeed = 0.8;
     this.controls.minDistance = 14;
-    this.controls.maxDistance = 120;
+    this.controls.maxDistance = 160;
     this.controls.touches = {
       ONE: THREE.TOUCH.ROTATE,
       TWO: THREE.TOUCH.DOLLY_PAN,
@@ -266,6 +302,7 @@ export class ChromosomeScene {
       this.chromatid2Group,
       this.cohesinGroup,
       this.mutationOverlayGroup,
+      this.measureGroup,
     );
     this.scene.add(this.chromosomeGroup);
     this.scene.add(this.spindleGroup);
@@ -323,23 +360,28 @@ export class ChromosomeScene {
     const centerY = (topY + botY) / 2;
     const totalHeight = topY - botY;
 
-    // Fit full chromosome height (including acrocentric q-arm + satellite) with generous margin
+    // Fit full chromosome height & width (centrosome-to-centrosome on narrow phones) with generous margin
     let fov = 38;
     let margin = 1.42;
     if (aspect < 0.6) {
       fov = 52;
-      margin = 1.52;
+      margin = 1.62;
     } else if (aspect < 0.85) {
       fov = 46;
-      margin = 1.48;
+      margin = 1.52;
+    } else if (h <= 460) {
+      fov = 40;
+      margin = 1.72;
     } else if (aspect < 1.15) {
       fov = 42;
       margin = 1.44;
     }
     const halfFovRad = THREE.MathUtils.degToRad(fov / 2);
-    const fitZ = ((totalHeight * margin) / 2) / Math.tan(halfFovRad);
-    const minDist = aspect < 0.85 ? 54 : 52;
-    const zDist = Math.max(minDist, fitZ);
+    const fitZHeight = ((totalHeight * margin) / 2) / Math.tan(halfFovRad);
+    const spindleHalfWidth = 18.8;
+    const fitZWidth = (spindleHalfWidth * 1.12) / Math.max(0.25, aspect * Math.tan(halfFovRad));
+    const minDist = aspect < 0.6 ? 68 : aspect < 0.85 ? 58 : h <= 460 ? 58 : 52;
+    const zDist = Math.max(minDist, fitZHeight, aspect < 0.85 ? fitZWidth : 0);
 
     this.camera.fov = fov;
     this.camera.position.set(0, centerY + 2.2, zDist);
@@ -352,10 +394,227 @@ export class ChromosomeScene {
     if (this.disposed) return;
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
+    this.autoDevice = detectAutoQualityTier(w, h);
     this.camera.aspect = w / h;
+    this.applyCameraViewOffset(w, h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
   };
+
+  private applyCameraViewOffset(w: number, h: number): void {
+    if (this.viewOffset.x === 0 && this.viewOffset.y === 0) {
+      this.camera.clearViewOffset();
+    } else {
+      this.camera.setViewOffset(w, h, this.viewOffset.x, this.viewOffset.y, w, h);
+    }
+  }
+
+  public setViewOffset(offsetX: number, offsetY: number): void {
+    this.viewOffset = { x: offsetX, y: offsetY };
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.applyCameraViewOffset(w, h);
+    this.camera.updateProjectionMatrix();
+  }
+
+  public setQualitySetting(setting: QualityTierSetting): void {
+    this.qualitySetting = setting;
+    this.effectiveTier = resolveEffectiveTier(setting, this.autoDevice.tier);
+    const profile = QUALITY_PROFILES[this.effectiveTier];
+    this.currentDpr = Math.min(window.devicePixelRatio || 1, profile.maxDpr);
+    this.renderer.setPixelRatio(this.currentDpr);
+    this.renderer.shadowMap.enabled = profile.shadows;
+    this.rebuildModel();
+  }
+
+  public setClipPlane(state: ClipPlaneState): void {
+    this.clipPlaneState = state;
+    if (!state.enabled) {
+      this.renderer.clippingPlanes = [];
+    } else {
+      const cfg = MORPHOLOGY_CONFIGS[this.morphology];
+      const maxSpan =
+        state.axis === 'y'
+          ? Math.max(cfg.pLength, cfg.qLength) + 2
+          : state.axis === 'x'
+            ? 8.5
+            : 3.5;
+      const normal =
+        state.axis === 'x'
+          ? new THREE.Vector3(-1, 0, 0)
+          : state.axis === 'y'
+            ? new THREE.Vector3(0, -1, 0)
+            : new THREE.Vector3(0, 0, -1);
+      this.clipPlane.set(normal, state.offset * maxSpan);
+      this.renderer.clippingPlanes = [this.clipPlane];
+    }
+    // Render double-sided cross sections so sliced arms look solid instead of hollow shells
+    for (const r of this.records) {
+      if (r.partId === 'parm' || r.partId === 'qarm') {
+        const nextSide = state.enabled ? THREE.DoubleSide : THREE.FrontSide;
+        if (r.material.side !== nextSide) {
+          r.material.side = nextSide;
+          r.material.needsUpdate = true;
+        }
+      }
+    }
+  }
+
+  public setMeasureMode(mode: MeasureMode): void {
+    this.measureMode = mode;
+    if (mode === 'off') {
+      this.measurePointsLocal = [];
+      this.measurePresetLabel = null;
+      this.rebuildMeasureVisuals();
+      this.callbacks.onMeasureOverlayUpdate?.({ active: false, pins: [], badge: null });
+      this.callbacks.onMeasureUpdate?.({
+        mode: 'off',
+        pointCount: 0,
+        distanceUm: null,
+        angleDeg: null,
+        presetLabel: null,
+      });
+    } else {
+      this.measurePointsLocal = [];
+      this.measurePresetLabel = null;
+      this.rebuildMeasureVisuals();
+      this.emitMeasureState();
+    }
+  }
+
+  public clearMeasurements(): void {
+    this.measurePointsLocal = [];
+    this.measurePresetLabel = null;
+    this.rebuildMeasureVisuals();
+    this.emitMeasureState();
+  }
+
+  public applyMeasurePreset(preset: MeasurePresetId): void {
+    const effP = this.getEffectivePLength();
+    const effQ = this.getEffectiveQLength();
+    this.measureMode = 'distance';
+    if (preset === 'p_arm') {
+      this.measurePresetLabel = 'Panjang Lengan p';
+      this.measurePointsLocal = [
+        new THREE.Vector3(-0.92, 0.25, 0.6),
+        new THREE.Vector3(-(1.72 + effP * 0.085), effP, 0.6),
+      ];
+    } else if (preset === 'q_arm') {
+      this.measurePresetLabel = 'Panjang Lengan q';
+      this.measurePointsLocal = [
+        new THREE.Vector3(0.92, -0.25, 0.6),
+        new THREE.Vector3(1.88 + effQ * 0.095, -effQ, 0.6),
+      ];
+    } else if (preset === 'total_length') {
+      this.measurePresetLabel = 'Panjang Total (p + q)';
+      this.measurePointsLocal = [
+        new THREE.Vector3(-(1.72 + effP * 0.085), effP, 0.8),
+        new THREE.Vector3(-(1.88 + effQ * 0.095), -effQ, 0.8),
+      ];
+    } else {
+      this.measurePresetLabel = 'Lebar Sentromer';
+      this.measurePointsLocal = [
+        new THREE.Vector3(-2.1, 0, 0.9),
+        new THREE.Vector3(2.1, 0, 0.9),
+      ];
+    }
+    this.rebuildMeasureVisuals();
+    this.emitMeasureState();
+  }
+
+  private rebuildMeasureVisuals(): void {
+    this.clearGroup(this.measureGroup);
+    const colors = [0x38bdf8, 0xfbbf24, 0xf472b6];
+    for (let i = 0; i < this.measurePointsLocal.length; i++) {
+      const sGeo = new THREE.SphereGeometry(0.32, 14, 14);
+      const sMat = new THREE.MeshBasicMaterial({ color: colors[i] ?? 0xffffff, depthTest: false });
+      const sp = new THREE.Mesh(sGeo, sMat);
+      sp.position.copy(this.measurePointsLocal[i]);
+      sp.renderOrder = 99;
+      this.measureGroup.add(sp);
+    }
+    if (this.measurePointsLocal.length >= 2) {
+      const lGeo = new THREE.BufferGeometry().setFromPoints(this.measurePointsLocal);
+      const lMat = new THREE.LineBasicMaterial({ color: 0xfde047, depthTest: false });
+      const line = new THREE.Line(lGeo, lMat);
+      line.renderOrder = 98;
+      this.measureGroup.add(line);
+    }
+  }
+
+  private emitMeasureState(): void {
+    const pts = this.measurePointsLocal;
+    let distanceUm: number | null = null;
+    let angleDeg: number | null = null;
+    if (this.measureMode === 'distance' && pts.length >= 2) {
+      distanceUm = distanceToUm(pts[0], pts[1]);
+    } else if (this.measureMode === 'angle' && pts.length >= 3) {
+      angleDeg = angleDegreesABC(pts[0], pts[1], pts[2]);
+    }
+    this.callbacks.onMeasureUpdate?.({
+      mode: this.measureMode,
+      pointCount: pts.length,
+      distanceUm,
+      angleDeg,
+      presetLabel: this.measurePresetLabel,
+    });
+  }
+
+  private emitMeasureOverlay(): void {
+    if (this.measureMode === 'off' && this.measurePointsLocal.length === 0) return;
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (w <= 0 || h <= 0) return;
+
+    const slots: Array<'A' | 'B' | 'C'> = ['A', 'B', 'C'];
+    const pins = this.measurePointsLocal.map((local, i) => {
+      this.projectedVec.copy(local);
+      this.chromosomeGroup.localToWorld(this.projectedVec);
+      this.projectedVec.project(this.camera);
+      return {
+        slot: slots[i],
+        x: (this.projectedVec.x * 0.5 + 0.5) * w,
+        y: (-this.projectedVec.y * 0.5 + 0.5) * h,
+        visible: this.projectedVec.z < 1,
+      };
+    });
+
+    let badge: MeasureOverlayData['badge'] = null;
+    if (this.measureMode === 'distance' && this.measurePointsLocal.length >= 2) {
+      const mid = this.measurePointsLocal[0].clone().lerp(this.measurePointsLocal[1], 0.5);
+      this.projectedVec.copy(mid);
+      this.chromosomeGroup.localToWorld(this.projectedVec);
+      this.projectedVec.project(this.camera);
+      const um = distanceToUm(this.measurePointsLocal[0], this.measurePointsLocal[1]);
+      badge = {
+        text: `${um.toFixed(2)} µm`,
+        x: (this.projectedVec.x * 0.5 + 0.5) * w,
+        y: (-this.projectedVec.y * 0.5 + 0.5) * h,
+        visible: this.projectedVec.z < 1,
+      };
+    } else if (this.measureMode === 'angle' && this.measurePointsLocal.length >= 3) {
+      this.projectedVec.copy(this.measurePointsLocal[1]);
+      this.chromosomeGroup.localToWorld(this.projectedVec);
+      this.projectedVec.project(this.camera);
+      const deg = angleDegreesABC(
+        this.measurePointsLocal[0],
+        this.measurePointsLocal[1],
+        this.measurePointsLocal[2],
+      );
+      badge = {
+        text: `${deg.toFixed(1)}°`,
+        x: (this.projectedVec.x * 0.5 + 0.5) * w,
+        y: (-this.projectedVec.y * 0.5 + 0.5) * h - 22,
+        visible: this.projectedVec.z < 1,
+      };
+    }
+
+    this.callbacks.onMeasureOverlayUpdate?.({
+      active: this.measureMode !== 'off' || pins.length > 0,
+      pins,
+      badge,
+    });
+  }
 
   private handlePointerDown = (e: PointerEvent): void => {
     this.pointerDownPos = { x: e.clientX, y: e.clientY, time: performance.now() };
@@ -368,6 +627,20 @@ export class ChromosomeScene {
 
     const hit = this.pickPartAt(e.clientX, e.clientY);
     if (!hit) return;
+
+    if (this.measureMode !== 'off') {
+      const localPt = this.chromosomeGroup.worldToLocal(hit.worldPoint.clone());
+      const limit = this.measureMode === 'distance' ? 2 : 3;
+      this.measurePresetLabel = null;
+      if (this.measurePointsLocal.length >= limit) {
+        this.measurePointsLocal = [localPt];
+      } else {
+        this.measurePointsLocal.push(localPt);
+      }
+      this.rebuildMeasureVisuals();
+      this.emitMeasureState();
+      return;
+    }
 
     this.callbacks.onSelectPart(hit.partId);
     const s0 = hit.mesh.scale.clone();
@@ -388,7 +661,7 @@ export class ChromosomeScene {
   private pickPartAt(
     clientX: number,
     clientY: number,
-  ): { mesh: THREE.Mesh; partId: ChromosomePartId } | null {
+  ): { mesh: THREE.Mesh; partId: ChromosomePartId; worldPoint: THREE.Vector3 } | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
     this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
@@ -410,14 +683,14 @@ export class ChromosomeScene {
       const t = first.uv.y;
       const onBand = bands.some((b) => b.stain !== 'gneg' && t >= b.tStart && t <= b.tEnd);
       if (onBand && this.activeFilter === 'bands') {
-        return { mesh: rec.mesh, partId: 'bands' };
+        return { mesh: rec.mesh, partId: 'bands', worldPoint: first.point };
       }
       if (onBand && first.uv.y > 0.05 && first.uv.y < 0.95 && this.visualMode === 'fluorescent') {
-        return { mesh: rec.mesh, partId: 'bands' };
+        return { mesh: rec.mesh, partId: 'bands', worldPoint: first.point };
       }
     }
 
-    return { mesh: rec.mesh, partId: rec.partId };
+    return { mesh: rec.mesh, partId: rec.partId, worldPoint: first.point };
   }
 
   private animateVector(
@@ -543,6 +816,7 @@ export class ChromosomeScene {
 
     this.spindleGroup.visible = this.spindleVisible;
     this.applyFilter(this.activeFilter);
+    this.setClipPlane(this.clipPlaneState);
     this.adjustCameraForViewport();
   }
 
@@ -721,7 +995,15 @@ export class ChromosomeScene {
     ]);
 
     // p-arm
-    const pGeo = createOrganicArmGeometry(pCurve, rad, 42, 26, sideSign * 1.7 + 0.5, isHier);
+    const profile = QUALITY_PROFILES[this.effectiveTier];
+    const pGeo = createOrganicArmGeometry(
+      pCurve,
+      rad,
+      profile.tubularSegmentsP,
+      profile.radialSegments,
+      sideSign * 1.7 + 0.5,
+      isHier,
+    );
     this.modelGeometries.push(pGeo);
     const pMatParams: THREE.MeshPhysicalMaterialParameters = {
       bumpMap: this.microBumpMap,
@@ -756,7 +1038,14 @@ export class ChromosomeScene {
     this.registerMesh(pMesh, 'parm', strand, new THREE.Vector3(sideSign * 3.8, 3.6, 0), pMat);
 
     // q-arm
-    const qGeo = createOrganicArmGeometry(qCurve, rad, 56, 26, sideSign * 3.1 + 1.2, isHier);
+    const qGeo = createOrganicArmGeometry(
+      qCurve,
+      rad,
+      profile.tubularSegmentsQ,
+      profile.radialSegments,
+      sideSign * 3.1 + 1.2,
+      isHier,
+    );
     this.modelGeometries.push(qGeo);
     const qMatParams: THREE.MeshPhysicalMaterialParameters = {
       bumpMap: this.microBumpMap,
@@ -1090,7 +1379,7 @@ export class ChromosomeScene {
   private buildSpindleSystem(studyLight: boolean): void {
     this.centrosomeLeft = new THREE.Group();
     this.centrosomeRight = new THREE.Group();
-    const poleX = 24.5;
+    const poleX = 18.0;
 
     for (const side of [-1, 1] as const) {
       const poleGroup = side < 0 ? this.centrosomeLeft : this.centrosomeRight;
@@ -1129,7 +1418,7 @@ export class ChromosomeScene {
         const spreadZ = Math.cos(theta) * 0.50;
         const curve = new THREE.CatmullRomCurve3([
           new THREE.Vector3(kinStartX, spreadY * 0.72, spreadZ * 0.72),
-          new THREE.Vector3(side * 12.5, spreadY * 1.45, spreadZ * 1.45),
+          new THREE.Vector3(side * 9.5, spreadY * 1.45, spreadZ * 1.45),
           new THREE.Vector3(side * poleX, spreadY * 0.25, spreadZ * 0.25),
         ]);
         const fiberGeo = new THREE.TubeGeometry(curve, 18, 0.055, 6, false);
@@ -1286,7 +1575,7 @@ export class ChromosomeScene {
     for (const f of this.spindleFibers) {
       const poleSign = (f.userData.strand as 1 | 2) === 1 ? -1 : 1;
       this.animateVector(f.scale, { x: 0.48, y: 1, z: 1 }, 1500, easeInOutCubic);
-      this.animateVector(f.position, { x: poleSign * 12.2 }, 1500, easeInOutCubic);
+      this.animateVector(f.position, { x: poleSign * 9.0 }, 1500, easeInOutCubic);
     }
   }
 
@@ -1459,17 +1748,43 @@ export class ChromosomeScene {
     }
 
     this.controls.update();
+    const frameStart = performance.now();
     this.renderer.render(this.scene, this.camera);
+    const frameMs = performance.now() - frameStart;
     this.emitAnnotations(now);
+    this.emitMeasureOverlay();
 
-    if (this.callbacks.onFpsUpdate) {
-      this.fpsFrames += 1;
-      if (now - this.fpsLastEmit >= 1000) {
-        const fps = Math.round((this.fpsFrames * 1000) / Math.max(1, now - this.fpsLastEmit));
-        this.callbacks.onFpsUpdate(fps);
-        this.fpsFrames = 0;
-        this.fpsLastEmit = now;
+    this.fpsFrames += 1;
+    if (now - this.fpsLastEmit >= 1000) {
+      const fps = Math.round((this.fpsFrames * 1000) / Math.max(1, now - this.fpsLastEmit));
+      this.callbacks.onFpsUpdate?.(fps);
+      this.callbacks.onPerfStatsUpdate?.({
+        fps,
+        dpr: Number(this.currentDpr.toFixed(2)),
+        drawCalls: this.renderer.info.render.calls,
+        frameMs: Number(frameMs.toFixed(1)),
+        effectiveTier: this.effectiveTier,
+        deviceFormFactor: this.autoDevice.formFactor,
+      });
+
+      // Gentle adaptive DPR scaling when Auto mode is active
+      if (this.qualitySetting === 'auto') {
+        const profile = QUALITY_PROFILES[this.effectiveTier];
+        if (fps < 32 && this.currentDpr > profile.minDpr) {
+          this.currentDpr = Math.max(profile.minDpr, Number((this.currentDpr - 0.15).toFixed(2)));
+          this.renderer.setPixelRatio(this.currentDpr);
+        } else if (fps > 55 && this.currentDpr < Math.min(window.devicePixelRatio || 1, profile.maxDpr)) {
+          this.currentDpr = Math.min(
+            window.devicePixelRatio || 1,
+            profile.maxDpr,
+            Number((this.currentDpr + 0.1).toFixed(2)),
+          );
+          this.renderer.setPixelRatio(this.currentDpr);
+        }
       }
+
+      this.fpsFrames = 0;
+      this.fpsLastEmit = now;
     }
   };
 

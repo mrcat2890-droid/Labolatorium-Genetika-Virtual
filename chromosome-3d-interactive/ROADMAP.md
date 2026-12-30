@@ -75,11 +75,11 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
 - [x] **Lab Mini Mutasi Struktural (`StructuralMutationLab.tsx`, `src/science/iscnCytogenetics.ts`)** terverifikasi breakpoint `ISCN 2020/2024`: `Normal`, **`del(5)(p15.2)`**, **`inv(9)(p11q13)`**, **`rob(14;21)(q10;q10)`**, dan **`t(9;22)(q34.1;q11.2)` (`BCR::ABL1`)** — masing-masing merender perubahan geometri 3D spesifik.
 - [x] **Mini-Game `Susun` (`KaryotypeBuilderGame.tsx`)** klasifikasi morfologi/indeks sentromer Levan (1964) dengan streak, akurasi, dan rekor `localStorage`. Audit Chrome DevTools **`0/0/0/0`**, **`7/7` test PASS**.
 
-### Fase 3 — Modularisasi Dock, UI Khusus HP/Landscape, Mode Zen & Kualitas Adaptif
-- [ ] Pisahkan antarmuka ke `src/components/dock/*` (`LearnDockContent`, `LabMorphologyTab`, `LabMitosisTab`, `LabInspectorTab`, `LabExportTab`).
-- [ ] Bangun **`MobileStudyShell.tsx`** & **`MobileShell.tsx`** untuk `≤ 768px` dan *short phone landscape* `≤ 500px` (*quick-strip* 1-tap, *bottom sheet* 2-detent *half/full* dengan gestur *swipe-down*).
-- [ ] Implementasikan **Mode Zen** (sembunyikan UI; keluar via tombol `Tampilkan UI` / `Esc`) & **`setViewOffset` dinamis** agar kromosom tetap berada di ruang terbuka saat panel/sheet terbuka.
-- [ ] Tier kualitas adaptif (**`Auto / Ultra / Sedang / Ringan`**) dengan `Adaptive DPR`, pengaturan bokeh/partikel, dan indikator **FPS ~1 Hz**.
+### Fase 3 — Modularisasi Dock, UI Khusus HP/Landscape, Mode Zen & Kualitas Adaptif *(✅ Selesai — selaras `dna-3d-interactive`)*
+- [x] Pecah `ControlsPanel.tsx` menjadi **4 tab modular** selaras DNA 3D (`src/components/controls/{StructureTab,BiophysicsTab,OpticsTab,ExportTab}.tsx`) dengan gestur *swipe-down* dan dukungan **Alat Ukur 3D (`measurementTool.ts`, `MeasurementOverlay.tsx`)** + **Potongan Melintang (`ClipPlane` X/Y/Z)** di `ChromosomeScene.ts` (VR dilewati sesuai pilihan performa).
+- [x] Bangun **`MobileStudyShell.tsx`** & **`MobileShell.tsx`** (`useIsMobileViewport`: `≤ 1023px` & *short landscape* `≤ 500px`) dengan *quick-strip* 1-tap, *bottom sheet* 2-detent (*half/full*), dan tanpa *dead zone* di tablet `820×1180`.
+- [x] Implementasikan **Mode Zen** (keluar via `Tampilkan UI` / `Esc`) & **`setViewOffset` dinamis** agar kromosom selalu berada di area terbuka.
+- [x] Tier kualitas adaptif (**`Auto / Ultra / Sedang / Ringan`**) di `src/utils/deviceProfile.ts` dengan `Adaptive DPR`, indikator **`FPS / DPR / Draw / Frame ms`**, serta audit **6 viewport** (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`) **`0/0/0/0`**.
 
 ### Fase 4 — Kuis Dinamis (18 Soal), Bukti Belajar PNG & Mode Guru Tersembunyi
 - [ ] **Bank Kuis Dinamis (`StudyQuiz.tsx`, 18 soal)**: 12 soal konseptual (`p/q`, `CENP-A`, `KMN`, telomer `TTAGGG`, `NOR`, `G-bands`, kondensin, *nondisjunction*) + 6 generator soal acak (hitung **indeks sentromer → klasifikasi morfologi**, identifikasi kelompok `ISCN A–G`, deteksi mutasi struktural `5p-`/`rob(14;21)`/`t(9;22)`, & pemeriksaan fase mitosis/SAC), opsi sesi `5 / 10 soal`, tersimpan di `localStorage`.
@@ -116,7 +116,7 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
 | :--- | :--- | :--- |
 | **Fase 1** | Migrasi React 19 + TS + Vite 8 + Three.js `0.187` + Koreksi Ilmiah + `ModeSelectModal` | ✅ Selesai (`v2.0.0-alpha.1`) |
 | **Fase 2** | 6 Misi SMA + Kartu Analogi 3D + Lab Mini Mutasi Struktural (`5p-`, `rob`, `t(9;22)`) | ✅ Selesai (`v2.0.0-alpha.2`) |
-| **Fase 3** | Modular Dock + UI HP/Landscape + Mode Zen + `setViewOffset` + Kualitas Adaptif | `v2.0.0-alpha.3` |
+| **Fase 3** | Modular Dock + UI HP/Landscape + Mode Zen + `setViewOffset` + Kualitas Adaptif | ✅ Selesai (`v2.0.0-alpha.3`) |
 | **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Mode Guru Tersembunyi | `v2.0.0-alpha.4` |
 | **Fase 5** | Palet `Okabe-Ito` + Dual Chromosome Split View (`1` `WebGLRenderer`) | `v2.0.0-alpha.5` |
 | **Fase 6** | Hierarki Kromatin Nyata + Ideogram ISCN SVG + Biofisika Anafase + Ekspor | `v2.0.0-beta.1` |

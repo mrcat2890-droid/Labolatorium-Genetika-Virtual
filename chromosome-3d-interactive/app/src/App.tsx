@@ -1,34 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BookOpen,
-  Expand,
-  Microscope,
-  RotateCcw,
-  SlidersHorizontal,
-  Zap,
-} from 'lucide-react';
 import { AnnotationsOverlay } from './components/AnnotationsOverlay';
 import { ControlsPanel } from './components/ControlsPanel';
 import { Header } from './components/Header';
 import { InspectorPanel } from './components/InspectorPanel';
 import { InteractionHint } from './components/InteractionHint';
+import { MeasurementOverlay } from './components/MeasurementOverlay';
 import { ModeSelectModal } from './components/ModeSelectModal';
 import { TutorialModal } from './components/TutorialModal';
+import { MobileShell } from './components/mobile/MobileShell';
+import { MobileStudyShell } from './components/study/MobileStudyShell';
 import { StudyOverlay } from './components/study/StudyOverlay';
-import { STRUCTURAL_MUTATIONS } from './science/iscnCytogenetics';
 import type { StudyMissionStep } from './data/studyContent';
+import { useIsMobileViewport } from './hooks/useIsMobileViewport';
+import { STRUCTURAL_MUTATIONS } from './science/iscnCytogenetics';
 import { ChromosomeScene } from './three/ChromosomeScene';
 import type {
   AssemblyState,
   ChromosomePartId,
+  ClipPlaneState,
   ExperienceMode,
   FilterId,
   GlassTier,
+  MeasureMode,
+  MeasureOverlayData,
+  MeasurePresetId,
+  MeasurementResult,
   MorphologyId,
+  PerformanceStats,
+  QualityTierSetting,
   ScreenAnnotation,
   StructuralMutationId,
   VisualModeId,
 } from './types/chromosome';
+import { detectAutoQualityTier } from './utils/deviceProfile';
 import {
   loadSavedGlassTier,
   resolveInitialExperienceMode,
@@ -41,6 +45,8 @@ export function App() {
     () => resolveInitialExperienceMode(typeof window !== 'undefined' ? window.location.search : ''),
     [],
   );
+  const initialDevice = useMemo(() => detectAutoQualityTier(), []);
+  const isMobileViewport = useIsMobileViewport();
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<ChromosomeScene | null>(null);
@@ -56,7 +62,30 @@ export function App() {
   const [filterId, setFilterId] = useState<FilterId>('all');
   const [selectedPart, setSelectedPart] = useState<ChromosomePartId | null>(null);
   const [annotations, setAnnotations] = useState<ScreenAnnotation[]>([]);
-  const [fps, setFps] = useState(0);
+
+  const [qualitySetting, setQualitySetting] = useState<QualityTierSetting>('auto');
+  const [perfStats, setPerfStats] = useState<PerformanceStats>({
+    fps: 0,
+    dpr: 1,
+    drawCalls: 0,
+    frameMs: 0,
+    effectiveTier: initialDevice.tier,
+    deviceFormFactor: initialDevice.formFactor,
+  });
+
+  const [clipPlane, setClipPlane] = useState<ClipPlaneState>({
+    enabled: false,
+    axis: 'y',
+    offset: 0,
+  });
+
+  const [measureMode, setMeasureMode] = useState<MeasureMode>('off');
+  const [measurementResult, setMeasurementResult] = useState<MeasurementResult | null>(null);
+  const [measureOverlay, setMeasureOverlay] = useState<MeasureOverlayData>({
+    active: false,
+    pins: [],
+    badge: null,
+  });
 
   const [labelsVisible, setLabelsVisible] = useState(true);
   const [spindleVisible, setSpindleVisible] = useState(true);
@@ -66,6 +95,19 @@ export function App() {
   const [controlsOpen, setControlsOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [isZenMode, setIsZenMode] = useState(false);
+  const [mobileSheetFraction, setMobileSheetFraction] = useState(0);
+
+  // Esc exits Mode Zen smoothly
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isZenMode) {
+        setIsZenMode(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isZenMode]);
 
   useEffect(() => {
     const sync = () => {
@@ -78,6 +120,7 @@ export function App() {
     return () => window.removeEventListener('resize', sync);
   }, []);
 
+  // Mount Three.js engine once
   useEffect(() => {
     const host = canvasHostRef.current;
     if (!host) return;
@@ -90,7 +133,9 @@ export function App() {
           if (window.innerWidth < 1024) setControlsOpen(false);
         },
         onAnnotationsUpdate: setAnnotations,
-        onFpsUpdate: setFps,
+        onPerfStatsUpdate: setPerfStats,
+        onMeasureUpdate: setMeasurementResult,
+        onMeasureOverlayUpdate: setMeasureOverlay,
       },
       initialModeConfig.mode,
     );
@@ -102,6 +147,26 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Dynamic setViewOffset so chromosome stays centered in unobstructed space
+  useEffect(() => {
+    const engine = sceneRef.current;
+    if (!engine) return;
+    if (gateOpen || isZenMode) {
+      engine.setViewOffset(0, 0);
+      return;
+    }
+    if (isMobileViewport) {
+      const h = window.innerHeight || 844;
+      const shiftY = Math.round(mobileSheetFraction * h * 0.36);
+      engine.setViewOffset(0, shiftY);
+    } else if (experienceMode === 'learn' && controlsOpen) {
+      // Shift chromosome gently right so left StudyOverlay doesn't crowd it
+      engine.setViewOffset(-130, 0);
+    } else {
+      engine.setViewOffset(0, 0);
+    }
+  }, [gateOpen, isZenMode, isMobileViewport, mobileSheetFraction, experienceMode, controlsOpen]);
+
   const handlePreviewMode = useCallback((mode: ExperienceMode) => {
     setExperienceMode(mode);
     sceneRef.current?.setExperienceMode(mode);
@@ -109,6 +174,8 @@ export function App() {
 
   const handleSwitchMode = useCallback((mode: ExperienceMode) => {
     setExperienceMode(mode);
+    setIsZenMode(false);
+    setMobileSheetFraction(0);
     saveExperienceMode(mode);
     sceneRef.current?.setExperienceMode(mode);
     if (typeof window !== 'undefined' && window.location.search.includes('mode=')) {
@@ -116,9 +183,13 @@ export function App() {
       url.searchParams.set('mode', mode);
       window.history.replaceState({}, '', url.toString());
     }
-    if (mode === 'learn' && window.innerWidth < 1024) {
-      setInspectorOpen(false);
-      setSelectedPart(null);
+    if (mode === 'learn') {
+      setMeasureMode('off');
+      sceneRef.current?.setMeasureMode('off');
+      if (window.innerWidth < 1024) {
+        setInspectorOpen(false);
+        setSelectedPart(null);
+      }
     }
   }, []);
 
@@ -176,6 +247,30 @@ export function App() {
     setAssemblyState('assembled');
   }, []);
 
+  const handleQualitySetting = useCallback((setting: QualityTierSetting) => {
+    setQualitySetting(setting);
+    sceneRef.current?.setQualitySetting(setting);
+  }, []);
+
+  const handleClipPlane = useCallback((next: ClipPlaneState) => {
+    setClipPlane(next);
+    sceneRef.current?.setClipPlane(next);
+  }, []);
+
+  const handleMeasureMode = useCallback((mode: MeasureMode) => {
+    setMeasureMode(mode);
+    sceneRef.current?.setMeasureMode(mode);
+  }, []);
+
+  const handleApplyMeasurePreset = useCallback((preset: MeasurePresetId) => {
+    setMeasureMode('distance');
+    sceneRef.current?.applyMeasurePreset(preset);
+  }, []);
+
+  const handleClearMeasurements = useCallback(() => {
+    sceneRef.current?.clearMeasurements();
+  }, []);
+
   const handleApplyMission = useCallback((step: StudyMissionStep) => {
     const s = step.applyState;
     if (s.morphology) {
@@ -231,194 +326,230 @@ export function App() {
       <div ref={canvasHostRef} className="fixed inset-0 z-0" />
 
       <AnnotationsOverlay
-        visible={!gateOpen && labelsVisible}
+        visible={
+          !gateOpen &&
+          !isZenMode &&
+          !isMobileViewport &&
+          labelsVisible &&
+          !clipPlane.enabled &&
+          measureMode === 'off'
+        }
         annotations={annotations}
         onSelectPart={(id) => {
           setSelectedPart(id);
           setInspectorOpen(true);
-          if (window.innerWidth < 1024) setControlsOpen(false);
         }}
       />
 
-      <Header
-        experienceMode={experienceMode}
-        fps={fps}
-        gateOpen={gateOpen}
-        controlsOpen={controlsOpen}
-        inspectorOpen={inspectorOpen}
-        onSwitchMode={handleSwitchMode}
-        onOpenTutorial={() => setTutorialOpen(true)}
-        onToggleControls={() => {
-          setControlsOpen((v) => !v);
-          if (window.innerWidth < 1024) setInspectorOpen(false);
-        }}
-        onToggleInspector={() => {
-          setInspectorOpen((v) => !v);
-          if (window.innerWidth < 1024) setControlsOpen(false);
-        }}
-      />
-
-      {/* Mobile Drawer Backdrop */}
-      {!gateOpen && (controlsOpen || (inspectorOpen && !isStudy)) && (
-        <div
-          className="fixed inset-0 z-20 bg-slate-950/35 lg:hidden"
-          onClick={() => {
-            setControlsOpen(false);
-            setInspectorOpen(false);
-          }}
+      {!gateOpen && !isZenMode && !isStudy && (
+        <MeasurementOverlay
+          data={measureOverlay}
+          measureMode={measureMode}
+          result={measurementResult}
+          onClear={handleClearMeasurements}
+          onExit={() => handleMeasureMode('off')}
         />
       )}
 
-      {/* Dual Experience Shells mirroring dna-3d-interactive */}
-      {!gateOpen && isStudy && (
-        <StudyOverlay
-          open={controlsOpen}
-          onClose={() => setControlsOpen(false)}
+      {/* Mobile & Short-Landscape Shells (mirrors DNA 3D) */}
+      {!gateOpen && isMobileViewport && isStudy && (
+        <MobileStudyShell
           glassTier={glassTier}
-          onChangeGlassTier={handleGlassTier}
-          visualMode={visualMode}
           morphology={morphology}
           mutation={mutation}
-          assemblyState={assemblyState}
+          visualMode={visualMode}
           selectedPart={selectedPart}
+          isZenMode={isZenMode}
+          onToggleZenMode={() => setIsZenMode((z) => !z)}
+          onSheetHeightChange={setMobileSheetFraction}
           onClearSelectedPart={() => setSelectedPart(null)}
+          onChangeGlassTier={handleGlassTier}
           onApplyMission={handleApplyMission}
-          onSelectVisualMode={handleVisualMode}
           onSelectMorphology={handleMorphology}
           onSelectMutation={handleMutation}
-          onAnaphase={handleAnaphase}
-          onExplode={handleExplode}
-          onResetAssembly={handleResetAssembly}
+          onSelectVisualMode={handleVisualMode}
           onSwitchToLab={() => handleSwitchMode('lab')}
         />
       )}
 
-      {!gateOpen && !isStudy && (
+      {!gateOpen && isMobileViewport && !isStudy && (
+        <MobileShell
+          visualMode={visualMode}
+          morphology={morphology}
+          mutation={mutation}
+          assemblyState={assemblyState}
+          filterId={filterId}
+          selectedPart={selectedPart}
+          spindleVisible={spindleVisible}
+          thermalActive={thermalActive}
+          labelsVisible={labelsVisible}
+          autoRotate={autoRotate}
+          qualitySetting={qualitySetting}
+          perfStats={perfStats}
+          clipPlane={clipPlane}
+          measureMode={measureMode}
+          measurementResult={measurementResult}
+          isZenMode={isZenMode}
+          onToggleZenMode={() => setIsZenMode((z) => !z)}
+          onSheetHeightChange={setMobileSheetFraction}
+          onSwitchToStudy={() => handleSwitchMode('learn')}
+          onSelectVisualMode={handleVisualMode}
+          onSelectMorphology={handleMorphology}
+          onSelectMutation={handleMutation}
+          onSelectFilter={handleFilter}
+          onSelectPartAndFocus={handleSelectPartAndFocus}
+          onAnaphase={handleAnaphase}
+          onExplode={handleExplode}
+          onResetAssembly={handleResetAssembly}
+          onToggleSpindle={() =>
+            setSpindleVisible((p) => {
+              sceneRef.current?.setSpindleVisible(!p);
+              return !p;
+            })
+          }
+          onToggleThermal={() =>
+            setThermalActive((p) => {
+              sceneRef.current?.setThermalActive(!p);
+              return !p;
+            })
+          }
+          onToggleLabels={() =>
+            setLabelsVisible((p) => {
+              sceneRef.current?.setLabelsVisible(!p);
+              return !p;
+            })
+          }
+          onToggleAutoRotate={() =>
+            setAutoRotate((p) => {
+              sceneRef.current?.setAutoRotate(!p);
+              return !p;
+            })
+          }
+          onResetCamera={() => sceneRef.current?.adjustCameraForViewport()}
+          onChangeQualitySetting={handleQualitySetting}
+          onChangeClipPlane={handleClipPlane}
+          onChangeMeasureMode={handleMeasureMode}
+          onApplyMeasurePreset={handleApplyMeasurePreset}
+          onClearMeasurements={handleClearMeasurements}
+        />
+      )}
+
+      {/* Desktop & Tablet Shells */}
+      {!isMobileViewport && (
         <>
-          <ControlsPanel
-            open={controlsOpen}
-            visualMode={visualMode}
-            morphology={morphology}
-            mutation={mutation}
-            assemblyState={assemblyState}
-            filterId={filterId}
-            spindleVisible={spindleVisible}
-            thermalActive={thermalActive}
-            labelsVisible={labelsVisible}
-            autoRotate={autoRotate}
-            onClose={() => setControlsOpen(false)}
-            onSelectVisualMode={handleVisualMode}
-            onSelectMorphology={handleMorphology}
-            onSelectMutation={handleMutation}
-            onSelectFilter={handleFilter}
-            onAnaphase={handleAnaphase}
-            onExplode={handleExplode}
-            onResetAssembly={handleResetAssembly}
-            onToggleSpindle={() =>
-              setSpindleVisible((p) => {
-                sceneRef.current?.setSpindleVisible(!p);
-                return !p;
-              })
-            }
-            onToggleThermal={() =>
-              setThermalActive((p) => {
-                sceneRef.current?.setThermalActive(!p);
-                return !p;
-              })
-            }
-            onToggleLabels={() =>
-              setLabelsVisible((p) => {
-                sceneRef.current?.setLabelsVisible(!p);
-                return !p;
-              })
-            }
-            onToggleAutoRotate={() =>
-              setAutoRotate((p) => {
-                sceneRef.current?.setAutoRotate(!p);
-                return !p;
-              })
-            }
-            onResetCamera={() => sceneRef.current?.adjustCameraForViewport()}
+          <Header
+            experienceMode={experienceMode}
+            fps={perfStats.fps}
+            gateOpen={gateOpen}
+            controlsOpen={controlsOpen}
+            inspectorOpen={inspectorOpen}
+            onSwitchMode={handleSwitchMode}
+            onOpenTutorial={() => setTutorialOpen(true)}
+            onToggleControls={() => {
+              setControlsOpen((v) => !v);
+              if (window.innerWidth < 1024) setInspectorOpen(false);
+            }}
+            onToggleInspector={() => {
+              setInspectorOpen((v) => !v);
+              if (window.innerWidth < 1024) setControlsOpen(false);
+            }}
           />
 
-          <InspectorPanel
-            open={inspectorOpen}
-            morphology={morphology}
-            mutation={mutation}
-            selectedPart={selectedPart}
-            onSelectPartAndFocus={handleSelectPartAndFocus}
-            onClose={() => setInspectorOpen(false)}
-          />
+          {!gateOpen && isStudy && (
+            <StudyOverlay
+              open={controlsOpen}
+              onClose={() => setControlsOpen(false)}
+              glassTier={glassTier}
+              onChangeGlassTier={handleGlassTier}
+              visualMode={visualMode}
+              morphology={morphology}
+              mutation={mutation}
+              assemblyState={assemblyState}
+              selectedPart={selectedPart}
+              onClearSelectedPart={() => setSelectedPart(null)}
+              onApplyMission={handleApplyMission}
+              onSelectVisualMode={handleVisualMode}
+              onSelectMorphology={handleMorphology}
+              onSelectMutation={handleMutation}
+              onAnaphase={handleAnaphase}
+              onExplode={handleExplode}
+              onResetAssembly={handleResetAssembly}
+              onSwitchToLab={() => handleSwitchMode('lab')}
+            />
+          )}
+
+          {!gateOpen && !isStudy && (
+            <>
+              <ControlsPanel
+                open={controlsOpen}
+                visualMode={visualMode}
+                morphology={morphology}
+                mutation={mutation}
+                assemblyState={assemblyState}
+                filterId={filterId}
+                spindleVisible={spindleVisible}
+                thermalActive={thermalActive}
+                labelsVisible={labelsVisible}
+                autoRotate={autoRotate}
+                qualitySetting={qualitySetting}
+                perfStats={perfStats}
+                clipPlane={clipPlane}
+                measureMode={measureMode}
+                measurementResult={measurementResult}
+                onClose={() => setControlsOpen(false)}
+                onSelectVisualMode={handleVisualMode}
+                onSelectMorphology={handleMorphology}
+                onSelectMutation={handleMutation}
+                onSelectFilter={handleFilter}
+                onAnaphase={handleAnaphase}
+                onExplode={handleExplode}
+                onResetAssembly={handleResetAssembly}
+                onToggleSpindle={() =>
+                  setSpindleVisible((p) => {
+                    sceneRef.current?.setSpindleVisible(!p);
+                    return !p;
+                  })
+                }
+                onToggleThermal={() =>
+                  setThermalActive((p) => {
+                    sceneRef.current?.setThermalActive(!p);
+                    return !p;
+                  })
+                }
+                onToggleLabels={() =>
+                  setLabelsVisible((p) => {
+                    sceneRef.current?.setLabelsVisible(!p);
+                    return !p;
+                  })
+                }
+                onToggleAutoRotate={() =>
+                  setAutoRotate((p) => {
+                    sceneRef.current?.setAutoRotate(!p);
+                    return !p;
+                  })
+                }
+                onResetCamera={() => sceneRef.current?.adjustCameraForViewport()}
+                onChangeQualitySetting={handleQualitySetting}
+                onChangeClipPlane={handleClipPlane}
+                onChangeMeasureMode={handleMeasureMode}
+                onApplyMeasurePreset={handleApplyMeasurePreset}
+                onClearMeasurements={handleClearMeasurements}
+              />
+
+              <InspectorPanel
+                open={inspectorOpen}
+                morphology={morphology}
+                mutation={mutation}
+                selectedPart={selectedPart}
+                onSelectPartAndFocus={handleSelectPartAndFocus}
+                onClose={() => setInspectorOpen(false)}
+              />
+            </>
+          )}
+
+          <InteractionHint visible={!gateOpen} />
         </>
       )}
-
-      {/* Mobile Floating Bottom Dock */}
-      {!gateOpen && (
-        <nav className="fixed bottom-2.5 left-2.5 right-2.5 z-30 lg:hidden flex items-center justify-center">
-          <div className="hud-surface-subtle rounded-2xl p-1 flex items-center gap-1 w-full max-w-sm justify-between">
-            {assemblyState === 'assembled' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={handleAnaphase}
-                  className="flex-1 py-1.5 rounded-xl text-[10.5px] font-bold flex flex-col items-center gap-0.5 cursor-pointer"
-                >
-                  <Zap className="w-4 h-4 text-sky-500" /> Anafase
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExplode}
-                  className="flex-1 py-1.5 rounded-xl text-[10.5px] font-bold flex flex-col items-center gap-0.5 cursor-pointer"
-                >
-                  <Expand className="w-4 h-4 text-purple-500" /> Uraikan
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={handleResetAssembly}
-                className="flex-1 py-1.5 rounded-xl text-[10.5px] font-bold flex flex-col items-center gap-0.5 cursor-pointer text-emerald-500"
-              >
-                <RotateCcw className="w-4 h-4" /> Satukan
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setControlsOpen((v) => !v);
-                setInspectorOpen(false);
-                if (isStudy) setSelectedPart(null);
-              }}
-              className={`flex-1 py-1.5 rounded-xl text-[10.5px] font-bold flex flex-col items-center gap-0.5 cursor-pointer transition-colors ${
-                controlsOpen ? 'bg-indigo-600 text-white' : 'hover:opacity-85'
-              }`}
-            >
-              {isStudy ? (
-                <BookOpen className="w-4 h-4" />
-              ) : (
-                <SlidersHorizontal className="w-4 h-4" />
-              )}
-              {isStudy ? 'Belajar' : 'Menu'}
-            </button>
-            {!isStudy && (
-              <button
-                type="button"
-                onClick={() => {
-                  setInspectorOpen((v) => !v);
-                  setControlsOpen(false);
-                }}
-                className={`flex-1 py-1.5 rounded-xl text-[10.5px] font-bold flex flex-col items-center gap-0.5 cursor-pointer transition-colors ${
-                  inspectorOpen ? 'bg-indigo-600 text-white' : 'hover:opacity-85'
-                }`}
-              >
-                <Microscope className="w-4 h-4" /> Detail
-              </button>
-            )}
-          </div>
-        </nav>
-      )}
-
-      <InteractionHint visible={!gateOpen} />
 
       {gateOpen && (
         <ModeSelectModal

@@ -97,3 +97,50 @@ export interface TutorialSlide {
     body: string;
   }>;
 }
+
+export type DeviceFormFactor = 'desktop' | 'tablet' | 'mobile';
+export type QualityTierSetting = 'auto' | 'high' | 'medium' | 'low';
+export type EffectiveQualityTier = 'high' | 'medium' | 'low';
+
+export interface PerformanceStats {
+  fps: number;
+  dpr: number;
+  drawCalls: number;
+  frameMs: number;
+  effectiveTier: EffectiveQualityTier;
+  deviceFormFactor: DeviceFormFactor;
+}
+
+export type ClipAxis = 'x' | 'y' | 'z';
+
+export interface ClipPlaneState {
+  enabled: boolean;
+  axis: ClipAxis;
+  /** Normalized offset from -1 to +1 across chromosome bounding range. */
+  offset: number;
+}
+
+export type MeasureMode = 'off' | 'distance' | 'angle';
+export type MeasurePresetId = 'p_arm' | 'q_arm' | 'total_length' | 'centromere_width';
+
+export interface MeasurePinScreen {
+  slot: 'A' | 'B' | 'C';
+  x: number;
+  y: number;
+  visible: boolean;
+}
+
+export interface MeasureOverlayData {
+  active: boolean;
+  pins: MeasurePinScreen[];
+  badge: { text: string; x: number; y: number; visible: boolean } | null;
+}
+
+export interface MeasurementResult {
+  mode: MeasureMode;
+  pointCount: number;
+  distanceUm: number | null;
+  angleDeg: number | null;
+  presetLabel: string | null;
+}
+
