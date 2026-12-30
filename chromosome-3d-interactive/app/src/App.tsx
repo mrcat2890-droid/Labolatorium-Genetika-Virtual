@@ -16,12 +16,15 @@ import { StudyOverlay } from './components/study/StudyOverlay';
 import type { StudyMissionStep } from './data/studyContent';
 import { useIsMobileViewport } from './hooks/useIsMobileViewport';
 import { STRUCTURAL_MUTATIONS } from './science/iscnCytogenetics';
+import { fetchRcsbPdb, parsePdbText } from './science/pdbParser';
 import { ChromosomeScene } from './three/ChromosomeScene';
 import {
   BLOOM_PRESETS,
+  type AnnotationDomUpdater,
   type CameraControlMode,
   type CameraStepAction,
   type CameraViewPreset,
+  type MeasurementOverlayUpdater,
   type TransitionDomUpdater,
 } from './three/types';
 import type {
@@ -32,13 +35,13 @@ import type {
   FilterId,
   GlassTier,
   MeasureMode,
-  MeasureOverlayData,
   MeasurePresetId,
+  MeasureUnit,
   MeasurementResult,
   MorphologyId,
+  ParsedPdbStructure,
   PerformanceStats,
   QualityTierSetting,
-  ScreenAnnotation,
   StructuralMutationId,
   VisualModeId,
 } from './types/chromosome';
@@ -50,6 +53,7 @@ import {
   saveGlassTier,
 } from './utils/learningMode';
 import { loadColorblindMode, saveColorblindMode } from './utils/palette';
+import { parseKaryotypeReportJson, triggerDataUrlDownload } from './utils/scienceExport';
 import {
   buildShareableUrl,
   copyTextToClipboard,
@@ -72,6 +76,8 @@ export function App() {
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<ChromosomeScene | null>(null);
   const transitionUpdaterRef = useRef<TransitionDomUpdater | null>(null);
+  const annotationUpdaterRef = useRef<AnnotationDomUpdater | null>(null);
+  const measureOverlayUpdaterRef = useRef<MeasurementOverlayUpdater | null>(null);
 
   const [gateOpen, setGateOpen] = useState(
     !initialModeConfig.skipGate && !sharedUrl.hasExplicitScene,
@@ -98,7 +104,6 @@ export function App() {
   const [filterId, setFilterId] = useState<FilterId>('all');
   const [selectedPart, setSelectedPart] = useState<ChromosomePartId | null>(null);
   const [highlightedBand, setHighlightedBand] = useState<string | null>(null);
-  const [annotations, setAnnotations] = useState<ScreenAnnotation[]>([]);
 
   // Quality, Post-Processing & Optics
   const [qualitySetting, setQualitySetting] = useState<QualityTierSetting>('auto');
@@ -122,15 +127,17 @@ export function App() {
     enabled: false,
     axis: 'y',
     offset: 0,
+    flipped: false,
   });
 
   const [measureMode, setMeasureMode] = useState<MeasureMode>('off');
+  const [measureUnit, setMeasureUnit] = useState<MeasureUnit>('um');
   const [measurementResult, setMeasurementResult] = useState<MeasurementResult | null>(null);
-  const [measureOverlay, setMeasureOverlay] = useState<MeasureOverlayData>({
-    active: false,
-    pins: [],
-    badge: null,
-  });
+
+  // Local / RCSB PDB & .JSON Karyotype Report Import
+  const [customPdb, setCustomPdb] = useState<ParsedPdbStructure | null>(null);
+  const [pdbLoading, setPdbLoading] = useState<boolean>(false);
+  const [pdbError, setPdbError] = useState<string | null>(null);
 
   const [labelsVisible, setLabelsVisible] = useState<boolean>(sharedUrl.labels ?? true);
   const [spindleVisible, setSpindleVisible] = useState<boolean>(true);
@@ -165,14 +172,15 @@ export function App() {
     });
   }, [bloomEnabled, bloomStrength, bloomThreshold, dofEnabled, dofAperture, envReflectionIntensity]);
 
-  // Esc exits Mode Zen; Shift+G toggles hidden Teacher Mode
+  // Global keyboard shortcuts (1:1 DNA 3D parity: R, Space, 1/2/3, Shift+G, layered Esc)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
-      if (e.key === 'Escape' && isZenMode) {
-        setIsZenMode(false);
-      } else if (!typing && e.shiftKey && (e.key === 'G' || e.key === 'g')) {
+      const typing =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+      if (!typing && e.shiftKey && (e.key === 'G' || e.key === 'g')) {
+        e.preventDefault();
         setIsTeacherMode((prev) => {
           const next = !prev;
           showToast(
@@ -180,11 +188,50 @@ export function App() {
           );
           return next;
         });
+        return;
+      }
+      if (typing || gateOpen) return;
+
+      if (e.key === 'Escape') {
+        if (tutorialOpen) setTutorialOpen(false);
+        else if (isZenMode) setIsZenMode(false);
+        else if (selectedPart) setSelectedPart(null);
+      } else if (e.key === 'r' || e.key === 'R') {
+        sceneRef.current?.adjustCameraForViewport();
+        showToast('Kamera di-reset ke tampilan awal');
+      } else if (e.code === 'Space' && !isPresentationMode) {
+        e.preventDefault();
+        setAutoRotate((prev) => {
+          const next = !prev;
+          sceneRef.current?.setAutoRotate(next);
+          return next;
+        });
+      } else if (e.key === '1') {
+        setMorphology('metacentric');
+        setAssemblyState('assembled');
+        setAnaphaseProgress(0);
+        setHighlightedBand(null);
+        sceneRef.current?.setHighlightedBand(null);
+        sceneRef.current?.setMorphology('metacentric');
+      } else if (e.key === '2') {
+        setMorphology('submetacentric');
+        setAssemblyState('assembled');
+        setAnaphaseProgress(0);
+        setHighlightedBand(null);
+        sceneRef.current?.setHighlightedBand(null);
+        sceneRef.current?.setMorphology('submetacentric');
+      } else if (e.key === '3') {
+        setMorphology('acrocentric');
+        setAssemblyState('assembled');
+        setAnaphaseProgress(0);
+        setHighlightedBand(null);
+        sceneRef.current?.setHighlightedBand(null);
+        sceneRef.current?.setMorphology('acrocentric');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isZenMode, showToast]);
+  }, [gateOpen, tutorialOpen, isZenMode, selectedPart, isPresentationMode, showToast]);
 
   const handleCopyShareLink = useCallback(async () => {
     const url = buildShareableUrl(window.location.href, {
@@ -234,16 +281,18 @@ export function App() {
           setInspectorOpen(true);
           if (window.innerWidth < 1024) setControlsOpen(false);
         },
-        onAnnotationsUpdate: setAnnotations,
+        onAnnotationsUpdate: (items) => annotationUpdaterRef.current?.(items),
         onPerfStatsUpdate: setPerfStats,
         onMeasureUpdate: setMeasurementResult,
-        onMeasureOverlayUpdate: setMeasureOverlay,
+        onMeasureOverlayUpdate: (data) => measureOverlayUpdaterRef.current?.(data),
         onTransitionUpdate: (st) => transitionUpdaterRef.current?.(st),
         onScaleBarUpdate: setScaleBar,
       },
       initialModeConfig.mode,
     );
     sceneRef.current = engine;
+    engine.setAnnotationDomUpdater((items) => annotationUpdaterRef.current?.(items));
+    engine.setMeasureOverlayDomUpdater((data) => measureOverlayUpdaterRef.current?.(data));
     if (sharedUrl.view) engine.setVisualMode(sharedUrl.view);
     if (sharedUrl.morph) engine.setMorphology(sharedUrl.morph);
     if (sharedUrl.mut) engine.setStructuralMutation(sharedUrl.mut);
@@ -256,23 +305,34 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Dynamic setViewOffset
+  // Dynamic setViewOffset & direct-DOM annotation safe insets
   useEffect(() => {
     const engine = sceneRef.current;
     if (!engine) return;
     if (gateOpen || isZenMode) {
       engine.setViewOffset(0, 0);
+      engine.setBottomSheetFraction(0);
+      engine.setAnnotationInsets({ left: 44, right: 44 });
       return;
     }
     if (isMobileViewport) {
       const h = window.innerHeight || 844;
       engine.setViewOffset(0, Math.round(mobileSheetFraction * h * 0.36));
+      engine.setBottomSheetFraction(mobileSheetFraction);
+      engine.setAnnotationInsets({ left: 24, right: 24 });
     } else if (experienceMode === 'learn' && controlsOpen) {
       engine.setViewOffset(-130, 0);
+      engine.setBottomSheetFraction(0);
+      engine.setAnnotationInsets({ left: 390, right: selectedPart ? 380 : 90 });
     } else {
       engine.setViewOffset(0, 0);
+      engine.setBottomSheetFraction(0);
+      engine.setAnnotationInsets({
+        left: controlsOpen ? 390 : 90,
+        right: inspectorOpen ? 404 : 90,
+      });
     }
-  }, [gateOpen, isZenMode, isMobileViewport, mobileSheetFraction, experienceMode, controlsOpen]);
+  }, [gateOpen, isZenMode, isMobileViewport, mobileSheetFraction, experienceMode, controlsOpen, inspectorOpen, selectedPart]);
 
   const handlePreviewMode = useCallback((mode: ExperienceMode) => {
     setExperienceMode(mode);
@@ -499,6 +559,93 @@ export function App() {
     sceneRef.current?.cycleFocusPart(partId);
   }, []);
 
+  const handleResetFocusAndCamera = useCallback(() => {
+    setSelectedPart(null);
+    setHighlightedBand(null);
+    sceneRef.current?.setHighlightedBand(null);
+    sceneRef.current?.adjustCameraForViewport();
+  }, []);
+
+  const handleQuickSnapshotPng = useCallback(() => {
+    const dataUrl = sceneRef.current?.captureSnapshotPng(1);
+    if (!dataUrl) {
+      showToast('Kanvas 3D belum siap');
+      return;
+    }
+    triggerDataUrlDownload(dataUrl, `kromo-lab-${morphology}-${mutation}.png`);
+    showToast('Snapshot PNG berhasil diunduh!');
+  }, [morphology, mutation, showToast]);
+
+  const handleImportLocalFile = useCallback(
+    async (file: File) => {
+      const lower = file.name.toLowerCase();
+      setPdbError(null);
+      try {
+        const text = await file.text();
+        if (lower.endsWith('.json')) {
+          const report = parseKaryotypeReportJson(text);
+          setCustomPdb(null);
+          sceneRef.current?.setCustomPdb(null);
+          if (report.morphology) {
+            setMorphology(report.morphology);
+            sceneRef.current?.setMorphology(report.morphology);
+          }
+          if (report.mutation) {
+            setMutation(report.mutation);
+            sceneRef.current?.setStructuralMutation(report.mutation);
+          }
+          if (report.visualMode) {
+            setVisualMode(report.visualMode);
+            sceneRef.current?.setVisualMode(report.visualMode);
+          }
+          if (typeof report.okabeItoColorblindSafe === 'boolean') {
+            setColorblindMode(report.okabeItoColorblindSafe);
+            saveColorblindMode(report.okabeItoColorblindSafe);
+            sceneRef.current?.setColorblindMode(report.okabeItoColorblindSafe);
+          }
+          showToast(`Laporan dimuat: ${report.label}`);
+          return;
+        }
+        const parsed = parsePdbText(text, file.name.replace(/\.(pdb|ent)$/i, '').slice(0, 6).toUpperCase(), 'file');
+        setCustomPdb(parsed);
+        sceneRef.current?.setCustomPdb(parsed);
+        showToast(`Kristal ${parsed.id} dimuat (${parsed.sampledAtomCount} atom)`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gagal membaca file lokal.';
+        setPdbError(msg);
+        showToast(msg);
+      }
+    },
+    [showToast],
+  );
+
+  const handleFetchRcsb = useCallback(
+    async (pdbId: string) => {
+      setPdbLoading(true);
+      setPdbError(null);
+      try {
+        const parsed = await fetchRcsbPdb(pdbId);
+        setCustomPdb(parsed);
+        sceneRef.current?.setCustomPdb(parsed);
+        showToast(`Kristal RCSB ${parsed.id} dimuat (${parsed.sampledAtomCount} atom)`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gagal mengunduh RCSB PDB.';
+        setPdbError(msg);
+        showToast(msg);
+      } finally {
+        setPdbLoading(false);
+      }
+    },
+    [showToast],
+  );
+
+  const handleClearCustomPdb = useCallback(() => {
+    setCustomPdb(null);
+    setPdbError(null);
+    sceneRef.current?.setCustomPdb(null);
+    showToast('Kembali ke model kromosom 3D');
+  }, [showToast]);
+
   const isStudy = experienceMode === 'learn';
 
   return (
@@ -506,7 +653,7 @@ export function App() {
       className={`app-shell ${isStudy ? 'theme-study' : 'theme-lab'}`}
       data-glass={isStudy ? glassTier : undefined}
     >
-      <ChromosomeCanvas hostRef={canvasHostRef} />
+      <ChromosomeCanvas hostRef={canvasHostRef} onDropFile={handleImportLocalFile} />
 
       <AnnotationsOverlay
         visible={
@@ -516,10 +663,11 @@ export function App() {
           labelsVisible &&
           !clipPlane.enabled &&
           measureMode === 'off' &&
-          comparePreset === 'off'
+          comparePreset === 'off' &&
+          !customPdb
         }
         colorblindMode={colorblindMode}
-        annotations={annotations}
+        updaterRef={annotationUpdaterRef}
         onSelectPart={(id) => {
           setSelectedPart(id);
           setInspectorOpen(true);
@@ -537,8 +685,9 @@ export function App() {
 
       {!gateOpen && !isZenMode && !isStudy && comparePreset === 'off' && (
         <MeasurementOverlay
-          data={measureOverlay}
+          overlayUpdaterRef={measureOverlayUpdaterRef}
           measureMode={measureMode}
+          measureUnit={measureUnit}
           result={measurementResult}
           onClear={handleClearMeasurements}
           onExit={() => handleMeasureMode('off')}
@@ -610,7 +759,12 @@ export function App() {
           perfStats={perfStats}
           clipPlane={clipPlane}
           measureMode={measureMode}
+          measureUnit={measureUnit}
           measurementResult={measurementResult}
+          customPdb={customPdb}
+          pdbLoading={pdbLoading}
+          pdbError={pdbError}
+          isTeacherMode={isTeacherMode}
           isZenMode={isZenMode}
           onToggleZenMode={() => setIsZenMode((z) => !z)}
           onSheetHeightChange={setMobileSheetFraction}
@@ -656,8 +810,13 @@ export function App() {
           onChangeQualitySetting={handleQualitySetting}
           onChangeClipPlane={handleClipPlane}
           onChangeMeasureMode={handleMeasureMode}
+          onChangeMeasureUnit={setMeasureUnit}
           onApplyMeasurePreset={handleApplyMeasurePreset}
           onClearMeasurements={handleClearMeasurements}
+          onImportLocalFile={handleImportLocalFile}
+          onFetchRcsb={handleFetchRcsb}
+          onClearCustomPdb={handleClearCustomPdb}
+          onCopyShareLink={handleCopyShareLink}
           onToggleBloom={() => setBloomEnabled((b) => !b)}
           onChangeBloomPreset={handleBloomPreset}
           onChangeBloomStrength={setBloomStrength}
@@ -691,6 +850,7 @@ export function App() {
             onToggleCompare={() =>
               handleChangeCompare(comparePreset === 'off' ? 'meta_vs_acro' : 'off')
             }
+            onQuickSnapshotPng={handleQuickSnapshotPng}
             onCopyShareLink={handleCopyShareLink}
             onTogglePresentation={handleTogglePresentation}
             onSwitchMode={handleSwitchMode}
@@ -761,8 +921,18 @@ export function App() {
                 perfStats={perfStats}
                 clipPlane={clipPlane}
                 measureMode={measureMode}
+                measureUnit={measureUnit}
                 measurementResult={measurementResult}
                 colorblindMode={colorblindMode}
+                customPdb={customPdb}
+                pdbLoading={pdbLoading}
+                pdbError={pdbError}
+                isTeacherMode={isTeacherMode}
+                onToggleColorblind={handleToggleColorblind}
+                onImportLocalFile={handleImportLocalFile}
+                onFetchRcsb={handleFetchRcsb}
+                onClearCustomPdb={handleClearCustomPdb}
+                onCopyShareLink={handleCopyShareLink}
                 onCapturePng={(scale) => sceneRef.current?.captureSnapshotPng(scale) ?? null}
                 onExportGlb={(name) => sceneRef.current?.exportGlb(name) ?? Promise.resolve()}
                 onExportStl={(name) => sceneRef.current?.exportStl(name)}
@@ -807,6 +977,7 @@ export function App() {
                 onChangeQualitySetting={handleQualitySetting}
                 onChangeClipPlane={handleClipPlane}
                 onChangeMeasureMode={handleMeasureMode}
+                onChangeMeasureUnit={setMeasureUnit}
                 onApplyMeasurePreset={handleApplyMeasurePreset}
                 onClearMeasurements={handleClearMeasurements}
                 onToggleBloom={() => setBloomEnabled((b) => !b)}
@@ -827,12 +998,18 @@ export function App() {
                 onSelectPartAndFocus={handleSelectPartAndFocus}
                 onCyclePartFocus={handleCyclePartFocus}
                 onHighlightBand={handleHighlightBand}
+                onResetFocusAndCamera={handleResetFocusAndCamera}
                 onClose={() => setInspectorOpen(false)}
               />
             </>
           )}
 
-          <InteractionHint visible={!gateOpen && comparePreset === 'off'} />
+          <InteractionHint
+            visible={!gateOpen && comparePreset === 'off' && !isPresentationMode}
+            cameraControlMode={cameraControlMode}
+            onSelectCameraMode={handleCameraMode}
+            onResetCamera={() => sceneRef.current?.adjustCameraForViewport()}
+          />
         </>
       )}
 

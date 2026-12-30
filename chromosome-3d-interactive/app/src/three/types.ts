@@ -1,6 +1,20 @@
+import type { MeasureOverlayData, ScreenAnnotation } from '../types/chromosome';
+
 export type CameraControlMode = 'orbit' | 'pan';
 export type CameraViewPreset = 'front' | 'side' | 'top';
-export type CameraStepAction = 'zoom_in' | 'zoom_out' | 'rotate_left' | 'rotate_right' | 'reset';
+export type CameraStepAction =
+  | 'pan_up'
+  | 'pan_down'
+  | 'pan_left'
+  | 'pan_right'
+  | 'center_pan'
+  | 'rotate_up'
+  | 'rotate_down'
+  | 'rotate_left'
+  | 'rotate_right'
+  | 'zoom_in'
+  | 'zoom_out'
+  | 'reset';
 
 export type BloomPresetType = 'subtle' | 'cinematic' | 'extreme' | 'custom';
 
@@ -36,3 +50,5 @@ export interface TransitionStatus {
 }
 
 export type TransitionDomUpdater = (status: TransitionStatus) => void;
+export type AnnotationDomUpdater = (items: ScreenAnnotation[]) => void;
+export type MeasurementOverlayUpdater = (data: MeasureOverlayData) => void;

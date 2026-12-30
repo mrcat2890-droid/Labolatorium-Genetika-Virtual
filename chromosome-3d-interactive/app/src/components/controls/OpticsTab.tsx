@@ -1,15 +1,15 @@
 import React from 'react';
 import {
   Move,
+  Palette,
   RotateCcw,
   RotateCw,
   Scissors,
   Sparkles,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import {
   BLOOM_PRESETS,
+  type BloomPresetType,
   type CameraControlMode,
   type CameraStepAction,
   type CameraViewPreset,
@@ -33,6 +33,8 @@ interface OpticsTabProps {
   dofEnabled: boolean;
   dofAperture: number;
   envReflectionIntensity: number;
+  colorblindMode: boolean;
+  onToggleColorblind: () => void;
   onChangeQualitySetting: (setting: QualityTierSetting) => void;
   onChangeClipPlane: (next: ClipPlaneState) => void;
   onToggleAutoRotate: () => void;
@@ -61,6 +63,8 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
   dofEnabled,
   dofAperture,
   envReflectionIntensity,
+  colorblindMode,
+  onToggleColorblind,
   onChangeQualitySetting,
   onChangeClipPlane,
   onToggleAutoRotate,
@@ -76,6 +80,18 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
   onChangeDofAperture,
   onChangeEnvReflection,
 }) => {
+  const currentBloomPreset: BloomPresetType = (() => {
+    for (const k of ['subtle', 'cinematic', 'extreme'] as const) {
+      if (
+        Math.abs(bloomStrength - BLOOM_PRESETS[k].strength) < 0.015 &&
+        Math.abs(bloomThreshold - BLOOM_PRESETS[k].threshold) < 0.015
+      ) {
+        return k;
+      }
+    }
+    return 'custom';
+  })();
+
   return (
     <div className="space-y-3">
       {/* 01. Adaptive Quality Tier */}
@@ -161,7 +177,7 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
               type="button"
               onClick={() => onChangeBloomPreset(p)}
               className={`py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
-                bloomEnabled && Math.abs(bloomStrength - BLOOM_PRESETS[p].strength) < 0.02
+                bloomEnabled && currentBloomPreset === p
                   ? 'bg-violet-600 text-white'
                   : 'hud-card'
               }`}
@@ -170,6 +186,11 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
             </button>
           ))}
         </div>
+        {bloomEnabled && currentBloomPreset === 'custom' && (
+          <div className="text-[9.5px] font-semibold text-amber-300 text-right">
+            Preset: Custom
+          </div>
+        )}
 
         {bloomEnabled && (
           <div className="grid grid-cols-2 gap-2 text-[10px] hud-muted">
@@ -243,6 +264,20 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
             className="w-full accent-indigo-500 cursor-pointer"
           />
         </label>
+
+        <button
+          type="button"
+          aria-pressed={colorblindMode}
+          onClick={onToggleColorblind}
+          className={`w-full rounded-xl px-2.5 py-1.5 text-[10.5px] font-bold flex items-center justify-between cursor-pointer ${
+            colorblindMode ? 'hud-pill-active-amber hud-card' : 'hud-card'
+          }`}
+        >
+          <span className="flex items-center gap-1.5">
+            <Palette className="w-3.5 h-3.5" /> Palet Buta Warna (Okabe-Ito)
+          </span>
+          <span className="text-[9.5px]">{colorblindMode ? 'ON' : 'OFF'}</span>
+        </button>
       </div>
 
       <div className="hud-divider" />
@@ -299,6 +334,24 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
           }
           className="w-full accent-indigo-500 cursor-pointer"
         />
+        <div className="grid grid-cols-2 gap-1.5 mt-1.5">
+          <button
+            type="button"
+            onClick={() => onChangeClipPlane({ ...clipPlane, enabled: true, flipped: !clipPlane.flipped })}
+            className={`py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+              clipPlane.flipped ? 'bg-violet-600 text-white' : 'hud-card'
+            }`}
+          >
+            {clipPlane.flipped ? 'Sisi: Dibalik' : 'Balik Sisi'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeClipPlane({ ...clipPlane, offset: 0, flipped: false })}
+            className="py-1 rounded-lg text-[10px] font-semibold hud-card cursor-pointer"
+          >
+            Reset Irisan
+          </button>
+        </div>
       </div>
 
       <div className="hud-divider" />
@@ -348,23 +401,42 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
           ))}
         </div>
 
-        <div className="grid grid-cols-4 gap-1">
-          <button
-            type="button"
-            aria-label="Zoom In"
-            onClick={() => onCameraStep('zoom_in')}
-            className="py-1.5 rounded-lg hud-card flex items-center justify-center cursor-pointer"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom Out"
-            onClick={() => onCameraStep('zoom_out')}
-            className="py-1.5 rounded-lg hud-card flex items-center justify-center cursor-pointer"
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
+        <div className="grid grid-cols-2 gap-2 hud-card rounded-xl p-2">
+          <div>
+            <div className="text-[9px] font-bold uppercase tracking-wider hud-muted text-center mb-1">
+              PAN (X / Y)
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              <span />
+              <button type="button" aria-label="Pan Atas" onClick={() => onCameraStep('pan_up')} className="py-1 rounded-md bg-slate-800/70 hover:bg-indigo-600/70 text-[10px] font-bold cursor-pointer">↑</button>
+              <span />
+              <button type="button" aria-label="Pan Kiri" onClick={() => onCameraStep('pan_left')} className="py-1 rounded-md bg-slate-800/70 hover:bg-indigo-600/70 text-[10px] font-bold cursor-pointer">←</button>
+              <button type="button" aria-label="Pusatkan Pan" onClick={() => onCameraStep('center_pan')} className="py-1 rounded-md bg-indigo-600/50 hover:bg-indigo-600 text-[9px] font-bold cursor-pointer">0,0</button>
+              <button type="button" aria-label="Pan Kanan" onClick={() => onCameraStep('pan_right')} className="py-1 rounded-md bg-slate-800/70 hover:bg-indigo-600/70 text-[10px] font-bold cursor-pointer">→</button>
+              <span />
+              <button type="button" aria-label="Pan Bawah" onClick={() => onCameraStep('pan_down')} className="py-1 rounded-md bg-slate-800/70 hover:bg-indigo-600/70 text-[10px] font-bold cursor-pointer">↓</button>
+              <span />
+            </div>
+          </div>
+          <div>
+            <div className="text-[9px] font-bold uppercase tracking-wider hud-muted text-center mb-1">
+              ORBIT (15°)
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              <span />
+              <button type="button" aria-label="Orbit Atas" onClick={() => onCameraStep('rotate_up')} className="py-1 rounded-md bg-slate-800/70 hover:bg-indigo-600/70 text-[10px] font-bold cursor-pointer">⤒</button>
+              <span />
+              <button type="button" aria-label="Orbit Kiri" onClick={() => onCameraStep('rotate_left')} className="py-1 rounded-md bg-slate-800/70 hover:bg-indigo-600/70 text-[10px] font-bold cursor-pointer">⟲</button>
+              <button type="button" aria-label="Zoom In" onClick={() => onCameraStep('zoom_in')} className="py-1 rounded-md bg-indigo-600/50 hover:bg-indigo-600 text-[10px] font-bold cursor-pointer">＋</button>
+              <button type="button" aria-label="Orbit Kanan" onClick={() => onCameraStep('rotate_right')} className="py-1 rounded-md bg-slate-800/70 hover:bg-indigo-600/70 text-[10px] font-bold cursor-pointer">⟳</button>
+              <span />
+              <button type="button" aria-label="Orbit Bawah" onClick={() => onCameraStep('rotate_down')} className="py-1 rounded-md bg-slate-800/70 hover:bg-indigo-600/70 text-[10px] font-bold cursor-pointer">⤓</button>
+              <button type="button" aria-label="Zoom Out" onClick={() => onCameraStep('zoom_out')} className="py-1 rounded-md bg-indigo-600/50 hover:bg-indigo-600 text-[10px] font-bold cursor-pointer">－</button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1">
           <button
             type="button"
             onClick={onToggleAutoRotate}
@@ -372,15 +444,15 @@ export const OpticsTab: React.FC<OpticsTabProps> = ({
               autoRotate ? 'bg-indigo-600 text-white' : 'hud-card'
             }`}
           >
-            Auto
+            Auto Putar: {autoRotate ? 'ON' : 'OFF'}
           </button>
           <button
             type="button"
             aria-label="Reset Kamera"
             onClick={onResetCamera}
-            className="py-1.5 rounded-lg hud-card flex items-center justify-center cursor-pointer"
+            className="py-1.5 rounded-lg hud-card flex items-center justify-center gap-1 text-[10px] font-bold cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3 h-3" /> Reset Kamera
           </button>
         </div>
       </div>

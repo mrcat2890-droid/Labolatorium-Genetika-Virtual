@@ -2,6 +2,7 @@ import React from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  Camera,
   Columns2,
   FlaskConical,
   HelpCircle,
@@ -23,6 +24,7 @@ interface HeaderProps {
   isPresentationMode?: boolean;
   onToggleColorblind: () => void;
   onToggleCompare: () => void;
+  onQuickSnapshotPng?: () => void;
   onCopyShareLink?: () => void;
   onTogglePresentation?: () => void;
   onSwitchMode: (mode: ExperienceMode) => void;
@@ -43,6 +45,7 @@ export const Header: React.FC<HeaderProps> = ({
   isPresentationMode = false,
   onToggleColorblind,
   onToggleCompare,
+  onQuickSnapshotPng,
   onCopyShareLink,
   onTogglePresentation,
   onSwitchMode,
@@ -115,6 +118,17 @@ export const Header: React.FC<HeaderProps> = ({
               title="Mode Presentasi proyektor (panah / clicker)"
             >
               {isPresentationMode ? 'Keluar Presentasi' : 'Presentasi'}
+            </button>
+          )}
+          {!gateOpen && !isStudy && onQuickSnapshotPng && (
+            <button
+              type="button"
+              onClick={onQuickSnapshotPng}
+              className="hidden md:inline-flex hud-surface-subtle rounded-xl px-2 py-1.5 text-[11px] font-bold items-center gap-1 hover:ring-1 hover:ring-emerald-400 cursor-pointer"
+              title="Tangkap Snapshot 3D PNG"
+            >
+              <Camera className="w-3.5 h-3.5 text-emerald-400" />
+              <span>PNG</span>
             </button>
           )}
           {!gateOpen && (

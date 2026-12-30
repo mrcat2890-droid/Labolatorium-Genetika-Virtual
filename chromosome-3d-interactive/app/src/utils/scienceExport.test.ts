@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   generateChromosomeCsvContent,
   generateChromosomeJsonContent,
+  parseKaryotypeReportJson,
 } from './scienceExport.ts';
 
 test('generateChromosomeCsvContent and JSON produce valid structured exports', () => {
@@ -14,7 +15,10 @@ test('generateChromosomeCsvContent and JSON produce valid structured exports', (
     measurementResult: {
       mode: 'distance' as const,
       pointCount: 2,
+      points: [],
       distanceUm: 4.62,
+      distanceABUm: 4.62,
+      distanceBCUm: null,
       angleDeg: null,
       presetLabel: 'Panjang Total (p + q)',
     },
@@ -31,4 +35,11 @@ test('generateChromosomeCsvContent and JSON produce valid structured exports', (
   assert.equal(parsed.view.okabeItoColorblindSafe, true);
   assert.equal(parsed.structuralMutation.id, 't_9_22');
   assert.equal(parsed.measurement.distanceUm, 4.62);
+
+  const reimported = parseKaryotypeReportJson(generateChromosomeJsonContent(ctx));
+  assert.equal(reimported.morphology, 'acrocentric');
+  assert.equal(reimported.mutation, 't_9_22');
+  assert.equal(reimported.visualMode, 'fluorescent');
+  assert.equal(reimported.okabeItoColorblindSafe, true);
+  assert.throws(() => parseKaryotypeReportJson('{invalid'), /JSON/);
 });

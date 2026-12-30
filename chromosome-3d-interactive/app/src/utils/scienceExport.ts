@@ -119,3 +119,57 @@ export function triggerDataUrlDownload(dataUrl: string, filename: string): void 
   a.click();
   document.body.removeChild(a);
 }
+
+export interface ImportedKaryotypeReport {
+  morphology?: MorphologyId;
+  mutation?: StructuralMutationId;
+  visualMode?: VisualModeId;
+  okabeItoColorblindSafe?: boolean;
+  label: string;
+}
+
+const VALID_MORPH: MorphologyId[] = ['metacentric', 'submetacentric', 'acrocentric'];
+const VALID_MUT: StructuralMutationId[] = ['normal', 'del_5p', 'inv_9', 'rob_14_21', 't_9_22'];
+const VALID_VIEW: VisualModeId[] = ['sem', 'fluorescent', 'hierarchical'];
+
+/**
+ * Validates and extracts state from a previously exported KROMO-LAB .JSON report.
+ */
+export function parseKaryotypeReportJson(rawText: string): ImportedKaryotypeReport {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('File .JSON bukan format JSON yang valid.');
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Isi laporan .JSON tidak dikenali.');
+  }
+  const obj = parsed as Record<string, unknown>;
+  const morphObj = (obj.morphology && typeof obj.morphology === 'object' ? obj.morphology : {}) as Record<string, unknown>;
+  const mutObj = (obj.structuralMutation && typeof obj.structuralMutation === 'object' ? obj.structuralMutation : {}) as Record<string, unknown>;
+  const viewObj = (obj.view && typeof obj.view === 'object' ? obj.view : {}) as Record<string, unknown>;
+
+  const mId = typeof morphObj.id === 'string' && VALID_MORPH.includes(morphObj.id as MorphologyId)
+    ? (morphObj.id as MorphologyId)
+    : undefined;
+  const mutId = typeof mutObj.id === 'string' && VALID_MUT.includes(mutObj.id as StructuralMutationId)
+    ? (mutObj.id as StructuralMutationId)
+    : undefined;
+  const viewId = typeof viewObj.visualMode === 'string' && VALID_VIEW.includes(viewObj.visualMode as VisualModeId)
+    ? (viewObj.visualMode as VisualModeId)
+    : undefined;
+  const cb = typeof viewObj.okabeItoColorblindSafe === 'boolean' ? viewObj.okabeItoColorblindSafe : undefined;
+
+  if (!mId && !mutId && !viewId) {
+    throw new Error('Laporan .JSON tidak memiliki field morfologi/mutasi KROMO-LAB.');
+  }
+
+  return {
+    morphology: mId,
+    mutation: mutId,
+    visualMode: viewId,
+    okabeItoColorblindSafe: cb,
+    label: typeof mutObj.iscnNotation === 'string' ? mutObj.iscnNotation : mId ?? 'Kariotipe',
+  };
+}

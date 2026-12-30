@@ -24,4 +24,19 @@ test('computeStepCameraPose zooms within bounds and rotates safely', () => {
   assert.ok(zo && zo.position.length() > 50 && zo.position.length() <= 160);
 
   assert.equal(computeStepCameraPose('reset', cur, target, 14, 160), null);
+
+  const pu = computeStepCameraPose('pan_up', cur, target, 14, 160);
+  assert.ok(pu && pu.target.y > 0 && pu.position.y > 0);
+
+  const pl = computeStepCameraPose('pan_left', cur, target, 14, 160);
+  assert.ok(pl && pl.target.x < 0 && pl.position.x < 0);
+
+  const cp = computeStepCameraPose('center_pan', pu!.position, pu!.target, 14, 160, -1);
+  assert.ok(cp && cp.target.x === 0 && cp.target.y === -1 && cp.target.z === 0);
+
+  const ru = computeStepCameraPose('rotate_up', cur, target, 14, 160);
+  assert.ok(ru && ru.position.y > 0);
+
+  const rd = computeStepCameraPose('rotate_down', cur, target, 14, 160);
+  assert.ok(rd && rd.position.y < 0);
 });

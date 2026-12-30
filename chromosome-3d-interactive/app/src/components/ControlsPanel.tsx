@@ -11,8 +11,10 @@ import type {
   FilterId,
   MeasureMode,
   MeasurePresetId,
+  MeasureUnit,
   MeasurementResult,
   MorphologyId,
+  ParsedPdbStructure,
   PerformanceStats,
   QualityTierSetting,
   StructuralMutationId,
@@ -49,8 +51,18 @@ interface ControlsPanelProps {
   perfStats: PerformanceStats;
   clipPlane: ClipPlaneState;
   measureMode: MeasureMode;
+  measureUnit: MeasureUnit;
   measurementResult: MeasurementResult | null;
   colorblindMode: boolean;
+  customPdb: ParsedPdbStructure | null;
+  pdbLoading: boolean;
+  pdbError: string | null;
+  isTeacherMode?: boolean;
+  onToggleColorblind: () => void;
+  onImportLocalFile: (file: File) => void;
+  onFetchRcsb: (pdbId: string) => void;
+  onClearCustomPdb: () => void;
+  onCopyShareLink?: () => void;
   onCapturePng: (scale: 1 | 2) => string | null;
   onExportGlb: (filename: string) => Promise<void>;
   onExportStl: (filename: string) => void;
@@ -75,6 +87,7 @@ interface ControlsPanelProps {
   onChangeQualitySetting: (setting: QualityTierSetting) => void;
   onChangeClipPlane: (next: ClipPlaneState) => void;
   onChangeMeasureMode: (mode: MeasureMode) => void;
+  onChangeMeasureUnit: (unit: MeasureUnit) => void;
   onApplyMeasurePreset: (preset: MeasurePresetId) => void;
   onClearMeasurements: () => void;
   onToggleBloom: () => void;
@@ -163,15 +176,22 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           morphology={props.morphology}
           mutation={props.mutation}
           filterId={props.filterId}
+          customPdb={props.customPdb}
+          pdbLoading={props.pdbLoading}
+          pdbError={props.pdbError}
           onSelectVisualMode={props.onSelectVisualMode}
           onSelectMorphology={props.onSelectMorphology}
           onSelectMutation={props.onSelectMutation}
           onSelectFilter={props.onSelectFilter}
+          onImportLocalFile={props.onImportLocalFile}
+          onFetchRcsb={props.onFetchRcsb}
+          onClearCustomPdb={props.onClearCustomPdb}
         />
       )}
 
       {activeTab === 'biophysics' && (
         <BiophysicsTab
+          morphology={props.morphology}
           assemblyState={props.assemblyState}
           spindleVisible={props.spindleVisible}
           thermalActive={props.thermalActive}
@@ -179,6 +199,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           metricScaleVisible={props.metricScaleVisible}
           anaphaseProgress={props.anaphaseProgress}
           measureMode={props.measureMode}
+          measureUnit={props.measureUnit}
           measurementResult={props.measurementResult}
           onAnaphase={props.onAnaphase}
           onExplode={props.onExplode}
@@ -189,6 +210,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           onToggleLabels={props.onToggleLabels}
           onToggleMetricScale={props.onToggleMetricScale}
           onChangeMeasureMode={props.onChangeMeasureMode}
+          onChangeMeasureUnit={props.onChangeMeasureUnit}
           onApplyMeasurePreset={props.onApplyMeasurePreset}
           onClearMeasurements={props.onClearMeasurements}
           onSelectMorphology={props.onSelectMorphology}
@@ -208,6 +230,8 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           dofEnabled={props.dofEnabled}
           dofAperture={props.dofAperture}
           envReflectionIntensity={props.envReflectionIntensity}
+          colorblindMode={props.colorblindMode}
+          onToggleColorblind={props.onToggleColorblind}
           onChangeQualitySetting={props.onChangeQualitySetting}
           onChangeClipPlane={props.onChangeClipPlane}
           onToggleAutoRotate={props.onToggleAutoRotate}
@@ -235,6 +259,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           onCapturePng={props.onCapturePng}
           onExportGlb={props.onExportGlb}
           onExportStl={props.onExportStl}
+          onCopyShareLink={props.isTeacherMode ? props.onCopyShareLink : undefined}
         />
       )}
     </aside>

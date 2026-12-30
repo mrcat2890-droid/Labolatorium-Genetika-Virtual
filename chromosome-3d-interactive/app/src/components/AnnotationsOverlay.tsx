@@ -1,42 +1,110 @@
-import React from 'react';
-import type { ChromosomePartId, ScreenAnnotation } from '../types/chromosome';
-
+import React, { useEffect, useRef } from 'react';
+import type { AnnotationDomUpdater } from '../three/types';
+import type { ChromosomePartId } from '../types/chromosome';
 import { getPartColorHex } from '../utils/palette';
 
 interface AnnotationsOverlayProps {
   visible: boolean;
-  annotations: ScreenAnnotation[];
   colorblindMode?: boolean;
+  updaterRef: React.MutableRefObject<AnnotationDomUpdater | null>;
   onSelectPart: (partId: ChromosomePartId) => void;
 }
 
+const CALLOUT_IDS: ChromosomePartId[] = [
+  'parm',
+  'centromere',
+  'kinetochore',
+  'qarm',
+  'telomere',
+  'satellite',
+];
+
+/**
+ * Direct-DOM 3D annotation overlay (1:1 with DNA 3D AnnotationsOverlay.tsx):
+ * ChromosomeScene writes transform/opacity directly via refs inside requestAnimationFrame
+ * so React performs ZERO re-renders per animation frame!
+ */
 export const AnnotationsOverlay: React.FC<AnnotationsOverlayProps> = ({
   visible,
-  annotations,
   colorblindMode = false,
+  updaterRef,
   onSelectPart,
 }) => {
+  const btnRefs = useRef<Partial<Record<ChromosomePartId, HTMLButtonElement | null>>>({});
+  const titleRefs = useRef<Partial<Record<ChromosomePartId, HTMLSpanElement | null>>>({});
+  const subRefs = useRef<Partial<Record<ChromosomePartId, HTMLSpanElement | null>>>({});
+
+  useEffect(() => {
+    updaterRef.current = (items) => {
+      const seen = new Set<ChromosomePartId>();
+      for (const item of items) {
+        const btn = btnRefs.current[item.id];
+        if (!btn) continue;
+        seen.add(item.id);
+        if (!item.visible) {
+          btn.style.opacity = '0';
+          btn.style.pointerEvents = 'none';
+        } else {
+          btn.style.opacity = '1';
+          btn.style.pointerEvents = 'auto';
+          btn.style.transform = `translate3d(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+          const tEl = titleRefs.current[item.id];
+          const sEl = subRefs.current[item.id];
+          if (tEl && tEl.textContent !== item.title) tEl.textContent = item.title;
+          if (sEl && sEl.textContent !== item.subtitle) sEl.textContent = item.subtitle;
+        }
+      }
+      for (const id of CALLOUT_IDS) {
+        if (!seen.has(id)) {
+          const btn = btnRefs.current[id];
+          if (btn) {
+            btn.style.opacity = '0';
+            btn.style.pointerEvents = 'none';
+          }
+        }
+      }
+    };
+    return () => {
+      updaterRef.current = null;
+    };
+  }, [updaterRef]);
+
   if (!visible) return null;
+
   return (
     <div className="fixed inset-0 z-10 pointer-events-none hidden sm:block">
-      {annotations
-        .filter((a) => a.visible)
-        .map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className="callout-pill hud-surface-subtle"
-            style={{
-              left: `${item.x}px`,
-              top: `${item.y}px`,
-              borderLeft: `3px solid ${getPartColorHex(item.id, colorblindMode)}`,
+      {CALLOUT_IDS.map((id) => (
+        <button
+          key={id}
+          ref={(el) => {
+            btnRefs.current[id] = el;
+          }}
+          type="button"
+          className="callout-pill hud-surface-subtle"
+          style={{
+            left: 0,
+            top: 0,
+            opacity: 0,
+            pointerEvents: 'none',
+            willChange: 'transform, opacity',
+            borderLeft: `3px solid ${getPartColorHex(id, colorblindMode)}`,
+          }}
+          onClick={() => onSelectPart(id)}
+        >
+          <span
+            ref={(el) => {
+              titleRefs.current[id] = el;
             }}
-            onClick={() => onSelectPart(item.id)}
-          >
-            <span className="block font-bold">{item.title}</span>
-            <span className="block text-[10px] hud-muted">{item.subtitle}</span>
-          </button>
-        ))}
+            className="block font-bold"
+          />
+          <span
+            ref={(el) => {
+              subRefs.current[id] = el;
+            }}
+            className="block text-[10px] hud-muted"
+          />
+        </button>
+      ))}
     </div>
   );
 };

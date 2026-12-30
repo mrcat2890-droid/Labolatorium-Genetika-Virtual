@@ -25,6 +25,7 @@ interface InspectorPanelProps {
   onSelectPartAndFocus: (partId: ChromosomePartId) => void;
   onCyclePartFocus: (partId: ChromosomePartId) => void;
   onHighlightBand: (label: string | null) => void;
+  onResetFocusAndCamera: () => void;
   onClose: () => void;
 }
 
@@ -37,6 +38,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onSelectPartAndFocus,
   onCyclePartFocus,
   onHighlightBand,
+  onResetFocusAndCamera,
   onClose,
 }) => {
   if (!open) return null;
@@ -224,6 +226,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               Peran Mitosis
             </h4>
             <p className="hud-muted">{partInfo.functionText}</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => selectedPart && onSelectPartAndFocus(selectedPart)}
+              className="py-1.5 rounded-xl bg-indigo-600/85 hover:bg-indigo-500 text-white text-[10.5px] font-bold cursor-pointer"
+            >
+              Pusatkan Ulang
+            </button>
+            <button
+              type="button"
+              onClick={onResetFocusAndCamera}
+              className="py-1.5 rounded-xl hud-card hover:ring-1 hover:ring-indigo-400 text-[10.5px] font-bold cursor-pointer"
+            >
+              Semua Indeks
+            </button>
           </div>
         </div>
       )}

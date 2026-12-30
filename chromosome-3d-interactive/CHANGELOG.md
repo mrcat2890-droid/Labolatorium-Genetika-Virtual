@@ -1,5 +1,13 @@
 # CHANGELOG — `KROMO-LAB 3D` (`chromosome-3d-interactive`)
 
+## `v2.2.0` (2026-12-30) — Full Non-VR 1:1 Parity Pack (`dna-3d-interactive`)
+- **D-Pad Kamera 6-DoF (`OpticsTab.tsx`, `cameraController.ts`):** matriks ganda `PAN (X / Y)` (`↑↓←→` + `0,0`) dan `ORBIT (15°)` (`⤒⤓⟲⟳` + `＋－`).
+- **Alat Ukur 3D & Kartu Acuan (`MeasurementSection.tsx`, `measurementTool.ts`):** silinder kaliper + tick ujung + busur sudut 3D, toggle satuan **`µm / nm`**, chip titik `A/B/C`, dan kartu *Acuan Morfometri (Levan 1964 / ISCN 2020)*.
+- **ClipPlane Lengkap & Guard Raycast:** tombol **`Balik Sisi`** (`flipped`), **`Reset Irisan`**, serta filter raycast agar area terpotong tidak ikut ter-klik.
+- **Direct-DOM Overlay (Zero 60Hz Re-Render):** `AnnotationsOverlay.tsx` & `MeasurementOverlay.tsx` menulis transform langsung via `ref` (`AnnotationDomUpdater`, `MeasurementOverlayUpdater`) lengkap dengan safe inset panel & sheet mobile.
+- **Impor/Drag-Drop `.JSON` & Viewer Kristal `.PDB` (`science/pdbParser.ts`, `ChromosomeCanvas.tsx`):** drag-drop langsung ke kanvas atau unggah laporan kariotipe `.json` KROMO-LAB & struktur kristal RCSB terverifikasi (**`1AOI`** Nukleosom, **`3AN2`** CENP-A) berbasis `InstancedMesh`.
+- **Hotkey Global & UX Lengkap:** `R` (reset), `Spasi` (play/pause), `1/2/3` (Meta/Sub/Akro), `Esc` bertingkat, `InteractionHint` interaktif, pintasan `PNG` di Header, legenda warna & bar densitas Giemsa + `Salin Link Kelas` di `ExportTab`, preset **`Custom`** Bloom & toggle `Okabe-Ito` di `OpticsTab`, `Pusatkan Ulang / Semua Indeks` di `InspectorPanel`, toolbar mengambang `.study-pres-bar` + tombol `Mengerti!` di `StudyOverlay`, serta `TutorialModal` 5-slide lengkap. Cache `sw.js` naik ke `chromosome-3d-v2.2.0`.
+
 ## `v2.1.0` (2026-12-30) — Parity Pack 1:1 `dna-3d-interactive` (Non-VR)
 - **Post-Processing Studio (`OpticsTab.tsx`):** `EffectComposer` + `RenderPass` + `UnrealBloomPass` (`Subtle / Cinematic / Extreme` + slider *Glow/Ambang*), `BokehPass` (*Depth-of-Field* + slider *Aperture*), dan slider `Refleksi Lingkungan Studio` (`envMapIntensity`).
 - **Ekspor 3D (`three/exporters.ts`):** unduh model aktif **`.GLB`** (Blender/Web) dan **`.STL`** (*3D printing*) langsung dari `ExportTab.tsx`.

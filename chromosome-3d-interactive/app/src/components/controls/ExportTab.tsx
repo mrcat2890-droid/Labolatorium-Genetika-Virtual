@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Box, Camera, FileJson, FileSpreadsheet, Printer } from 'lucide-react';
+import { Box, Camera, FileJson, FileSpreadsheet, Link2, Printer } from 'lucide-react';
+import { getPartColorHex } from '../../utils/palette';
 import {
   generateChromosomeCsvContent,
   generateChromosomeJsonContent,
@@ -22,6 +23,7 @@ interface ExportTabProps {
   onCapturePng: (scale: 1 | 2) => string | null;
   onExportGlb: (filename: string) => Promise<void>;
   onExportStl: (filename: string) => void;
+  onCopyShareLink?: () => void;
 }
 
 /**
@@ -37,6 +39,7 @@ export const ExportTab: React.FC<ExportTabProps> = ({
   onCapturePng,
   onExportGlb,
   onExportStl,
+  onCopyShareLink,
 }) => {
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -181,6 +184,57 @@ export const ExportTab: React.FC<ExportTabProps> = ({
             </span>
             <span className="text-[10px] hud-muted">Struktur penuh</span>
           </button>
+        </div>
+      </div>
+
+      {onCopyShareLink && (
+        <button
+          type="button"
+          onClick={onCopyShareLink}
+          className="w-full hud-card rounded-xl py-2 px-3 text-[11px] font-bold flex items-center justify-center gap-1.5 border border-amber-400/40 text-amber-300 hover:bg-amber-500/15 cursor-pointer"
+        >
+          <Link2 className="w-3.5 h-3.5" /> Salin Link Kelas (Mode Guru)
+        </button>
+      )}
+
+      <div className="hud-card rounded-xl p-2.5 space-y-2">
+        <div className="text-[9.5px] font-bold uppercase tracking-wider hud-muted">
+          Legenda &amp; Klasifikasi Sitogenetika
+        </div>
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px]">
+          {(
+            [
+              { id: 'parm', label: 'Lengan p' },
+              { id: 'qarm', label: 'Lengan q' },
+              { id: 'centromere', label: 'Sentromer' },
+              { id: 'kinetochore', label: 'Kinetokor' },
+              { id: 'telomere', label: 'Telomer' },
+              { id: 'bands', label: 'Pita G' },
+              { id: 'satellite', label: 'Satelit NOR' },
+              { id: 'spindle', label: 'K-Fiber' },
+            ] as const
+          ).map((item) => (
+            <div key={item.id} className="flex items-center gap-1.5">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: getPartColorHex(item.id, colorblindMode) }}
+              />
+              <span className="truncate">{item.label}</span>
+            </div>
+          ))}
+        </div>
+        <div className="pt-1 border-t border-slate-500/20">
+          <div className="flex items-center justify-between text-[9px] hud-muted mb-1">
+            <span>Densitas Giemsa (gneg → gpos100)</span>
+            <span className="uppercase">{visualMode}</span>
+          </div>
+          <div
+            className="h-2 w-full rounded-full"
+            style={{
+              background:
+                'linear-gradient(90deg, #e2e8f0 0%, #94a3b8 35%, #475569 70%, #0f172a 100%)',
+            }}
+          />
         </div>
       </div>
 

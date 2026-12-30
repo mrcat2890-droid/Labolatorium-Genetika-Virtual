@@ -118,10 +118,19 @@ export interface ClipPlaneState {
   axis: ClipAxis;
   /** Normalized offset from -1 to +1 across chromosome bounding range. */
   offset: number;
+  /** When true, flips the clipping normal to inspect the opposite cross-section half. */
+  flipped: boolean;
 }
 
 export type MeasureMode = 'off' | 'distance' | 'angle';
+export type MeasureUnit = 'um' | 'nm';
 export type MeasurePresetId = 'p_arm' | 'q_arm' | 'total_length' | 'centromere_width';
+
+export interface MeasurePointInfo {
+  slot: 'A' | 'B' | 'C';
+  label: string;
+  umCoords: [number, number, number];
+}
 
 export interface MeasurePinScreen {
   slot: 'A' | 'B' | 'C';
@@ -139,8 +148,36 @@ export interface MeasureOverlayData {
 export interface MeasurementResult {
   mode: MeasureMode;
   pointCount: number;
+  points: MeasurePointInfo[];
   distanceUm: number | null;
+  distanceABUm: number | null;
+  distanceBCUm: number | null;
   angleDeg: number | null;
   presetLabel: string | null;
+}
+
+export interface PdbAtomRecord {
+  serial: number;
+  name: string;
+  resName: string;
+  chainId: string;
+  resSeq: number;
+  x: number;
+  y: number;
+  z: number;
+  element: string;
+  isHetatm: boolean;
+}
+
+export interface ParsedPdbStructure {
+  id: string;
+  title: string;
+  source: 'file' | 'rcsb';
+  atoms: PdbAtomRecord[];
+  chains: string[];
+  rawAtomCount: number;
+  sampledAtomCount: number;
+  scaleFactor: number;
+  angstromPerUnit: number;
 }
 

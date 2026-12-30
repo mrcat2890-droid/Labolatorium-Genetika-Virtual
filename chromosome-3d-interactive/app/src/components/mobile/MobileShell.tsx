@@ -12,8 +12,10 @@ import type {
   FilterId,
   MeasureMode,
   MeasurePresetId,
+  MeasureUnit,
   MeasurementResult,
   MorphologyId,
+  ParsedPdbStructure,
   PerformanceStats,
   QualityTierSetting,
   StructuralMutationId,
@@ -53,7 +55,12 @@ interface MobileShellProps {
   perfStats: PerformanceStats;
   clipPlane: ClipPlaneState;
   measureMode: MeasureMode;
+  measureUnit: MeasureUnit;
   measurementResult: MeasurementResult | null;
+  customPdb: ParsedPdbStructure | null;
+  pdbLoading: boolean;
+  pdbError: string | null;
+  isTeacherMode?: boolean;
   isZenMode: boolean;
   onToggleZenMode: () => void;
   onSheetHeightChange: (fraction: number) => void;
@@ -79,8 +86,13 @@ interface MobileShellProps {
   onChangeQualitySetting: (setting: QualityTierSetting) => void;
   onChangeClipPlane: (next: ClipPlaneState) => void;
   onChangeMeasureMode: (mode: MeasureMode) => void;
+  onChangeMeasureUnit: (unit: MeasureUnit) => void;
   onApplyMeasurePreset: (preset: MeasurePresetId) => void;
   onClearMeasurements: () => void;
+  onImportLocalFile: (file: File) => void;
+  onFetchRcsb: (pdbId: string) => void;
+  onClearCustomPdb: () => void;
+  onCopyShareLink?: () => void;
   onToggleBloom: () => void;
   onChangeBloomPreset: (preset: 'subtle' | 'cinematic' | 'extreme') => void;
   onChangeBloomStrength: (v: number) => void;
@@ -220,14 +232,21 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 morphology={props.morphology}
                 mutation={props.mutation}
                 filterId={props.filterId}
+                customPdb={props.customPdb}
+                pdbLoading={props.pdbLoading}
+                pdbError={props.pdbError}
                 onSelectVisualMode={props.onSelectVisualMode}
                 onSelectMorphology={props.onSelectMorphology}
                 onSelectMutation={props.onSelectMutation}
                 onSelectFilter={props.onSelectFilter}
+                onImportLocalFile={props.onImportLocalFile}
+                onFetchRcsb={props.onFetchRcsb}
+                onClearCustomPdb={props.onClearCustomPdb}
               />
             )}
             {sheetTab === 'biophysics' && (
               <BiophysicsTab
+                morphology={props.morphology}
                 assemblyState={props.assemblyState}
                 spindleVisible={props.spindleVisible}
                 thermalActive={props.thermalActive}
@@ -235,6 +254,7 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 metricScaleVisible={props.metricScaleVisible}
                 anaphaseProgress={props.anaphaseProgress}
                 measureMode={props.measureMode}
+                measureUnit={props.measureUnit}
                 measurementResult={props.measurementResult}
                 onAnaphase={props.onAnaphase}
                 onExplode={props.onExplode}
@@ -245,6 +265,7 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 onToggleLabels={props.onToggleLabels}
                 onToggleMetricScale={props.onToggleMetricScale}
                 onChangeMeasureMode={props.onChangeMeasureMode}
+                onChangeMeasureUnit={props.onChangeMeasureUnit}
                 onApplyMeasurePreset={props.onApplyMeasurePreset}
                 onClearMeasurements={props.onClearMeasurements}
                 onSelectMorphology={props.onSelectMorphology}
@@ -263,6 +284,8 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 dofEnabled={props.dofEnabled}
                 dofAperture={props.dofAperture}
                 envReflectionIntensity={props.envReflectionIntensity}
+                colorblindMode={props.colorblindMode}
+                onToggleColorblind={props.onToggleColorblind}
                 onChangeQualitySetting={props.onChangeQualitySetting}
                 onChangeClipPlane={props.onChangeClipPlane}
                 onToggleAutoRotate={props.onToggleAutoRotate}
@@ -289,6 +312,7 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 onCapturePng={props.onCapturePng}
                 onExportGlb={props.onExportGlb}
                 onExportStl={props.onExportStl}
+                onCopyShareLink={props.isTeacherMode ? props.onCopyShareLink : undefined}
               />
             )}
             {sheetTab === 'detail' && (

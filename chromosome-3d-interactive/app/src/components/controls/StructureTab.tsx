@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
+import { Upload, X } from 'lucide-react';
 import {
   CHROMOSOME_PARTS,
   MORPHOLOGY_CONFIGS,
@@ -9,9 +10,11 @@ import {
   STRUCTURAL_MUTATIONS,
   STRUCTURAL_MUTATION_ORDER,
 } from '../../science/iscnCytogenetics';
+import { CURATED_RCSB_ENTRIES } from '../../science/pdbParser';
 import type {
   FilterId,
   MorphologyId,
+  ParsedPdbStructure,
   StructuralMutationId,
   VisualModeId,
 } from '../../types/chromosome';
@@ -21,10 +24,16 @@ interface StructureTabProps {
   morphology: MorphologyId;
   mutation: StructuralMutationId;
   filterId: FilterId;
+  customPdb: ParsedPdbStructure | null;
+  pdbLoading: boolean;
+  pdbError: string | null;
   onSelectVisualMode: (mode: VisualModeId) => void;
   onSelectMorphology: (morph: MorphologyId) => void;
   onSelectMutation: (mut: StructuralMutationId) => void;
   onSelectFilter: (filter: FilterId) => void;
+  onImportLocalFile: (file: File) => void;
+  onFetchRcsb: (pdbId: string) => void;
+  onClearCustomPdb: () => void;
 }
 
 export const StructureTab: React.FC<StructureTabProps> = ({
@@ -32,12 +41,20 @@ export const StructureTab: React.FC<StructureTabProps> = ({
   morphology,
   mutation,
   filterId,
+  customPdb,
+  pdbLoading,
+  pdbError,
   onSelectVisualMode,
   onSelectMorphology,
   onSelectMutation,
   onSelectFilter,
+  onImportLocalFile,
+  onFetchRcsb,
+  onClearCustomPdb,
 }) => {
   const activeMorph = MORPHOLOGY_CONFIGS[morphology];
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pdbInput, setPdbInput] = useState('1AOI');
 
   return (
     <div className="space-y-3">
@@ -173,6 +190,109 @@ export const StructureTab: React.FC<StructureTabProps> = ({
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="hud-divider" />
+
+      {/* 05. Import Local .JSON Report or Crystal .PDB (mirrors DNA 3D StructureTab) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted">
+            05. Muat Laporan .JSON / Kristal .PDB
+          </p>
+          <span className="text-[9.5px] hud-muted">Drag-Drop</span>
+        </div>
+
+        <input
+          ref={fileRef}
+          id="local-structure-file"
+          name="localStructureFile"
+          type="file"
+          accept=".pdb,.ent,.json"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) onImportLocalFile(file);
+            e.target.value = '';
+          }}
+        />
+
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="w-full hud-card rounded-xl py-2 px-3 text-[11px] font-bold flex items-center justify-center gap-1.5 hover:ring-1 hover:ring-sky-400 cursor-pointer"
+        >
+          <Upload className="w-3.5 h-3.5 text-sky-400" /> Unggah .PDB / .JSON
+        </button>
+
+        <div className="flex gap-1">
+          <input
+            id="rcsb-pdb-input"
+            name="rcsbPdbId"
+            type="text"
+            value={pdbInput}
+            maxLength={4}
+            onChange={(e) => setPdbInput(e.target.value.toUpperCase())}
+            placeholder="1AOI"
+            aria-label="ID RCSB PDB"
+            className="flex-1 min-w-0 hud-card rounded-lg px-2.5 py-1.5 text-[11px] font-mono-num uppercase focus:outline-none focus:ring-1 focus:ring-indigo-400"
+          />
+          <button
+            type="button"
+            disabled={pdbLoading}
+            onClick={() => onFetchRcsb(pdbInput)}
+            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10.5px] font-bold cursor-pointer disabled:opacity-50"
+          >
+            {pdbLoading ? '...' : 'Muat PDB'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1">
+          {CURATED_RCSB_ENTRIES.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              disabled={pdbLoading}
+              onClick={() => {
+                setPdbInput(entry.id);
+                onFetchRcsb(entry.id);
+              }}
+              className={`text-left rounded-lg px-2 py-1.5 cursor-pointer ${
+                customPdb?.id === entry.id ? 'bg-sky-600 text-white' : 'hud-card hover:opacity-90'
+              }`}
+              title={entry.subtitle}
+            >
+              <strong className="block text-[10px]">{entry.label}</strong>
+              <span className="block text-[9px] opacity-80 truncate">{entry.reference}</span>
+            </button>
+          ))}
+        </div>
+
+        {pdbError && (
+          <p className="text-[10px] text-rose-300 bg-rose-500/15 border border-rose-400/30 rounded-lg px-2 py-1.5">
+            {pdbError}
+          </p>
+        )}
+
+        {customPdb && (
+          <div className="rounded-xl p-2 bg-sky-500/15 border border-sky-400/40 text-[10px] flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <strong className="block text-sky-200 truncate">
+                Kristal {customPdb.id} aktif
+              </strong>
+              <span className="hud-muted block truncate">
+                {customPdb.sampledAtomCount.toLocaleString('en-US')} atom ({customPdb.chains.length} rantai)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onClearCustomPdb}
+              className="px-1.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[9.5px] font-bold flex items-center gap-0.5 shrink-0 cursor-pointer"
+            >
+              <X className="w-3 h-3" /> Kromosom
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

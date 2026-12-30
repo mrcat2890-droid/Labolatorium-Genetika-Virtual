@@ -5,7 +5,6 @@ import {
   Eye,
   EyeOff,
   RotateCcw,
-  Ruler,
   Sparkles,
   Zap,
 } from 'lucide-react';
@@ -13,13 +12,16 @@ import type {
   AssemblyState,
   MeasureMode,
   MeasurePresetId,
+  MeasureUnit,
   MeasurementResult,
   MorphologyId,
 } from '../../types/chromosome';
 import { AnaphaseCurveChart } from './AnaphaseCurveChart';
 import { IdeogramCalculatorSvg } from './IdeogramCalculatorSvg';
+import { MeasurementSection } from './MeasurementSection';
 
 interface BiophysicsTabProps {
+  morphology: MorphologyId;
   assemblyState: AssemblyState;
   spindleVisible: boolean;
   thermalActive: boolean;
@@ -27,6 +29,7 @@ interface BiophysicsTabProps {
   metricScaleVisible: boolean;
   anaphaseProgress: number;
   measureMode: MeasureMode;
+  measureUnit: MeasureUnit;
   measurementResult: MeasurementResult | null;
   onAnaphase: () => void;
   onExplode: () => void;
@@ -37,12 +40,14 @@ interface BiophysicsTabProps {
   onToggleLabels: () => void;
   onToggleMetricScale: () => void;
   onChangeMeasureMode: (mode: MeasureMode) => void;
+  onChangeMeasureUnit: (unit: MeasureUnit) => void;
   onApplyMeasurePreset: (preset: MeasurePresetId) => void;
   onClearMeasurements: () => void;
   onSelectMorphology: (morph: MorphologyId) => void;
 }
 
 export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
+  morphology,
   assemblyState,
   spindleVisible,
   thermalActive,
@@ -50,6 +55,7 @@ export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
   metricScaleVisible,
   anaphaseProgress,
   measureMode,
+  measureUnit,
   measurementResult,
   onAnaphase,
   onExplode,
@@ -60,6 +66,7 @@ export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
   onToggleLabels,
   onToggleMetricScale,
   onChangeMeasureMode,
+  onChangeMeasureUnit,
   onApplyMeasurePreset,
   onClearMeasurements,
   onSelectMorphology,
@@ -142,90 +149,23 @@ export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
               metricScaleVisible ? 'bg-indigo-600 text-white' : 'hud-card'
             }`}
           >
-            <Ruler className="w-3 h-3" /> Skala µm
+            <Compass className="w-3 h-3" /> Skala µm
           </button>
         </div>
       </div>
 
       <div className="hud-divider" />
 
-      <div>
-        <div className="flex items-center justify-between mb-1.5">
-          <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted flex items-center gap-1">
-            <Ruler className="w-3 h-3" /> 03. Alat Ukur 3D <span className="normal-case">(µm)</span>
-          </p>
-          {measureMode !== 'off' && (
-            <button
-              type="button"
-              onClick={onClearMeasurements}
-              className="text-[10px] font-bold text-indigo-400 hover:underline cursor-pointer"
-            >
-              Reset Titik
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-3 gap-1 mb-2">
-          {(
-            [
-              { id: 'off', label: 'Mati' },
-              { id: 'distance', label: 'Jarak' },
-              { id: 'angle', label: 'Sudut' },
-            ] as const
-          ).map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              aria-pressed={measureMode === m.id}
-              onClick={() => onChangeMeasureMode(m.id)}
-              className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
-                measureMode === m.id ? 'bg-amber-500 text-slate-950' : 'hud-card'
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-
-        <p className="text-[10px] hud-muted mb-1.5">Preset cepat (skala ~5 µm kromosom metafase):</p>
-        <div className="grid grid-cols-2 gap-1.5">
-          {(
-            [
-              { id: 'p_arm', label: 'Lengan p' },
-              { id: 'q_arm', label: 'Lengan q' },
-              { id: 'total_length', label: 'Total (p + q)' },
-              { id: 'centromere_width', label: 'Lebar Cen' },
-            ] as const
-          ).map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => onApplyMeasurePreset(preset.id)}
-              className="hud-card rounded-lg py-1.5 px-2 text-[10.5px] font-semibold hover:ring-1 hover:ring-amber-400 cursor-pointer"
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-
-        {measurementResult && measurementResult.mode !== 'off' && (
-          <div className="hud-card rounded-xl p-2.5 mt-2 text-[10.5px] flex items-center justify-between">
-            <span className="hud-muted">
-              {measurementResult.presetLabel ||
-                (measurementResult.mode === 'distance' ? 'Jarak A–B' : 'Sudut ∠ABC')}
-            </span>
-            <strong className="font-mono-num text-amber-400">
-              {measurementResult.mode === 'distance'
-                ? measurementResult.distanceUm !== null
-                  ? `${measurementResult.distanceUm.toFixed(2)} µm`
-                  : `${measurementResult.pointCount}/2 titik`
-                : measurementResult.angleDeg !== null
-                  ? `${measurementResult.angleDeg.toFixed(1)}°`
-                  : `${measurementResult.pointCount}/3 titik`}
-            </strong>
-          </div>
-        )}
-      </div>
+      <MeasurementSection
+        morphology={morphology}
+        measureMode={measureMode}
+        measureUnit={measureUnit}
+        measurementResult={measurementResult}
+        onChangeMeasureMode={onChangeMeasureMode}
+        onChangeMeasureUnit={onChangeMeasureUnit}
+        onApplyPreset={onApplyMeasurePreset}
+        onClear={onClearMeasurements}
+      />
 
       <div className="hud-divider" />
 

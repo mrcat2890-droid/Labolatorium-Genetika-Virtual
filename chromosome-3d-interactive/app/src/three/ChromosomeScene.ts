@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { CHROMOSOME_PARTS, MORPHOLOGY_CONFIGS } from '../data/chromosomeData';
+import { CPK_ELEMENT_COLORS } from '../science/pdbParser';
 import type {
   AssemblyState,
   ChromosomePartId,
@@ -19,6 +20,7 @@ import type {
   MeasurePresetId,
   MeasurementResult,
   MorphologyId,
+  ParsedPdbStructure,
   PerformanceStats,
   QualityTierSetting,
   ScreenAnnotation,
@@ -39,11 +41,19 @@ import {
 import { computePresetCameraPose, computeStepCameraPose } from './cameraController';
 import { createArmColorTexture, createChromatinMicroTextures } from './chromatinTextures';
 import { exportObjectToGlb, exportObjectToStl } from './exporters';
-import { SCENE_UNITS_TO_UM, angleDegreesABC, distanceToUm } from './measurementTool';
+import {
+  SCENE_UNITS_TO_UM,
+  angleDegreesABC,
+  buildMeasure3DVisuals,
+  distanceToUm,
+  formatMeasureLabel,
+} from './measurementTool';
 import type {
+  AnnotationDomUpdater,
   CameraControlMode,
   CameraStepAction,
   CameraViewPreset,
+  MeasurementOverlayUpdater,
   TransitionStatus,
 } from './types';
 
@@ -189,6 +199,7 @@ export class ChromosomeScene {
   private cohesinGroup = new THREE.Group();
   private mutationOverlayGroup = new THREE.Group();
   private measureGroup = new THREE.Group();
+  private pdbGroup = new THREE.Group();
   private centrosomeLeft = new THREE.Group();
   private centrosomeRight = new THREE.Group();
 
@@ -232,11 +243,16 @@ export class ChromosomeScene {
   } = { geometries: [], materials: [], textures: [] };
 
   // Clip Plane & 3D Measurement Tool
-  private clipPlaneState: ClipPlaneState = { enabled: false, axis: 'y', offset: 0 };
+  private clipPlaneState: ClipPlaneState = { enabled: false, axis: 'y', offset: 0, flipped: false };
   private clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
   private measureMode: MeasureMode = 'off';
   private measurePointsLocal: THREE.Vector3[] = [];
   private measurePresetLabel: string | null = null;
+  private customPdb: ParsedPdbStructure | null = null;
+  private annotationInsets: { left: number; right: number } = { left: 44, right: 44 };
+  private bottomSheetFraction = 0;
+  private annotationDomUpdater: AnnotationDomUpdater | null = null;
+  private measureOverlayDomUpdater: MeasurementOverlayUpdater | null = null;
 
   // Post-Processing Studio (Bloom, DoF, Env Reflection) — active in Mode Lab only
   private composer: EffectComposer | null = null;
@@ -391,6 +407,8 @@ export class ChromosomeScene {
 
     this.buildAmbientBokeh();
     this.scene.add(this.bokehGroup);
+    this.pdbGroup.visible = false;
+    this.scene.add(this.pdbGroup);
 
     this.chromosomeGroup.rotation.z = 0.06;
     this.chromosomeGroup.add(
@@ -537,13 +555,14 @@ export class ChromosomeScene {
           : state.axis === 'x'
             ? 8.5
             : 3.5;
+      const sign = state.flipped ? 1 : -1;
       const normal =
         state.axis === 'x'
-          ? new THREE.Vector3(-1, 0, 0)
+          ? new THREE.Vector3(sign, 0, 0)
           : state.axis === 'y'
-            ? new THREE.Vector3(0, -1, 0)
-            : new THREE.Vector3(0, 0, -1);
-      this.clipPlane.set(normal, state.offset * maxSpan);
+            ? new THREE.Vector3(0, sign, 0)
+            : new THREE.Vector3(0, 0, sign);
+      this.clipPlane.set(normal, (state.flipped ? -1 : 1) * state.offset * maxSpan);
       this.renderer.clippingPlanes = [this.clipPlane];
     }
     // Render double-sided cross sections so sliced arms look solid instead of hollow shells
@@ -564,14 +583,21 @@ export class ChromosomeScene {
       this.measurePointsLocal = [];
       this.measurePresetLabel = null;
       this.rebuildMeasureVisuals();
-      this.callbacks.onMeasureOverlayUpdate?.({ active: false, pins: [], badge: null });
-      this.callbacks.onMeasureUpdate?.({
+      const emptyResult: MeasurementResult = {
         mode: 'off',
         pointCount: 0,
+        points: [],
         distanceUm: null,
+        distanceABUm: null,
+        distanceBCUm: null,
         angleDeg: null,
         presetLabel: null,
-      });
+      };
+      if (this.measureOverlayDomUpdater) {
+        this.measureOverlayDomUpdater({ active: false, pins: [], badge: null });
+      }
+      this.callbacks.onMeasureOverlayUpdate?.({ active: false, pins: [], badge: null });
+      this.callbacks.onMeasureUpdate?.(emptyResult);
     } else {
       this.measurePointsLocal = [];
       this.measurePresetLabel = null;
@@ -621,38 +647,42 @@ export class ChromosomeScene {
   }
 
   private rebuildMeasureVisuals(): void {
-    this.clearGroup(this.measureGroup);
-    const colors = [0x38bdf8, 0xfbbf24, 0xf472b6];
-    for (let i = 0; i < this.measurePointsLocal.length; i++) {
-      const sGeo = new THREE.SphereGeometry(0.32, 14, 14);
-      const sMat = new THREE.MeshBasicMaterial({ color: colors[i] ?? 0xffffff, depthTest: false });
-      const sp = new THREE.Mesh(sGeo, sMat);
-      sp.position.copy(this.measurePointsLocal[i]);
-      sp.renderOrder = 99;
-      this.measureGroup.add(sp);
-    }
-    if (this.measurePointsLocal.length >= 2) {
-      const lGeo = new THREE.BufferGeometry().setFromPoints(this.measurePointsLocal);
-      const lMat = new THREE.LineBasicMaterial({ color: 0xfde047, depthTest: false });
-      const line = new THREE.Line(lGeo, lMat);
-      line.renderOrder = 98;
-      this.measureGroup.add(line);
-    }
+    buildMeasure3DVisuals(this.measureGroup, this.measurePointsLocal, (g) => this.clearGroup(g));
   }
 
   private emitMeasureState(): void {
     const pts = this.measurePointsLocal;
+    const slots: Array<'A' | 'B' | 'C'> = ['A', 'B', 'C'];
     let distanceUm: number | null = null;
+    let distanceABUm: number | null = null;
+    let distanceBCUm: number | null = null;
     let angleDeg: number | null = null;
+    if (pts.length >= 2) {
+      distanceABUm = distanceToUm(pts[0], pts[1]);
+    }
+    if (pts.length >= 3) {
+      distanceBCUm = distanceToUm(pts[1], pts[2]);
+    }
     if (this.measureMode === 'distance' && pts.length >= 2) {
-      distanceUm = distanceToUm(pts[0], pts[1]);
+      distanceUm = distanceABUm;
     } else if (this.measureMode === 'angle' && pts.length >= 3) {
       angleDeg = angleDegreesABC(pts[0], pts[1], pts[2]);
     }
     this.callbacks.onMeasureUpdate?.({
       mode: this.measureMode,
       pointCount: pts.length,
+      points: pts.map((p, i) => ({
+        slot: slots[i] ?? 'A',
+        label: formatMeasureLabel(p),
+        umCoords: [
+          Number((p.x * SCENE_UNITS_TO_UM).toFixed(2)),
+          Number((p.y * SCENE_UNITS_TO_UM).toFixed(2)),
+          Number((p.z * SCENE_UNITS_TO_UM).toFixed(2)),
+        ],
+      })),
       distanceUm,
+      distanceABUm,
+      distanceBCUm,
       angleDeg,
       presetLabel: this.measurePresetLabel,
     });
@@ -707,11 +737,78 @@ export class ChromosomeScene {
       };
     }
 
-    this.callbacks.onMeasureOverlayUpdate?.({
+    const payload: MeasureOverlayData = {
       active: this.measureMode !== 'off' || pins.length > 0,
       pins,
       badge,
+    };
+    if (this.measureOverlayDomUpdater) {
+      this.measureOverlayDomUpdater(payload);
+    } else {
+      this.callbacks.onMeasureOverlayUpdate?.(payload);
+    }
+  }
+
+  public setAnnotationDomUpdater(fn: AnnotationDomUpdater | null): void {
+    this.annotationDomUpdater = fn;
+  }
+
+  public setMeasureOverlayDomUpdater(fn: MeasurementOverlayUpdater | null): void {
+    this.measureOverlayDomUpdater = fn;
+  }
+
+  public setAnnotationInsets(insets: { left: number; right: number } | null): void {
+    this.annotationInsets = insets ?? { left: 44, right: 44 };
+  }
+
+  public setBottomSheetFraction(fraction: number): void {
+    this.bottomSheetFraction = THREE.MathUtils.clamp(fraction, 0, 0.85);
+  }
+
+  public setCustomPdb(pdb: ParsedPdbStructure | null): void {
+    this.customPdb = pdb;
+    this.clearGroup(this.pdbGroup);
+    if (!pdb) {
+      this.pdbGroup.visible = false;
+      this.chromosomeGroup.visible = true;
+      this.spindleGroup.visible = this.spindleVisible;
+      this.adjustCameraForViewport();
+      return;
+    }
+
+    const atomGeo = new THREE.IcosahedronGeometry(0.26, 1);
+    const atomMat = new THREE.MeshStandardMaterial({
+      roughness: 0.34,
+      metalness: 0.08,
+      envMapIntensity: this.envReflectionIntensity,
     });
+    const inst = new THREE.InstancedMesh(atomGeo, atomMat, pdb.atoms.length);
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    for (let i = 0; i < pdb.atoms.length; i++) {
+      const a = pdb.atoms[i];
+      dummy.position.set(a.x, a.y, a.z);
+      const rScale = a.element === 'P' ? 1.45 : a.isHetatm ? 1.2 : 1.0;
+      dummy.scale.setScalar(rScale);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+      color.setHex(CPK_ELEMENT_COLORS[a.element] ?? 0x94a3b8);
+      inst.setColorAt(i, color);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    this.pdbGroup.add(inst);
+    this.pdbGroup.rotation.set(0, 0, 0);
+    this.pdbGroup.visible = true;
+    this.chromosomeGroup.visible = false;
+    this.spindleGroup.visible = false;
+    if (this.annotationDomUpdater) {
+      this.annotationDomUpdater([]);
+    } else {
+      this.callbacks.onAnnotationsUpdate([]);
+    }
+    this.animateVector(this.controls.target, new THREE.Vector3(0, 0, 0), 420, easeInOutCubic);
+    this.animateVector(this.camera.position, new THREE.Vector3(0, 2, 34), 480, easeInOutCubic);
   }
 
   private handlePointerDown = (e: PointerEvent): void => {
@@ -766,8 +863,12 @@ export class ChromosomeScene {
     this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointer, this.camera);
 
+    if (this.customPdb) return null;
     const targets = this.records.map((r) => r.mesh).filter((m) => m.visible);
-    const hits = this.raycaster.intersectObjects(targets, false);
+    const rawHits = this.raycaster.intersectObjects(targets, false);
+    const hits = this.clipPlaneState.enabled
+      ? rawHits.filter((h) => this.clipPlane.distanceToPoint(h.point) >= -0.05)
+      : rawHits;
     if (hits.length === 0) return null;
 
     const first = hits[0];
@@ -1578,9 +1679,16 @@ export class ChromosomeScene {
     }
   }
 
+  private clearActiveTransition(): void {
+    if (!this.activeTransition) return;
+    this.activeTransition = null;
+    this.callbacks.onTransitionUpdate?.({ active: false, title: '', stage: '', progress: 0 });
+  }
+
   public setExperienceMode(mode: ExperienceMode): void {
     this.experienceMode = mode;
     this.targetThemeBlend = mode === 'lab' ? 1 : 0;
+    this.clearActiveTransition();
     this.rebuildModel();
     this.setPostProcessing({
       bloomEnabled: this.bloomEnabled,
@@ -1595,18 +1703,23 @@ export class ChromosomeScene {
   public setVisualMode(mode: VisualModeId): void {
     if (this.visualMode === mode) return;
     this.visualMode = mode;
+    this.clearActiveTransition();
     this.rebuildModel();
   }
 
   public setMorphology(morph: MorphologyId): void {
     if (this.morphology === morph) return;
     this.morphology = morph;
+    this.assemblyState = 'assembled';
+    this.clearActiveTransition();
     this.rebuildModel();
   }
 
   public setStructuralMutation(mutation: StructuralMutationId): void {
     if (this.mutation === mutation) return;
     this.mutation = mutation;
+    this.assemblyState = 'assembled';
+    this.clearActiveTransition();
     this.rebuildModel();
   }
 
@@ -1943,7 +2056,11 @@ export class ChromosomeScene {
   public setLabelsVisible(visible: boolean): void {
     this.labelsVisible = visible;
     if (!visible) {
-      this.callbacks.onAnnotationsUpdate([]);
+      if (this.annotationDomUpdater) {
+        this.annotationDomUpdater([]);
+      } else {
+        this.callbacks.onAnnotationsUpdate([]);
+      }
     }
   }
 
@@ -2008,15 +2125,20 @@ export class ChromosomeScene {
       this.adjustCameraForViewport();
       return;
     }
+    const centerY = this.customPdb
+      ? 0
+      : (this.getEffectivePLength() - this.getEffectiveQLength()) / 2;
     const pose = computeStepCameraPose(
       action,
       this.camera.position,
       this.controls.target,
       this.controls.minDistance,
       this.controls.maxDistance,
+      centerY,
     );
     if (pose) {
-      this.animateVector(this.camera.position, pose.position, 320, easeInOutCubic);
+      this.animateVector(this.camera.position, pose.position, 280, easeInOutCubic);
+      this.animateVector(this.controls.target, pose.target, 280, easeInOutCubic);
     }
   }
 
@@ -2058,6 +2180,7 @@ export class ChromosomeScene {
     const pullX = sep * 11.2;
     const bend = sep * (this.morphology === 'acrocentric' ? 0.18 : 0.28);
     this.tweens = [];
+    this.clearActiveTransition();
     this.assemblyState = t > 0.08 ? 'anaphase' : 'assembled';
     this.chromatid1Group.position.set(-pullX, 0, 0);
     this.chromatid2Group.position.set(pullX, 0, 0);
@@ -2214,12 +2337,15 @@ export class ChromosomeScene {
   }
 
   private emitAnnotations(now: number): void {
-    if (!this.labelsVisible || now - this.lastAnnotationEmit < 65) return;
+    if (this.customPdb || !this.labelsVisible || now - this.lastAnnotationEmit < 32) return;
     this.lastAnnotationEmit = now;
 
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     if (w <= 0 || h <= 0) return;
+    const minX = this.annotationInsets.left;
+    const maxX = Math.max(minX + 60, w - this.annotationInsets.right);
+    const maxY = Math.max(120, h * (1 - this.bottomSheetFraction) - 36);
 
     const cfg = MORPHOLOGY_CONFIGS[this.morphology];
     const isRob = this.mutation === 'rob_14_21';
@@ -2249,7 +2375,7 @@ export class ChromosomeScene {
       const x = (this.projectedVec.x * 0.5 + 0.5) * w;
       const y = (-this.projectedVec.y * 0.5 + 0.5) * h;
       const inView =
-        this.projectedVec.z < 1 && x > 44 && x < w - 44 && y > 74 && y < h - 54;
+        this.projectedVec.z < 1 && x > minX && x < maxX && y > 74 && y < maxY;
 
       items.push({
         id: entry.id,
@@ -2272,12 +2398,16 @@ export class ChromosomeScene {
         const prev = visibleItems[j];
         const curr = visibleItems[i];
         if (Math.abs(curr.x - prev.x) < minGapX && Math.abs(curr.y - prev.y) < minGapY) {
-          curr.y = Math.min(h - 54, prev.y + minGapY);
+          curr.y = Math.min(maxY, prev.y + minGapY);
         }
       }
     }
 
-    this.callbacks.onAnnotationsUpdate(items);
+    if (this.annotationDomUpdater) {
+      this.annotationDomUpdater(items);
+    } else {
+      this.callbacks.onAnnotationsUpdate(items);
+    }
   }
 
   private animate = (): void => {
@@ -2320,8 +2450,12 @@ export class ChromosomeScene {
     }
 
     if (this.autoRotateActive && this.assemblyState === 'assembled') {
-      this.chromosomeGroup.rotation.y += dt * 0.22;
-      this.spindleGroup.rotation.y = this.chromosomeGroup.rotation.y;
+      if (this.customPdb) {
+        this.pdbGroup.rotation.y += dt * 0.28;
+      } else {
+        this.chromosomeGroup.rotation.y += dt * 0.22;
+        this.spindleGroup.rotation.y = this.chromosomeGroup.rotation.y;
+      }
     }
 
     if (this.thermalActive) {
@@ -2459,6 +2593,7 @@ export class ChromosomeScene {
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('resize', this.handleResize);
     this.disposeModelResources();
+    this.clearGroup(this.pdbGroup);
     this.clearCompareResources();
     this.microBumpMap.dispose();
     this.microRoughnessMap.dispose();

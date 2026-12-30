@@ -439,14 +439,52 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
             </p>
           </div>
 
+          <div className="grid grid-cols-2 gap-1.5 mt-2.5">
+            <button
+              type="button"
+              onClick={onClearSelectedPart}
+              className="py-1.5 rounded-xl hud-card text-[11px] font-bold cursor-pointer"
+            >
+              Mengerti!
+            </button>
+            <button
+              type="button"
+              onClick={onSwitchToLab}
+              className="py-1.5 rounded-xl bg-violet-700 hover:bg-violet-600 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <FlaskConical className="w-3.5 h-3.5" /> Mode Lab
+            </button>
+          </div>
+        </aside>
+      )}
+
+      {/* Floating Presenter Toolbar (mirrors DNA 3D .study-pres-bar during Teacher Presentation Mode) */}
+      {isPresentationMode && (
+        <div
+          role="toolbar"
+          aria-label="Kontrol Presentasi"
+          className="study-pres-bar hud-surface fixed bottom-4 left-1/2 -translate-x-1/2 z-40 rounded-full px-3 py-1.5 flex items-center gap-2.5 shadow-2xl"
+        >
           <button
             type="button"
-            onClick={onSwitchToLab}
-            className="w-full mt-2.5 py-1.5 rounded-xl bg-violet-700 hover:bg-violet-600 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            disabled={missionIdx === 0}
+            onClick={() => goToMission(Math.max(0, missionIdx - 1))}
+            className="px-3 py-1 rounded-full hud-card text-[11px] font-bold disabled:opacity-40 cursor-pointer"
           >
-            <FlaskConical className="w-3.5 h-3.5" /> Lihat Detail di Mode Lab
+            ← Sebelumnya
           </button>
-        </aside>
+          <span className="text-[11px] font-bold whitespace-nowrap">
+            Misi {missionIdx + 1}/{STUDY_MISSIONS.length}: {step.title}
+          </span>
+          <button
+            type="button"
+            disabled={missionIdx >= STUDY_MISSIONS.length - 1}
+            onClick={() => goToMission(Math.min(STUDY_MISSIONS.length - 1, missionIdx + 1))}
+            className="px-3 py-1 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+          >
+            Lanjut →
+          </button>
+        </div>
       )}
     </>
   );

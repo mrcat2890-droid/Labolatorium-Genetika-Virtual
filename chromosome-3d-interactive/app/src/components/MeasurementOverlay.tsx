@@ -1,21 +1,72 @@
-import React from 'react';
-import type { MeasureMode, MeasureOverlayData, MeasurementResult } from '../types/chromosome';
+import React, { useEffect, useRef } from 'react';
+import { formatMeasureLength } from '../three/measurementTool';
+import type { MeasurementOverlayUpdater } from '../three/types';
+import type { MeasureMode, MeasureUnit, MeasurementResult } from '../types/chromosome';
 
 interface MeasurementOverlayProps {
-  data: MeasureOverlayData;
+  overlayUpdaterRef: React.MutableRefObject<MeasurementOverlayUpdater | null>;
   measureMode: MeasureMode;
+  measureUnit: MeasureUnit;
   result: MeasurementResult | null;
   onClear: () => void;
   onExit: () => void;
 }
 
+/**
+ * Direct-DOM 3D measurement pin/badge overlay (1:1 with DNA 3D MeasurementOverlay.tsx):
+ * Updates pin transforms directly without React re-renders per frame.
+ */
 export const MeasurementOverlay: React.FC<MeasurementOverlayProps> = ({
-  data,
+  overlayUpdaterRef,
   measureMode,
+  measureUnit,
   result,
   onClear,
   onExit,
 }) => {
+  const pinARef = useRef<HTMLDivElement>(null);
+  const pinBRef = useRef<HTMLDivElement>(null);
+  const pinCRef = useRef<HTMLDivElement>(null);
+  const badgeRef = useRef<HTMLDivElement>(null);
+  const unitRef = useRef<MeasureUnit>(measureUnit);
+  unitRef.current = measureUnit;
+
+  useEffect(() => {
+    overlayUpdaterRef.current = (data) => {
+      const refs = { A: pinARef.current, B: pinBRef.current, C: pinCRef.current };
+      (['A', 'B', 'C'] as const).forEach((slot) => {
+        const el = refs[slot];
+        if (!el) return;
+        const p = data.pins.find((item) => item.slot === slot);
+        if (!p || !p.visible || !data.active) {
+          el.style.opacity = '0';
+          return;
+        }
+        el.style.opacity = '1';
+        el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -140%)`;
+      });
+
+      const bEl = badgeRef.current;
+      if (bEl) {
+        if (!data.badge || !data.badge.visible || !data.active) {
+          bEl.style.opacity = '0';
+        } else {
+          let txt = data.badge.text;
+          if (unitRef.current === 'nm' && txt.endsWith('µm')) {
+            const um = parseFloat(txt);
+            if (Number.isFinite(um)) txt = formatMeasureLength(um, 'nm');
+          }
+          if (bEl.textContent !== txt) bEl.textContent = txt;
+          bEl.style.opacity = '1';
+          bEl.style.transform = `translate3d(${data.badge.x.toFixed(1)}px, ${data.badge.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        }
+      }
+    };
+    return () => {
+      overlayUpdaterRef.current = null;
+    };
+  }, [overlayUpdaterRef]);
+
   const showHud = measureMode !== 'off';
   const ptCount = result?.pointCount ?? 0;
 
@@ -24,9 +75,10 @@ export const MeasurementOverlay: React.FC<MeasurementOverlayProps> = ({
     if (ptCount === 0) hudText = 'Ukur Jarak: ketuk titik A pada kromosom 3D';
     else if (ptCount === 1) hudText = 'Titik A terkunci · ketuk titik B';
     else if (result?.distanceUm !== null && result?.distanceUm !== undefined) {
+      const formatted = formatMeasureLength(result.distanceUm, measureUnit);
       hudText = result.presetLabel
-        ? `${result.presetLabel}: ${result.distanceUm.toFixed(2)} µm`
-        : `Jarak A–B: ${result.distanceUm.toFixed(2)} µm`;
+        ? `${result.presetLabel}: ${formatted}`
+        : `Jarak A–B: ${formatted}`;
     }
   } else if (measureMode === 'angle') {
     if (ptCount === 0) hudText = 'Ukur Sudut: ketuk titik A';
@@ -39,35 +91,34 @@ export const MeasurementOverlay: React.FC<MeasurementOverlayProps> = ({
 
   return (
     <>
-      {data.active && (
-        <div className="fixed inset-0 z-20 pointer-events-none" aria-hidden="true">
-          {data.pins
-            .filter((p) => p.visible)
-            .map((p) => (
-              <div
-                key={p.slot}
-                className={`measure-pin pin-${p.slot.toLowerCase()}`}
-                style={{
-                  left: `${p.x.toFixed(1)}px`,
-                  top: `${p.y.toFixed(1)}px`,
-                }}
-              >
-                {p.slot}
-              </div>
-            ))}
-          {data.badge?.visible && (
-            <div
-              className="measure-value-pill"
-              style={{
-                left: `${data.badge.x.toFixed(1)}px`,
-                top: `${data.badge.y.toFixed(1)}px`,
-              }}
-            >
-              {data.badge.text}
-            </div>
-          )}
+      <div className="fixed inset-0 z-20 pointer-events-none" aria-hidden="true">
+        <div
+          ref={pinARef}
+          className="measure-pin pin-a"
+          style={{ left: 0, top: 0, opacity: 0, willChange: 'transform, opacity' }}
+        >
+          A
         </div>
-      )}
+        <div
+          ref={pinBRef}
+          className="measure-pin pin-b"
+          style={{ left: 0, top: 0, opacity: 0, willChange: 'transform, opacity' }}
+        >
+          B
+        </div>
+        <div
+          ref={pinCRef}
+          className="measure-pin pin-c"
+          style={{ left: 0, top: 0, opacity: 0, willChange: 'transform, opacity' }}
+        >
+          C
+        </div>
+        <div
+          ref={badgeRef}
+          className="measure-value-pill"
+          style={{ left: 0, top: 0, opacity: 0, willChange: 'transform, opacity' }}
+        />
+      </div>
 
       {showHud && (
         <div
