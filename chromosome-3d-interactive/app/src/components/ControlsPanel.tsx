@@ -36,6 +36,8 @@ interface ControlsPanelProps {
   clipPlane: ClipPlaneState;
   measureMode: MeasureMode;
   measurementResult: MeasurementResult | null;
+  colorblindMode: boolean;
+  onCapturePng: (scale: 1 | 2) => string | null;
   onClose: () => void;
   onSelectVisualMode: (mode: VisualModeId) => void;
   onSelectMorphology: (morph: MorphologyId) => void;
@@ -161,6 +163,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           onChangeMeasureMode={props.onChangeMeasureMode}
           onApplyMeasurePreset={props.onApplyMeasurePreset}
           onClearMeasurements={props.onClearMeasurements}
+          onSelectMorphology={props.onSelectMorphology}
         />
       )}
 
@@ -177,7 +180,16 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
         />
       )}
 
-      {activeTab === 'export' && <ExportTab />}
+      {activeTab === 'export' && (
+        <ExportTab
+          morphology={props.morphology}
+          mutation={props.mutation}
+          visualMode={props.visualMode}
+          colorblindMode={props.colorblindMode}
+          measurementResult={props.measurementResult}
+          onCapturePng={props.onCapturePng}
+        />
+      )}
     </aside>
   );
 };

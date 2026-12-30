@@ -14,7 +14,9 @@ import type {
   MeasureMode,
   MeasurePresetId,
   MeasurementResult,
+  MorphologyId,
 } from '../../types/chromosome';
+import { IdeogramCalculatorSvg } from './IdeogramCalculatorSvg';
 
 interface BiophysicsTabProps {
   assemblyState: AssemblyState;
@@ -32,6 +34,7 @@ interface BiophysicsTabProps {
   onChangeMeasureMode: (mode: MeasureMode) => void;
   onApplyMeasurePreset: (preset: MeasurePresetId) => void;
   onClearMeasurements: () => void;
+  onSelectMorphology: (morph: MorphologyId) => void;
 }
 
 export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
@@ -50,6 +53,7 @@ export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
   onChangeMeasureMode,
   onApplyMeasurePreset,
   onClearMeasurements,
+  onSelectMorphology,
 }) => {
   return (
     <div className="space-y-3">
@@ -203,6 +207,15 @@ export const BiophysicsTab: React.FC<BiophysicsTabProps> = ({
             </strong>
           </div>
         )}
+      </div>
+
+      <div className="hud-divider" />
+
+      <div>
+        <p className="text-[10.5px] font-bold uppercase tracking-wider hud-muted mb-1.5">
+          04. Kalkulator ISCN 2020
+        </p>
+        <IdeogramCalculatorSvg onApplyPresetMorphology={onSelectMorphology} />
       </div>
     </div>
   );

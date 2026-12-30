@@ -541,6 +541,7 @@ export function App() {
           colorblindMode={colorblindMode}
           onToggleColorblind={handleToggleColorblind}
           onOpenCompare={() => handleChangeCompare('meta_vs_acro')}
+          onCapturePng={(scale) => sceneRef.current?.captureSnapshotPng(scale) ?? null}
         />
       )}
 
@@ -620,6 +621,8 @@ export function App() {
                 clipPlane={clipPlane}
                 measureMode={measureMode}
                 measurementResult={measurementResult}
+                colorblindMode={colorblindMode}
+                onCapturePng={(scale) => sceneRef.current?.captureSnapshotPng(scale) ?? null}
                 onClose={() => setControlsOpen(false)}
                 onSelectVisualMode={handleVisualMode}
                 onSelectMorphology={handleMorphology}

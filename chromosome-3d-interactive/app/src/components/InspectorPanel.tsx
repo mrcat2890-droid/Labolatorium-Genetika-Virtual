@@ -14,6 +14,7 @@ import type {
   MorphologyId,
   StructuralMutationId,
 } from '../types/chromosome';
+import { BioinformaticsSection } from './controls/BioinformaticsSection';
 
 interface InspectorPanelProps {
   open: boolean;
@@ -176,6 +177,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </div>
         </div>
       )}
+
+      <div className="hud-divider" />
+      <BioinformaticsSection />
     </aside>
   );
 };

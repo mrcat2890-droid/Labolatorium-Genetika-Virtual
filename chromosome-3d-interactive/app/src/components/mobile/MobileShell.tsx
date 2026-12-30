@@ -82,6 +82,7 @@ interface MobileShellProps {
   colorblindMode: boolean;
   onToggleColorblind: () => void;
   onOpenCompare: () => void;
+  onCapturePng: (scale: 1 | 2) => string | null;
 }
 
 /**
@@ -291,6 +292,7 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 onChangeMeasureMode={props.onChangeMeasureMode}
                 onApplyMeasurePreset={props.onApplyMeasurePreset}
                 onClearMeasurements={props.onClearMeasurements}
+                onSelectMorphology={props.onSelectMorphology}
               />
             )}
             {sheetTab === 'optics' && (
@@ -305,7 +307,16 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 onResetCamera={props.onResetCamera}
               />
             )}
-            {sheetTab === 'export' && <ExportTab />}
+            {sheetTab === 'export' && (
+              <ExportTab
+                morphology={props.morphology}
+                mutation={props.mutation}
+                visualMode={props.visualMode}
+                colorblindMode={props.colorblindMode}
+                measurementResult={props.measurementResult}
+                onCapturePng={props.onCapturePng}
+              />
+            )}
             {sheetTab === 'detail' && (
               <div className="space-y-2.5 text-[11px]">
                 <div className="hud-card rounded-xl p-2.5 flex items-center justify-between font-mono-num">

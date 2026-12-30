@@ -1398,12 +1398,14 @@ export class ChromosomeScene {
       helixMat,
     );
 
-    // Nested radial chromatin loop rings
+    // Nested radial chromatin loop rings + nucleosome bead clusters (~10–11 nm representation)
     const loopCount = Math.max(5, Math.round(length * 0.72));
+    const beadGeo = new THREE.SphereGeometry(0.11, 8, 8);
+    this.modelGeometries.push(beadGeo);
     for (let i = 1; i < loopCount; i++) {
       const t = i / loopCount;
       const base = curve.getPointAt(t);
-      const lGeo = new THREE.TorusGeometry(0.68, 0.06, 8, 22);
+      const lGeo = new THREE.TorusGeometry(0.68, 0.055, 8, 22);
       this.modelGeometries.push(lGeo);
       const lMat = new THREE.MeshStandardMaterial({
         color: colorHex,
@@ -1422,6 +1424,27 @@ export class ChromosomeScene {
         new THREE.Vector3(sideSign * 4.0, parentPart === 'parm' ? 3.4 : -3.4, 0),
         lMat,
       );
+
+      // 4 stylized ~10–11 nm nucleosome beads clustered along each loop perimeter
+      for (let b = 0; b < 4; b++) {
+        const ang = (b / 4) * Math.PI * 2 + i * 0.5;
+        const bMat = new THREE.MeshStandardMaterial({
+          color: 0xe0e7ff,
+          roughness: 0.42,
+          emissive: new THREE.Color(colorHex),
+          emissiveIntensity: 0.25,
+        });
+        const bead = new THREE.Mesh(beadGeo, bMat);
+        bead.position.set(base.x + Math.cos(ang) * 0.68, base.y + Math.sin(i + b) * 0.12, base.z + Math.sin(ang) * 0.68);
+        group.add(bead);
+        this.registerMesh(
+          bead,
+          parentPart,
+          strand,
+          new THREE.Vector3(sideSign * 4.2, parentPart === 'parm' ? 3.6 : -3.6, 0),
+          bMat,
+        );
+      }
     }
   }
 
@@ -1912,6 +1935,25 @@ export class ChromosomeScene {
 
   public getAssemblyState(): AssemblyState {
     return this.assemblyState;
+  }
+
+  /**
+   * Synchronous PNG snapshot without preserveDrawingBuffer overhead.
+   */
+  public captureSnapshotPng(scale: 1 | 2): string | null {
+    if (this.disposed) return null;
+    const prevDpr = this.renderer.getPixelRatio();
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    try {
+      this.renderer.setPixelRatio(scale === 2 ? Math.min(3, Math.max(2, prevDpr * 2)) : 1);
+      this.renderer.setSize(w, h, false);
+      this.renderer.render(this.scene, this.camera);
+      return this.renderer.domElement.toDataURL('image/png');
+    } finally {
+      this.renderer.setPixelRatio(prevDpr);
+      this.renderer.setSize(w, h, false);
+    }
   }
 
   private applyThemeVisuals(blend: number): void {

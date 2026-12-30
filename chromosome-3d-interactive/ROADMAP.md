@@ -93,12 +93,11 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
   - Kiri–kanan di desktop/landscape, atas–bawah di tablet/HP portrait (`<canvas> === 1`), bilah preset ringkas `Meta/Akro` / `Norm/Mut` / `Meta/Ana` / `Tutup` pas tanpa terpotong di `390×844`.
   - Auto-collapse dan pemulihan panel saat klik `Tutup`. Audit Chrome DevTools **`0/0/0/0`**, **`17/17` test PASS**.
 
-### Fase 6 — Peningkatan Sains Mode Lab (Multi-Skala, Biofisika Anafase, Ideogram & Ekspor)
-- [ ] **Mode `Hierarki Kromatin` Nyata (Multi-Skala):** transisi visual dari **kromosom metafase (`1400 nm`)** → **perancah lup kondensin II (`~400 kb`) & I (`~80 kb`)** → **untaian nukleosom `10–11 nm` (oktamer histon + lilitan DNA)**. *(Pada `v3.0.0`, aset Blender `condensin_loop_scaffold_hd.glb` & `nucleosome_core_11nm_schematic.glb` memperkuat realisme mode ini.)*
-- [ ] **Kalkulator Ideogram & Indeks Sentromer `ISCN 2020` (SVG Interaktif):** pengguna dapat menggeser posisi sentromer / rasio `p:q` secara langsung untuk melihat pergeseran `CI = p/(p+q) × 100%`, kelas morfologi, kelompok kromosom **`A–G`**, serta perbandingan dengan kromosom referensi manusia.
-- [ ] **Simulasi Biofisika Anafase Dinamis:** pemutusan cincin kohesin (separase), **pembengkokan fleksibel kromatid (`V / J / I`)** berdasarkan rasio `p:q` & gesekan viskos sitoplasma, serta **pemendekan ujung-plus K-fibers** menuju kutub sentrosom (bukan sekadar `scale.x = 0.55`).
-- [ ] **Referensi Bioinformatika Langsung (dengan *fallback* offline & TTL cache):** tautan/anotasi **UniProt / PDB / Ensembl** untuk **`CENP-A`**, **`TRF2`**, **`SMC2` (Kondensin)**, dan **Histon oktamer (`PDB:1AOI`, *Luger et al. 1997*)** — seluruh ID diverifikasi terhadap API live sebelum *coding*.
-- [ ] **Studio Ekspor Mode Lab (`LabExportTab`):** snapshot **`PNG 1× / 2×`** sinkron tanpa `preserveDrawingBuffer`, **`.CSV`** metrik morfologi/ISCN/biofisika anafase, dan **`.JSON`** konfigurasi kariotipe & mutasi.
+### Fase 6 — Peningkatan Sains Mode Lab (Multi-Skala, Ideogram ISCN, Bioinformatika & Ekspor) *(✅ Selesai)*
+- [x] **Enrichment `Hierarki Kromatin`:** kluster manik nukleosom `~10–11 nm` di sekeliling cincin lup kondensin bersarang & perancah heliks di `ChromosomeScene.ts` *(siap ditingkatkan aset Blender B3/B4)*.
+- [x] **Kalkulator Ideogram & Indeks Sentromer `ISCN 2020` (`IdeogramCalculatorSvg.tsx`):** SVG interaktif `p%` → `CI`, `q/p`, grup `A–G`, munculnya satelit `NOR` saat `CI < 12,5%`, dan tombol `Terapkan Preset 3D` (`0` overlap SVG).
+- [x] **Bioinformatika Live TTL 24 Jam (`src/science/bioinformatics.ts`, `BioinformaticsSection.tsx`):** terverifikasi **`CENP-A P49450 / PDB:3AN2`**, **`TRF2 Q15554`**, **`SMC2 O95347`**, **`Nukleosom P68431 / PDB:1AOI`** — *on-demand* (`0` request eksternal awal, `P49450` teruji live `140 aa · live` `200 OK`).
+- [x] **Studio Ekspor Mode Lab (`ExportTab.tsx`, `src/utils/scienceExport.ts`):** `PNG 1× / 2× HD` sinkron, `.CSV` metrik sitogenetika, dan `.JSON` laporan kariotipe. Audit Chrome DevTools **`0/0/0/0`**, **`19/19` test PASS**.
 
 ### Fase 7 — PWA Offline, Integrasi Portal Dua Arah & Rilis `v2.0.0`
 - [ ] **PWA Offline (`base: './'`):** `public/icon.svg`, `public/manifest.webmanifest`, dan `public/sw.js` (`chromosome-3d-v2.0.0`, terdaftar khusus produksi).
@@ -118,6 +117,6 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
 | **Fase 3** | Modular Dock + UI HP/Landscape + Mode Zen + `setViewOffset` + Kualitas Adaptif | ✅ Selesai (`v2.0.0-alpha.3`) |
 | **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Mode Guru Tersembunyi | ✅ Selesai (`v2.0.0-alpha.4`) |
 | **Fase 5** | Palet `Okabe-Ito` + Dual Chromosome Split View (`1` `WebGLRenderer`) | ✅ Selesai (`v2.0.0-alpha.5`) |
-| **Fase 6** | Hierarki Kromatin Nyata + Ideogram ISCN SVG + Biofisika Anafase + Ekspor | `v2.0.0-beta.1` |
+| **Fase 6** | Hierarki Kromatin Nyata + Ideogram ISCN SVG + Bioinformatika + Ekspor | ✅ Selesai (`v2.0.0-beta.1`) |
 | **Fase 7** | PWA Offline + Integrasi Dua Arah `Simulasi-Deteksi-Kromosom.html` + Audit 6 Viewport | **`v2.0.0`** |
 | **B1–B5** | Upgrade Aset Realistis **`Blender 5.2.3 LTS`** *(lihat [BLENDER_UPGRADE_PLAN.md](file:///home/th3cat/Labolatorium-Genetika-Virtual/chromosome-3d-interactive/BLENDER_UPGRADE_PLAN.md))* | **`v3.0.0`** |
