@@ -932,7 +932,7 @@ export class ChromosomeScene {
           new THREE.Vector3(sideSign * (1.84 + effQ * 0.085), -effQ * 0.87, 0.06),
           new THREE.Vector3(sideSign * (1.88 + effQ * 0.095), -effQ * 0.99, 0),
         ]);
-        const segGeo = new THREE.TubeGeometry(subCurve, 14, rad * 0.91, 22, false);
+        const segGeo = new THREE.TubeGeometry(subCurve, 14, rad * 0.85, 22, false);
         this.modelGeometries.push(segGeo);
         const segMat = new THREE.MeshPhysicalMaterial({
           color: 0xec4899,
@@ -945,7 +945,7 @@ export class ChromosomeScene {
         this.mutationOverlayGroup.add(seg);
         this.registerMesh(seg, 'qarm', sideSign < 0 ? 1 : 2, new THREE.Vector3(sideSign * 4, -4, 0), segMat);
 
-        const fusionGeo = new THREE.TorusGeometry(rad * 0.98, 0.13, 12, 28);
+        const fusionGeo = new THREE.TorusGeometry(rad * 0.92, 0.14, 12, 28);
         fusionGeo.rotateX(Math.PI / 2);
         this.modelGeometries.push(fusionGeo);
         const fusionMat = new THREE.MeshStandardMaterial({

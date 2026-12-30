@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Expand,
@@ -28,6 +27,7 @@ import { GLASS_TIER_OPTIONS } from '../../utils/learningMode';
 import { markMissionCompleted, readCompletedMissions } from '../../utils/studyProgress';
 import { KaryotypeBuilderGame } from './KaryotypeBuilderGame';
 import { StructuralMutationLab } from './StructuralMutationLab';
+import { StudyQuiz } from './StudyQuiz';
 
 type StudyTab = 'lesson' | 'mutation' | 'builder' | 'explore' | 'quiz';
 
@@ -41,6 +41,10 @@ interface StudyOverlayProps {
   mutation: StructuralMutationId;
   assemblyState: AssemblyState;
   selectedPart: ChromosomePartId | null;
+  initialMissionId?: number;
+  isPresentationMode?: boolean;
+  onMissionChange?: (missionId: number) => void;
+  onTogglePresentation?: () => void;
   onClearSelectedPart: () => void;
   onApplyMission: (step: StudyMissionStep) => void;
   onSelectVisualMode: (mode: VisualModeId) => void;
@@ -66,6 +70,10 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
   mutation,
   assemblyState,
   selectedPart,
+  initialMissionId,
+  isPresentationMode = false,
+  onMissionChange,
+  onTogglePresentation,
   onClearSelectedPart,
   onApplyMission,
   onSelectVisualMode,
@@ -77,7 +85,9 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
   onSwitchToLab,
 }) => {
   const [activeTab, setActiveTab] = useState<StudyTab>('lesson');
-  const [missionIdx, setMissionIdx] = useState(0);
+  const [missionIdx, setMissionIdx] = useState(() =>
+    initialMissionId ? Math.max(0, Math.min(STUDY_MISSIONS.length - 1, initialMissionId - 1)) : 0,
+  );
   const [completedIds, setCompletedIds] = useState<number[]>(() => readCompletedMissions());
 
   const step = STUDY_MISSIONS[missionIdx];
@@ -88,8 +98,28 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
     setMissionIdx(clamped);
     const mission = STUDY_MISSIONS[clamped];
     setCompletedIds(markMissionCompleted(mission.id));
+    onMissionChange?.(mission.id);
     onApplyMission(mission);
   };
+
+  // Wireless clicker / arrow key support while Presentation Mode is active
+  useEffect(() => {
+    if (!isPresentationMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        e.preventDefault();
+        goToMission(missionIdx + 1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        goToMission(missionIdx - 1);
+      } else if (e.key === 'Escape') {
+        onTogglePresentation?.();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPresentationMode, missionIdx]);
 
   return (
     <>
@@ -337,25 +367,8 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
             </div>
           )}
 
-          {/* Tab 5: Quiz Entry (full 18-question bank + PNG certificate lands in Fase 4) */}
-          {activeTab === 'quiz' && (
-            <div className="space-y-3 text-center py-2">
-              <CheckCircle2 className="w-9 h-9 mx-auto text-indigo-600" />
-              <h3 className="text-sm font-extrabold">Bank Kuis 18 Soal &amp; Bukti Belajar</h3>
-              <p className="text-[11.5px] hud-muted leading-relaxed">
-                Selesaikan keenam misi dan latihan <strong>Susun</strong> terlebih dahulu. Bank Kuis
-                dinamis (18 soal + sertifikat PNG 1200×675) dijadwalkan pada{' '}
-                <strong>Fase 4</strong>.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveTab('builder')}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
-              >
-                Latihan di Tab Susun
-              </button>
-            </div>
-          )}
+          {/* Tab 5: Dynamic 18-Question Quiz Bank & PNG Certificate */}
+          {activeTab === 'quiz' && <StudyQuiz activeMorphology={morphology} />}
         </aside>
       )}
 

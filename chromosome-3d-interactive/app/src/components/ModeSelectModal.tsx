@@ -6,6 +6,7 @@ interface ModeSelectModalProps {
   selectedMode: ExperienceMode;
   onPreviewMode: (mode: ExperienceMode) => void;
   onEnterMode: (mode: ExperienceMode) => void;
+  onOpenTeacherMode?: () => void;
 }
 
 /**
@@ -16,6 +17,7 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
   selectedMode,
   onPreviewMode,
   onEnterMode,
+  onOpenTeacherMode,
 }) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -115,7 +117,7 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
           </button>
         </div>
 
-        <div className="mode-gate-actions">
+        <div className="mode-gate-actions flex-col gap-2">
           <button
             type="button"
             data-testid="gate-enter-btn"
@@ -125,6 +127,15 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
             <span>Masuk {selectedMode === 'learn' ? 'Mode Belajar' : 'Mode Lab'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
+          {onOpenTeacherMode && (
+            <button
+              type="button"
+              onClick={onOpenTeacherMode}
+              className="text-[11px] font-semibold opacity-65 hover:opacity-100 underline underline-offset-2 cursor-pointer"
+            >
+              Akses Guru (Salin Link Kelas &amp; Presentasi)
+            </button>
+          )}
         </div>
       </div>
     </div>

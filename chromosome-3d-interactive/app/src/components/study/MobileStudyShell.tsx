@@ -25,9 +25,10 @@ import { GLASS_TIER_OPTIONS } from '../../utils/learningMode';
 import { markMissionCompleted, readCompletedMissions } from '../../utils/studyProgress';
 import { KaryotypeBuilderGame } from './KaryotypeBuilderGame';
 import { StructuralMutationLab } from './StructuralMutationLab';
+import { StudyQuiz } from './StudyQuiz';
 
 type SheetDetent = 'closed' | 'half' | 'full';
-type StudySheetTab = 'lesson' | 'mutation' | 'builder' | 'explore';
+type StudySheetTab = 'lesson' | 'mutation' | 'builder' | 'explore' | 'quiz';
 
 interface MobileStudyShellProps {
   glassTier: GlassTier;
@@ -257,6 +258,8 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
               />
             )}
 
+            {sheetTab === 'quiz' && <StudyQuiz activeMorphology={props.morphology} />}
+
             {sheetTab === 'explore' && (
               <div className="space-y-2.5">
                 <p className="text-[10.5px] font-bold uppercase hud-muted">Tingkat Kaca iOS</p>
@@ -310,6 +313,7 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
               { id: 'mutation', label: 'Mutasi' },
               { id: 'builder', label: 'Susun' },
               { id: 'explore', label: 'Coba' },
+              { id: 'quiz', label: 'Kuis' },
             ] as const
           ).map((item) => (
             <button

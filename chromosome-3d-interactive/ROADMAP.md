@@ -81,10 +81,10 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
 - [x] Implementasikan **Mode Zen** (keluar via `Tampilkan UI` / `Esc`) & **`setViewOffset` dinamis** agar kromosom selalu berada di area terbuka.
 - [x] Tier kualitas adaptif (**`Auto / Ultra / Sedang / Ringan`**) di `src/utils/deviceProfile.ts` dengan `Adaptive DPR`, indikator **`FPS / DPR / Draw / Frame ms`**, serta audit **6 viewport** (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`) **`0/0/0/0`**.
 
-### Fase 4 — Kuis Dinamis (18 Soal), Bukti Belajar PNG & Mode Guru Tersembunyi
-- [ ] **Bank Kuis Dinamis (`StudyQuiz.tsx`, 18 soal)**: 12 soal konseptual (`p/q`, `CENP-A`, `KMN`, telomer `TTAGGG`, `NOR`, `G-bands`, kondensin, *nondisjunction*) + 6 generator soal acak (hitung **indeks sentromer → klasifikasi morfologi**, identifikasi kelompok `ISCN A–G`, deteksi mutasi struktural `5p-`/`rob(14;21)`/`t(9;22)`, & pemeriksaan fase mitosis/SAC), opsi sesi `5 / 10 soal`, tersimpan di `localStorage`.
-- [ ] Generator **Kartu Bukti Belajar PNG (`1200×675`)** (nama opsional dengan `id`/`name`/`autoComplete`, predikat, misi selesai, skor terbaik, ringkasan morfologi).
-- [ ] **Mode Guru Tersembunyi** (`?guru=1`, `Shift + G`, tautan halus `Akses Guru`): **`Salin Link Kelas`** (tanpa `guru=1`, memuat `mode`, `morph`, `view`, `misi`, `mutasi`) & **`Mode Presentasi`** (*Fullscreen* + navigasi *clicker* `← / → / PageUp / PageDown / Esc`).
+### Fase 4 — Kuis Dinamis (18 Soal), Bukti Belajar PNG & Mode Guru Tersembunyi *(✅ Selesai — selaras `dna-3d-interactive`)*
+- [x] **Bank Kuis Dinamis (`StudyQuiz.tsx`, `src/data/studyQuiz.ts`, 18 soal)**: 12 soal konseptual + 6 generator soal acak (`CI`, rasio `q/p`, satelit `NOR` vs `Y`, notasi ISCN, pos pemeriksaan SAC), opsi sesi `5 / 10 soal`, progres `localStorage`, seluruh 4 opsi teruji unik di 20 seed acak.
+- [x] Generator **Kartu Bukti Belajar PNG (`1200×675`)** (`src/utils/studyCertificate.ts`) dengan nama opsional (`id`/`name`/`autoComplete`), predikat, misi selesai, rekor kuis, akurasi `Susun`, & tanggal.
+- [x] **Mode Guru Tersembunyi** (`src/utils/shareState.ts`, `?guru=1`, `Shift + G`, tautan halus `Akses Guru` di `ModeSelectModal`): **`Salin Link Kelas`** (tanpa `guru=1`, memuat `mode`, `morph`, `view`, `mut`, `mission`, `labels`) & **`Mode Presentasi`** (*Fullscreen* + tombol *clicker* `← / → / PageUp / PageDown / Esc`). Audit Chrome DevTools **`0/0/0/0`**, **`15/15` test PASS**.
 
 ### Fase 5 — Palet Buta Warna (`Okabe-Ito`) & *Dual Chromosome Split View*
 - [ ] **Palet `Okabe-Ito`** (`src/utils/palette.ts`, tombol di header, tersimpan di `localStorage`) yang mewarnai ulang lengan `p`/`q`, sentromer/kohesin, kinetokor, telomer, pita `G-bands`, serat spindel, dan sorotan segmen mutasi agar jelas bagi pengguna buta warna merah-hijau.
@@ -117,7 +117,7 @@ Dokumen ini merencanakan perombakan dan peningkatan menyeluruh modul **`chromoso
 | **Fase 1** | Migrasi React 19 + TS + Vite 8 + Three.js `0.187` + Koreksi Ilmiah + `ModeSelectModal` | ✅ Selesai (`v2.0.0-alpha.1`) |
 | **Fase 2** | 6 Misi SMA + Kartu Analogi 3D + Lab Mini Mutasi Struktural (`5p-`, `rob`, `t(9;22)`) | ✅ Selesai (`v2.0.0-alpha.2`) |
 | **Fase 3** | Modular Dock + UI HP/Landscape + Mode Zen + `setViewOffset` + Kualitas Adaptif | ✅ Selesai (`v2.0.0-alpha.3`) |
-| **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Mode Guru Tersembunyi | `v2.0.0-alpha.4` |
+| **Fase 4** | Kuis Dinamis 18 Soal + Bukti Belajar PNG + Mode Guru Tersembunyi | ✅ Selesai (`v2.0.0-alpha.4`) |
 | **Fase 5** | Palet `Okabe-Ito` + Dual Chromosome Split View (`1` `WebGLRenderer`) | `v2.0.0-alpha.5` |
 | **Fase 6** | Hierarki Kromatin Nyata + Ideogram ISCN SVG + Biofisika Anafase + Ekspor | `v2.0.0-beta.1` |
 | **Fase 7** | PWA Offline + Integrasi Dua Arah `Simulasi-Deteksi-Kromosom.html` + Audit 6 Viewport | **`v2.0.0`** |

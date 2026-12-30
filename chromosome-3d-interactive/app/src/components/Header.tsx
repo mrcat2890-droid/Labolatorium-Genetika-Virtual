@@ -15,6 +15,10 @@ interface HeaderProps {
   gateOpen: boolean;
   controlsOpen: boolean;
   inspectorOpen: boolean;
+  isTeacherMode?: boolean;
+  isPresentationMode?: boolean;
+  onCopyShareLink?: () => void;
+  onTogglePresentation?: () => void;
   onSwitchMode: (mode: ExperienceMode) => void;
   onOpenTutorial: () => void;
   onToggleControls: () => void;
@@ -27,6 +31,10 @@ export const Header: React.FC<HeaderProps> = ({
   gateOpen,
   controlsOpen,
   inspectorOpen,
+  isTeacherMode = false,
+  isPresentationMode = false,
+  onCopyShareLink,
+  onTogglePresentation,
   onSwitchMode,
   onOpenTutorial,
   onToggleControls,
@@ -68,6 +76,30 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 pointer-events-auto shrink-0">
+          {!gateOpen && isTeacherMode && onCopyShareLink && (
+            <button
+              type="button"
+              onClick={onCopyShareLink}
+              className="rounded-xl px-2.5 py-1.5 text-[11px] font-bold bg-amber-500/90 hover:bg-amber-400 text-slate-950 cursor-pointer"
+              title="Salin link tampilan ini untuk siswa (tanpa parameter guru=1)"
+            >
+              Salin Link Kelas
+            </button>
+          )}
+          {!gateOpen && isTeacherMode && isStudy && onTogglePresentation && (
+            <button
+              type="button"
+              onClick={onTogglePresentation}
+              className={`rounded-xl px-2.5 py-1.5 text-[11px] font-bold cursor-pointer ${
+                isPresentationMode
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-indigo-600/85 hover:bg-indigo-500 text-white'
+              }`}
+              title="Mode Presentasi proyektor (panah / clicker)"
+            >
+              {isPresentationMode ? 'Keluar Presentasi' : 'Presentasi'}
+            </button>
+          )}
           {!gateOpen && (
             <div className="hud-surface-subtle rounded-xl p-0.5 flex items-center gap-0.5">
               <button

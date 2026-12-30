@@ -39,8 +39,17 @@ import {
   saveExperienceMode,
   saveGlassTier,
 } from './utils/learningMode';
+import {
+  buildShareableUrl,
+  copyTextToClipboard,
+  parseSharedUrlState,
+} from './utils/shareState';
 
 export function App() {
+  const sharedUrl = useMemo(
+    () => parseSharedUrlState(typeof window !== 'undefined' ? window.location.search : ''),
+    [],
+  );
   const initialModeConfig = useMemo(
     () => resolveInitialExperienceMode(typeof window !== 'undefined' ? window.location.search : ''),
     [],
@@ -51,13 +60,21 @@ export function App() {
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<ChromosomeScene | null>(null);
 
-  const [gateOpen, setGateOpen] = useState(!initialModeConfig.skipGate);
-  const [experienceMode, setExperienceMode] = useState<ExperienceMode>(initialModeConfig.mode);
+  const [gateOpen, setGateOpen] = useState(!initialModeConfig.skipGate && !sharedUrl.hasExplicitScene);
+  const [experienceMode, setExperienceMode] = useState<ExperienceMode>(
+    sharedUrl.mode ?? initialModeConfig.mode,
+  );
   const [glassTier, setGlassTier] = useState<GlassTier>(() => loadSavedGlassTier());
 
-  const [visualMode, setVisualMode] = useState<VisualModeId>('sem');
-  const [morphology, setMorphology] = useState<MorphologyId>('metacentric');
-  const [mutation, setMutation] = useState<StructuralMutationId>('normal');
+  // Hidden Teacher Mode: active ONLY via ?guru=1, Shift+G, or subtle "Akses Guru" link
+  const [isTeacherMode, setIsTeacherMode] = useState<boolean>(() => Boolean(sharedUrl.guru));
+  const [isPresentationMode, setIsPresentationMode] = useState<boolean>(false);
+  const [activeMissionId, setActiveMissionId] = useState<number>(sharedUrl.mission ?? 1);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const [visualMode, setVisualMode] = useState<VisualModeId>(sharedUrl.view ?? 'sem');
+  const [morphology, setMorphology] = useState<MorphologyId>(sharedUrl.morph ?? 'metacentric');
+  const [mutation, setMutation] = useState<StructuralMutationId>(sharedUrl.mut ?? 'normal');
   const [assemblyState, setAssemblyState] = useState<AssemblyState>('assembled');
   const [filterId, setFilterId] = useState<FilterId>('all');
   const [selectedPart, setSelectedPart] = useState<ChromosomePartId | null>(null);
@@ -87,7 +104,7 @@ export function App() {
     badge: null,
   });
 
-  const [labelsVisible, setLabelsVisible] = useState(true);
+  const [labelsVisible, setLabelsVisible] = useState<boolean>(sharedUrl.labels ?? true);
   const [spindleVisible, setSpindleVisible] = useState(true);
   const [thermalActive, setThermalActive] = useState(true);
   const [autoRotate, setAutoRotate] = useState(true);
@@ -98,16 +115,57 @@ export function App() {
   const [isZenMode, setIsZenMode] = useState(false);
   const [mobileSheetFraction, setMobileSheetFraction] = useState(0);
 
-  // Esc exits Mode Zen smoothly
+  // Esc exits Mode Zen; Shift+G toggles hidden Teacher Mode (mirrors DNA 3D)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
       if (e.key === 'Escape' && isZenMode) {
         setIsZenMode(false);
+      } else if (!typing && e.shiftKey && (e.key === 'G' || e.key === 'g')) {
+        setIsTeacherMode((prev) => {
+          const next = !prev;
+          setToastMsg(next ? 'Mode Guru aktif (Salin Link Kelas & Presentasi)' : 'Mode Guru disembunyikan');
+          setTimeout(() => setToastMsg(null), 2400);
+          return next;
+        });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isZenMode]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 2500);
+  }, []);
+
+  const handleCopyShareLink = useCallback(async () => {
+    const url = buildShareableUrl(window.location.href, {
+      mode: experienceMode,
+      morph: morphology,
+      view: visualMode,
+      mut: mutation,
+      labelsVisible,
+      mission: activeMissionId,
+    });
+    const ok = await copyTextToClipboard(url);
+    showToast(ok ? 'Link kelas disalin (tanpa guru=1)!' : 'Gagal menyalin link kelas');
+  }, [experienceMode, morphology, visualMode, mutation, labelsVisible, activeMissionId, showToast]);
+
+  const handleTogglePresentation = useCallback(() => {
+    setIsPresentationMode((prev) => {
+      const next = !prev;
+      if (next && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {
+          // ignore fullscreen refusal in headless/iframe contexts
+        });
+      } else if (!next && document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     const sync = () => {
@@ -140,6 +198,11 @@ export function App() {
       initialModeConfig.mode,
     );
     sceneRef.current = engine;
+    // Apply teacher-prepared shared URL scene parameters immediately on mount
+    if (sharedUrl.view) engine.setVisualMode(sharedUrl.view);
+    if (sharedUrl.morph) engine.setMorphology(sharedUrl.morph);
+    if (sharedUrl.mut) engine.setStructuralMutation(sharedUrl.mut);
+    if (typeof sharedUrl.labels === 'boolean') engine.setLabelsVisible(sharedUrl.labels);
     return () => {
       engine.dispose();
       sceneRef.current = null;
@@ -443,6 +506,10 @@ export function App() {
             gateOpen={gateOpen}
             controlsOpen={controlsOpen}
             inspectorOpen={inspectorOpen}
+            isTeacherMode={isTeacherMode}
+            isPresentationMode={isPresentationMode}
+            onCopyShareLink={handleCopyShareLink}
+            onTogglePresentation={handleTogglePresentation}
             onSwitchMode={handleSwitchMode}
             onOpenTutorial={() => setTutorialOpen(true)}
             onToggleControls={() => {
@@ -466,6 +533,10 @@ export function App() {
               mutation={mutation}
               assemblyState={assemblyState}
               selectedPart={selectedPart}
+              initialMissionId={activeMissionId}
+              isPresentationMode={isPresentationMode}
+              onMissionChange={setActiveMissionId}
+              onTogglePresentation={handleTogglePresentation}
               onClearSelectedPart={() => setSelectedPart(null)}
               onApplyMission={handleApplyMission}
               onSelectVisualMode={handleVisualMode}
@@ -556,7 +627,22 @@ export function App() {
           selectedMode={experienceMode}
           onPreviewMode={handlePreviewMode}
           onEnterMode={handleEnterMode}
+          onOpenTeacherMode={() => {
+            setIsTeacherMode(true);
+            handleEnterMode('learn');
+            showToast('Mode Guru aktif (Salin Link Kelas & Presentasi)');
+          }}
         />
+      )}
+
+      {toastMsg && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-16 lg:bottom-12 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900/92 text-white text-xs font-semibold shadow-xl border border-indigo-400/40"
+        >
+          {toastMsg}
+        </div>
       )}
 
       <TutorialModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
