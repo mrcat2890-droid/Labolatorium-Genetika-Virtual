@@ -3502,10 +3502,20 @@ export class ChromosomeScene {
       this.chromosomeGroup.localToWorld(this.projectedVec);
       this.projectedVec.project(this.camera);
 
-      const x = (this.projectedVec.x * 0.5 + 0.5) * w;
-      const y = (-this.projectedVec.y * 0.5 + 0.5) * h;
+      const inFront = this.projectedVec.z < 1;
+      let x = (this.projectedVec.x * 0.5 + 0.5) * w;
+      let y = (-this.projectedVec.y * 0.5 + 0.5) * h;
+      if (entry.id === 'telomere' && !(cfg.hasSatellite && !isRob)) {
+        // Keep focus anchor on the cap while floating the label pill cleanly outside at all rotations
+        this.projectedVec.set(0, local.y, 0);
+        this.chromosomeGroup.localToWorld(this.projectedVec);
+        this.projectedVec.project(this.camera);
+        const capMidX = (this.projectedVec.x * 0.5 + 0.5) * w;
+        x += x >= capMidX ? 38 : -38;
+        y -= 6;
+      }
       const inView =
-        this.projectedVec.z < 1 && x > minX && x < maxX && y > 74 && y < maxY;
+        inFront && x > minX && x < maxX && y > 74 && y < maxY;
 
       items.push({
         id: entry.id,
