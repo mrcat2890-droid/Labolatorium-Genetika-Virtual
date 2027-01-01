@@ -99,9 +99,9 @@ Sebelum pemodelan, seluruh proporsi & struktur diselaraskan dengan **`ISCN 2020`
 - [x] Verifikasi Chrome DevTools (`0/0/0`, Mode Belajar `0` request, Mode Lab `12/12` `200 OK`, toggle tanpa duplikat, `58–60 FPS`, pantulan studio organik tanpa *plastic blowout*).
 
 ### Fase B3 — Aparatus Mitosis & Perancah Kondensin (`Paket B`)
-- [ ] Buat `scripts/blender/build_mitosis_scaffold_assets.py` → `centrosome_centriole_pair_hd.glb`, `kfiber_microtubule_bundle_hd.glb`, & `condensin_loop_scaffold_hd.glb`.
-- [ ] Hubungkan sentrosom + K-fibers berbundel dengan pemendekan anafase dinamis dan pasang perancah spiral kondensin pada mode **`Hierarki Kromatin`**.
-- [ ] Verifikasi `Split View` (`Metafase vs Anafase`), `0/0/0`.
+- [x] Buat `scripts/blender/build_mitosis_scaffold_assets.py` → `centrosome_centriole_pair_hd.glb`, `kfiber_microtubule_bundle_hd.glb`, & `condensin_loop_scaffold_hd.glb` (`102.4 KB` gz; total `A+B+C` `573.3 KB` gz).
+- [x] Hubungkan sentrosom + K-fibers berbundel dengan pemendekan anafase dinamis dan pasang perancah spiral kondensin pada mode **`Hierarki Kromatin`**.
+- [x] Verifikasi `Split View` (`Metafase vs Anafase`), animasi anafase/reset, Mode Belajar `+0 KB`, & `0/0/0`.
 
 ### Fase B4 — Hero Molekuler Nukleosom `11 nm` (`Paket D`, *Opsional*)
 - [ ] Buat `scripts/blender/build_nucleosome_schematic.py` → `nucleosome_core_11nm_schematic.glb` (label jujur ref. `PDB:1AOI`).

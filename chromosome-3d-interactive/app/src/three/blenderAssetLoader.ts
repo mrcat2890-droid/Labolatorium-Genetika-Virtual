@@ -8,6 +8,9 @@ export interface BlenderChromosomeCoreAssets {
   kinetochoreTrilaminar: THREE.BufferGeometry;
   telomereTloop: THREE.BufferGeometry;
   norSatellite: THREE.BufferGeometry;
+  centrosomePair: THREE.BufferGeometry;
+  kfiberBundle: THREE.BufferGeometry;
+  condensinScaffold: THREE.BufferGeometry;
 }
 
 export interface BlenderLabPbrMaps {
@@ -74,7 +77,7 @@ function loadGlbGeo(loader: GLTFLoader, filename: string, key: string): Promise<
 }
 
 /**
- * Lazy-loads the 5 Blender 5.2.3 LTS Paket A GLB assets once and caches them in memory.
+ * Lazy-loads the Blender 5.2.3 LTS Paket A + B GLB assets (8 files) once and caches them in memory.
  * Falls back gracefully to null if offline or missing so Three.js procedural geometry stays active.
  */
 export function loadBlenderCoreAssets(): Promise<BlenderChromosomeCoreAssets | null> {
@@ -88,17 +91,34 @@ export function loadBlenderCoreAssets(): Promise<BlenderChromosomeCoreAssets | n
     loadGlbGeo(loader, 'kinetochore_trilaminar_hd.glb', 'kinetochore_trilaminar_hd'),
     loadGlbGeo(loader, 'telomere_tloop_cap_hd.glb', 'telomere_tloop_cap_hd'),
     loadGlbGeo(loader, 'nor_satellite_stalk_hd.glb', 'nor_satellite_stalk_hd'),
+    loadGlbGeo(loader, 'centrosome_centriole_pair_hd.glb', 'centrosome_centriole_pair_hd'),
+    loadGlbGeo(loader, 'kfiber_microtubule_bundle_hd.glb', 'kfiber_microtubule_bundle_hd'),
+    loadGlbGeo(loader, 'condensin_loop_scaffold_hd.glb', 'condensin_loop_scaffold_hd'),
   ])
-    .then(([armLooped, cohesinRing, kinetochoreTrilaminar, telomereTloop, norSatellite]) => {
-      cachedCore = {
+    .then(
+      ([
         armLooped,
         cohesinRing,
         kinetochoreTrilaminar,
         telomereTloop,
         norSatellite,
-      };
-      return cachedCore;
-    })
+        centrosomePair,
+        kfiberBundle,
+        condensinScaffold,
+      ]) => {
+        cachedCore = {
+          armLooped,
+          cohesinRing,
+          kinetochoreTrilaminar,
+          telomereTloop,
+          norSatellite,
+          centrosomePair,
+          kfiberBundle,
+          condensinScaffold,
+        };
+        return cachedCore;
+      },
+    )
     .catch(() => {
       inflightCore = null;
       return null;

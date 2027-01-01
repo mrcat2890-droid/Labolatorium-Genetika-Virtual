@@ -344,6 +344,7 @@ export class ChromosomeScene {
   private microRoughnessMap: THREE.CanvasTexture;
   private modelTextures: THREE.Texture[] = [];
   private modelGeometries: THREE.BufferGeometry[] = [];
+  private extraModelMaterials: THREE.Material[] = [];
   private records: ManagedMeshRecord[] = [];
   private cohesinMeshes: THREE.Mesh[] = [];
   private spindleFibers: THREE.Mesh[] = [];
@@ -1368,7 +1369,7 @@ export class ChromosomeScene {
     explodeOffset: THREE.Vector3,
     material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial | THREE.MeshBasicMaterial,
   ): void {
-    mesh.userData = { partId, strand };
+    mesh.userData = { ...mesh.userData, partId, strand };
     const baseEmissiveIntensity =
       'emissiveIntensity' in material ? material.emissiveIntensity : 0;
     this.records.push({
@@ -1390,6 +1391,10 @@ export class ChromosomeScene {
       r.material.dispose();
     }
     this.records = [];
+    for (const m of this.extraModelMaterials) {
+      m.dispose();
+    }
+    this.extraModelMaterials = [];
     this.cohesinMeshes = [];
     this.spindleFibers = [];
     for (const g of this.modelGeometries) {
@@ -2140,8 +2145,55 @@ export class ChromosomeScene {
       helixMat,
     );
 
-    // Nested radial chromatin loop rings + nucleosome bead clusters (~10–11 nm representation)
+    // Nested radial chromatin loop rings + nucleosome bead clusters (Blender condensin II/I collar in HD mode)
+    const useBlender = this.activePipeline === 'blender_hd' && this.blenderCore !== null;
+    const pbr = useBlender && this.blenderVisuals ? this.blenderVisuals.maps : null;
     const loopCount = Math.max(5, Math.round(length * 0.72));
+    if (useBlender) {
+      const tangents = curve.computeFrenetFrames(Math.max(16, loopCount * 4), false).tangents;
+      const upY = new THREE.Vector3(0, 1, 0);
+      const qAlign = new THREE.Quaternion();
+      const qSpin = new THREE.Quaternion();
+      for (let i = 1; i < loopCount; i++) {
+        const t = i / loopCount;
+        const base = curve.getPointAt(t);
+        const tan = tangents[Math.min(tangents.length - 1, Math.round(t * (tangents.length - 1)))];
+        const cGeo = this.blenderCore!.condensinScaffold.clone();
+        cGeo.scale(0.92, 0.92, 0.92);
+        this.modelGeometries.push(cGeo);
+        const cMat = new THREE.MeshPhysicalMaterial({
+          color: colorHex,
+          vertexColors: Boolean(cGeo.attributes.color),
+          ...(pbr
+            ? {
+                normalMap: pbr.kinetochoreMetalNormal,
+                normalScale: new THREE.Vector2(0.45, 0.45),
+                roughnessMap: pbr.kinetochoreMetalRoughness,
+                roughness: 0.9,
+              }
+            : { roughness: 0.36 }),
+          metalness: 0.16,
+          clearcoat: 0.4,
+          emissive: new THREE.Color(colorHex),
+          emissiveIntensity: 0.38,
+        });
+        const cMesh = new THREE.Mesh(cGeo, cMat);
+        cMesh.position.copy(base);
+        qAlign.setFromUnitVectors(upY, tan.clone().normalize());
+        qSpin.setFromAxisAngle(upY, i * 1.05);
+        cMesh.quaternion.multiplyQuaternions(qAlign, qSpin);
+        group.add(cMesh);
+        this.registerMesh(
+          cMesh,
+          parentPart,
+          strand,
+          new THREE.Vector3(sideSign * 4.0, parentPart === 'parm' ? 3.4 : -3.4, 0),
+          cMat,
+        );
+      }
+      return;
+    }
+
     const beadGeo = new THREE.SphereGeometry(0.11, 8, 8);
     this.modelGeometries.push(beadGeo);
     for (let i = 1; i < loopCount; i++) {
@@ -2194,12 +2246,89 @@ export class ChromosomeScene {
     this.centrosomeLeft = new THREE.Group();
     this.centrosomeRight = new THREE.Group();
     const poleX = 18.0;
+    const useBlender = this.activePipeline === 'blender_hd' && this.blenderCore !== null;
+    const pbr = useBlender && this.blenderVisuals ? this.blenderVisuals.maps : null;
+    const cfg = MORPHOLOGY_CONFIGS[this.morphology];
 
     for (const side of [-1, 1] as const) {
       const poleGroup = side < 0 ? this.centrosomeLeft : this.centrosomeRight;
       poleGroup.position.set(side * poleX, 0, 0);
 
-      // Pair of orthogonal centriole barrels inside PCM glow halo
+      if (useBlender) {
+        // Blender 5.2.3 LTS orthogonal 9-triplet mother/daughter centrioles + PCM collar
+        const poleGeo = this.blenderCore!.centrosomePair.clone();
+        poleGeo.scale(1.18, 1.18, 1.18);
+        this.modelGeometries.push(poleGeo);
+        const poleMat = new THREE.MeshPhysicalMaterial({
+          color: this.visualMode === 'fluorescent' ? 0x67e8f9 : 0x38bdf8,
+          vertexColors: Boolean(poleGeo.attributes.color),
+          ...(pbr
+            ? {
+                normalMap: pbr.kinetochoreMetalNormal,
+                normalScale: new THREE.Vector2(0.5, 0.5),
+                roughnessMap: pbr.kinetochoreMetalRoughness,
+                roughness: 0.88,
+              }
+            : { roughness: 0.3 }),
+          metalness: 0.22,
+          clearcoat: 0.52,
+          emissive: new THREE.Color(0x0284c7),
+          emissiveIntensity: studyLight ? 0.16 : 0.44,
+        });
+        const poleMesh = new THREE.Mesh(poleGeo, poleMat);
+        if (side < 0) poleMesh.rotation.y = Math.PI;
+        poleGroup.add(poleMesh);
+        this.registerMesh(poleMesh, 'spindle', side < 0 ? 1 : 2, new THREE.Vector3(side * 4, 0, 0), poleMat);
+
+        // Soft non-pickable PCM glow halo around centrioles
+        const haloGeo = new THREE.SphereGeometry(0.95, 16, 12);
+        this.modelGeometries.push(haloGeo);
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: this.visualMode === 'fluorescent' ? 0x67e8f9 : 0x38bdf8,
+          transparent: true,
+          opacity: studyLight ? 0.06 : 0.10,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const halo = new THREE.Mesh(haloGeo, haloMat);
+        this.extraModelMaterials.push(haloMat);
+        poleGroup.add(halo);
+
+        // Unit Blender K-fiber bundle spanning [kinStartX .. side * poleX] (positive scale only)
+        const kinStartX = side * (0.92 + cfg.radius * 0.72 + 0.34);
+        const baseSpan = Math.max(1.0, poleX - Math.abs(kinStartX));
+        const bundleGeo = this.blenderCore!.kfiberBundle.clone();
+        this.modelGeometries.push(bundleGeo);
+        const bundleMat = new THREE.MeshPhysicalMaterial({
+          color: this.visualMode === 'fluorescent' ? 0x67e8f9 : studyLight ? 0x0284c7 : 0x38bdf8,
+          vertexColors: Boolean(bundleGeo.attributes.color),
+          ...(pbr
+            ? {
+                normalMap: pbr.kinetochoreMetalNormal,
+                normalScale: new THREE.Vector2(0.4, 0.4),
+                roughnessMap: pbr.kinetochoreMetalRoughness,
+                roughness: 0.9,
+              }
+            : { roughness: 0.34 }),
+          metalness: 0.12,
+          emissive: new THREE.Color(this.visualMode === 'fluorescent' ? 0x0891b2 : 0x0284c7),
+          emissiveIntensity: studyLight ? 0.16 : 0.36,
+          transparent: true,
+          opacity: studyLight ? 0.72 : 0.88,
+        });
+        const bundleMesh = new THREE.Mesh(bundleGeo, bundleMat);
+        bundleMesh.position.set(kinStartX, 0, 0);
+        if (side < 0) bundleMesh.rotation.y = Math.PI;
+        bundleMesh.scale.set(baseSpan, 1, 1);
+        this.spindleGroup.add(bundleMesh);
+        this.spindleFibers.push(bundleMesh);
+        this.registerMesh(bundleMesh, 'spindle', side < 0 ? 1 : 2, new THREE.Vector3(side * 5, 0, 0), bundleMat);
+        bundleMesh.userData.blenderFiber = { side, baseKinX: kinStartX, baseSpan };
+        this.spindleGroup.add(poleGroup);
+        continue;
+      }
+
+      // Pair of orthogonal centriole barrels inside PCM glow halo (procedural Three.js)
       const barrelGeo = new THREE.CylinderGeometry(0.28, 0.28, 1.05, 12);
       this.modelGeometries.push(barrelGeo);
       const barrelMat = new THREE.MeshStandardMaterial({
@@ -2223,7 +2352,6 @@ export class ChromosomeScene {
       );
 
       // Curved K-fiber microtubule bundle connecting outer kinetochore to centrosome pole
-      const cfg = MORPHOLOGY_CONFIGS[this.morphology];
       const kinStartX = side * (0.92 + cfg.radius * 0.72 + 0.34);
       const strands = 9;
       for (let i = 0; i < strands; i++) {
@@ -2955,9 +3083,18 @@ export class ChromosomeScene {
       mat.opacity = cohesinAlpha * 0.96;
     }
     for (const f of this.spindleFibers) {
-      const poleSign = (f.userData.strand as 1 | 2) === 1 ? -1 : 1;
-      f.scale.set(1 - sep * 0.52, 1, 1);
-      f.position.set(poleSign * sep * 9.0, 0, 0);
+      const bf = f.userData.blenderFiber as
+        | { side: -1 | 1; baseKinX: number; baseSpan: number }
+        | undefined;
+      if (bf) {
+        const currSpan = Math.max(0.8, bf.baseSpan - pullX);
+        f.scale.set(currSpan, 1, 1);
+        f.position.set(bf.baseKinX + bf.side * pullX, 0, 0);
+      } else {
+        const poleSign = (f.userData.strand as 1 | 2) === 1 ? -1 : 1;
+        f.scale.set(1 - sep * 0.52, 1, 1);
+        f.position.set(poleSign * sep * 9.0, 0, 0);
+      }
     }
   }
 
@@ -2998,9 +3135,22 @@ export class ChromosomeScene {
 
     // Shorten K-fibers toward pole hubs
     for (const f of this.spindleFibers) {
-      const poleSign = (f.userData.strand as 1 | 2) === 1 ? -1 : 1;
-      this.animateVector(f.scale, { x: 0.48, y: 1, z: 1 }, 1500, easeInOutCubic);
-      this.animateVector(f.position, { x: poleSign * 9.0 }, 1500, easeInOutCubic);
+      const bf = f.userData.blenderFiber as
+        | { side: -1 | 1; baseKinX: number; baseSpan: number }
+        | undefined;
+      if (bf) {
+        this.animateVector(
+          f.scale,
+          { x: Math.max(0.8, bf.baseSpan - pullX), y: 1, z: 1 },
+          1500,
+          easeInOutCubic,
+        );
+        this.animateVector(f.position, { x: bf.baseKinX + bf.side * pullX }, 1500, easeInOutCubic);
+      } else {
+        const poleSign = (f.userData.strand as 1 | 2) === 1 ? -1 : 1;
+        this.animateVector(f.scale, { x: 0.48, y: 1, z: 1 }, 1500, easeInOutCubic);
+        this.animateVector(f.position, { x: poleSign * 9.0 }, 1500, easeInOutCubic);
+      }
     }
   }
 
@@ -3031,8 +3181,15 @@ export class ChromosomeScene {
     this.animateVector(this.chromatid2Group.rotation, { x: 0, y: 0, z: 0 }, 1100);
 
     for (const r of this.records) {
+      const bf = r.mesh.userData.blenderFiber as
+        | { side: -1 | 1; baseKinX: number; baseSpan: number }
+        | undefined;
       this.animateVector(r.mesh.position, r.basePos, 1100);
-      this.animateVector(r.mesh.scale, { x: 1, y: 1, z: 1 }, 900);
+      this.animateVector(
+        r.mesh.scale,
+        bf ? { x: bf.baseSpan, y: 1, z: 1 } : { x: 1, y: 1, z: 1 },
+        900,
+      );
       if (this.cohesinMeshes.includes(r.mesh)) {
         r.mesh.visible = true;
         r.material.opacity = r.baseOpacity;

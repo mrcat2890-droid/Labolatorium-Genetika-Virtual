@@ -1,0 +1,84 @@
+{
+  "version": "3.0.0-alpha.7",
+  "blender": "5.2.3 LTS",
+  "suite": "Paket B \u2014 Mitosis Apparatus & Condensin Scaffold HD",
+  "totalRawBytes": 253600,
+  "totalGzipBytes": 104855,
+  "assets": [
+    {
+      "file": "centrosome_centriole_pair_hd.glb",
+      "bytes": 121228,
+      "tris": 2788,
+      "submeshes": [
+        "centrosome_centriole_pair"
+      ],
+      "bboxThreeMin": [
+        -0.5237,
+        -0.7467,
+        -0.6473
+      ],
+      "bboxThreeMax": [
+        0.5479,
+        0.9068,
+        1.0073
+      ],
+      "sha256": "e805ac522c75",
+      "ao": {
+        "min": 0.4419374991595682,
+        "max": 1.0
+      },
+      "key": "centrosome_centriole_pair_hd",
+      "gzipBytes": 40684
+    },
+    {
+      "file": "kfiber_microtubule_bundle_hd.glb",
+      "bytes": 77268,
+      "tris": 2368,
+      "submeshes": [
+        "kfiber_microtubule_bundle"
+      ],
+      "bboxThreeMin": [
+        -0.0277,
+        -0.8543,
+        -0.8453
+      ],
+      "bboxThreeMax": [
+        1.0394,
+        0.7443,
+        0.7995
+      ],
+      "sha256": "a01e1324408e",
+      "ao": {
+        "min": 0.4860260346254164,
+        "max": 1.0
+      },
+      "key": "kfiber_microtubule_bundle_hd",
+      "gzipBytes": 37426
+    },
+    {
+      "file": "condensin_loop_scaffold_hd.glb",
+      "bytes": 55104,
+      "tris": 1882,
+      "submeshes": [
+        "condensin_loop_scaffold"
+      ],
+      "bboxThreeMin": [
+        -0.7532,
+        -0.2401,
+        -0.9332
+      ],
+      "bboxThreeMax": [
+        0.9542,
+        0.2401,
+        0.9332
+      ],
+      "sha256": "50c8b901d9a5",
+      "ao": {
+        "min": 0.4625099184505052,
+        "max": 1.0
+      },
+      "key": "condensin_loop_scaffold_hd",
+      "gzipBytes": 26745
+    }
+  ]
+}

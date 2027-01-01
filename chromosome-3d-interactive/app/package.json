@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && node scripts/clean-assets.mjs && vite build",
     "build:blender": "blender --background --python scripts/blender/build_chromosome_core_assets.py",
     "build:blender:textures": "blender --background --python scripts/blender/generate_chromosome_textures.py",
+    "build:blender:mitosis": "blender --background --python scripts/blender/build_mitosis_scaffold_assets.py",
     "lint": "tsc --noEmit",
     "test": "tsx --test 'src/**/*.test.ts'",
     "preview": "vite preview --port 3000 --outDir .."
