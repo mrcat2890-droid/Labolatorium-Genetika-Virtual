@@ -99,6 +99,7 @@ interface ManagedMeshRecord {
 }
 
 interface TweenEntry {
+  tag?: 'camera' | 'target' | 'focus';
   update: (now: number) => boolean;
 }
 
@@ -645,7 +646,14 @@ export class ChromosomeScene {
 
   private handleControlsStart = (): void => {
     this.focusedAnchor = null;
+    this.cancelCameraTweens();
   };
+
+  private cancelCameraTweens(): void {
+    this.tweens = this.tweens.filter(
+      (tw) => tw.tag !== 'camera' && tw.tag !== 'target' && tw.tag !== 'focus',
+    );
+  }
 
   private syncCanvasDiagnostics(): void {
     const ds = this.renderer.domElement.dataset;
@@ -727,6 +735,7 @@ export class ChromosomeScene {
 
   public adjustCameraForViewport(): void {
     this.focusedAnchor = null;
+    this.cancelCameraTweens();
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     const aspect = w / h;
@@ -1190,24 +1199,46 @@ export class ChromosomeScene {
   };
 
   private focusWorldPoint(partId: ChromosomePartId, targetWorld: THREE.Vector3): void {
+    this.chromosomeGroup.updateMatrixWorld(true);
     const localOffset = this.chromosomeGroup.worldToLocal(targetWorld.clone());
-    const centerWorld = new THREE.Vector3();
-    this.chromosomeGroup.getWorldPosition(centerWorld);
-    const pose = computeOutwardFocusPose(targetWorld, centerWorld, 24);
+    const startTarget = this.controls.target.clone();
+    const startPos = this.camera.position.clone();
+    const startTime = performance.now();
     const dur = this.prefersReducedMotion() ? 120 : 620;
-    const rx = targetWorld.x - centerWorld.x;
-    const rz = targetWorld.z - centerWorld.z;
-    this.focusedAnchor = {
+    const centerWorld = new THREE.Vector3();
+
+    this.cancelCameraTweens();
+    const anchor = {
       partId,
       localOffset,
-      prevRadialAngle: Math.hypot(rx, rz) > 0.35 ? Math.atan2(rx, rz) : null,
+      prevRadialAngle: null as number | null,
       tweening: true,
     };
-    this.animateVector(this.controls.target, pose.target, dur, easeInOutCubic);
-    this.animateVector(this.camera.position, pose.position, dur, easeInOutCubic, () => {
-      if (this.focusedAnchor && this.focusedAnchor.partId === partId) {
-        this.focusedAnchor.tweening = false;
-      }
+    this.focusedAnchor = anchor;
+
+    // Live-tracking tween: follows rotation & thermal drift throughout the zoom so
+    // the camera lands squarely on the part with zero snap/shift when tracking begins.
+    this.tweens.push({
+      tag: 'focus',
+      update: (now) => {
+        if (this.focusedAnchor !== anchor) return true;
+        const p = Math.min((now - startTime) / dur, 1);
+        const e = easeInOutCubic(p);
+        this.chromosomeGroup.updateMatrixWorld(true);
+        this.tempFocusWorld.copy(anchor.localOffset).applyMatrix4(this.chromosomeGroup.matrixWorld);
+        this.chromosomeGroup.getWorldPosition(centerWorld);
+        const livePose = computeOutwardFocusPose(this.tempFocusWorld, centerWorld, 24);
+        this.controls.target.lerpVectors(startTarget, livePose.target, e);
+        this.camera.position.lerpVectors(startPos, livePose.position, e);
+        if (p >= 1) {
+          const rx = this.tempFocusWorld.x - centerWorld.x;
+          const rz = this.tempFocusWorld.z - centerWorld.z;
+          anchor.prevRadialAngle = Math.hypot(rx, rz) > 0.35 ? Math.atan2(rx, rz) : null;
+          anchor.tweening = false;
+          return true;
+        }
+        return false;
+      },
     });
   }
 
@@ -1276,6 +1307,7 @@ export class ChromosomeScene {
     durationMs: number,
     easing: (t: number) => number = easeInOutCubic,
     onDone?: () => void,
+    tag?: 'camera' | 'target' | 'focus',
   ): void {
     const startX = target.x;
     const startY = target.y;
@@ -1285,7 +1317,12 @@ export class ChromosomeScene {
     const destZ = dest.z ?? startZ;
     const start = performance.now();
 
+    if (tag) {
+      this.tweens = this.tweens.filter((tw) => tw.tag !== tag);
+    }
+
     this.tweens.push({
+      tag,
       update: (now) => {
         const p = Math.min((now - start) / durationMs, 1);
         const e = easing(p);
@@ -2725,13 +2762,7 @@ export class ChromosomeScene {
       if (targetRec) {
         const wp = new THREE.Vector3();
         targetRec.mesh.getWorldPosition(wp);
-        this.animateVector(this.controls.target, wp, 600, easeInOutCubic);
-        this.animateVector(
-          this.camera.position,
-          wp.clone().add(new THREE.Vector3(0, 1.2, 24)),
-          600,
-          easeInOutCubic,
-        );
+        this.focusWorldPoint('bands', wp);
       }
     }
   }
@@ -2746,13 +2777,7 @@ export class ChromosomeScene {
     this.cycleIndexByPart[partId] = idx + 1;
     const wp = new THREE.Vector3();
     matches[idx].mesh.getWorldPosition(wp);
-    this.animateVector(this.controls.target, wp, 580, easeInOutCubic);
-    this.animateVector(
-      this.camera.position,
-      wp.clone().add(new THREE.Vector3(0, 1.2, 24)),
-      580,
-      easeInOutCubic,
-    );
+    this.focusWorldPoint(partId, wp);
   }
 
   public setCameraControlMode(mode: CameraControlMode): void {
@@ -2765,12 +2790,13 @@ export class ChromosomeScene {
 
   public setCameraPreset(preset: CameraViewPreset): void {
     this.focusedAnchor = null;
+    this.cancelCameraTweens();
     const cfg = MORPHOLOGY_CONFIGS[this.morphology];
     const centerY = (this.getEffectivePLength() - this.getEffectiveQLength()) / 2;
     const dist = Math.max(48, Math.max(cfg.pLength, cfg.qLength) * 2.5);
     const pose = computePresetCameraPose(preset, dist, centerY);
-    this.animateVector(this.controls.target, pose.target, 600, easeInOutCubic);
-    this.animateVector(this.camera.position, pose.position, 600, easeInOutCubic);
+    this.animateVector(this.controls.target, pose.target, 600, easeInOutCubic, undefined, 'target');
+    this.animateVector(this.camera.position, pose.position, 600, easeInOutCubic, undefined, 'camera');
   }
 
   public stepCamera(action: CameraStepAction): void {
@@ -2778,6 +2804,8 @@ export class ChromosomeScene {
       this.adjustCameraForViewport();
       return;
     }
+    this.focusedAnchor = null;
+    this.cancelCameraTweens();
     const centerY = this.customPdb
       ? 0
       : (this.getEffectivePLength() - this.getEffectiveQLength()) / 2;
@@ -2790,8 +2818,8 @@ export class ChromosomeScene {
       centerY,
     );
     if (pose) {
-      this.animateVector(this.camera.position, pose.position, 280, easeInOutCubic);
-      this.animateVector(this.controls.target, pose.target, 280, easeInOutCubic);
+      this.animateVector(this.camera.position, pose.position, 280, easeInOutCubic, undefined, 'camera');
+      this.animateVector(this.controls.target, pose.target, 280, easeInOutCubic, undefined, 'target');
     }
   }
 
@@ -3220,7 +3248,14 @@ export class ChromosomeScene {
       const fa = this.focusedAnchor;
       this.chromosomeGroup.updateMatrixWorld(true);
       this.tempFocusWorld.copy(fa.localOffset).applyMatrix4(this.chromosomeGroup.matrixWorld);
-      this.controls.target.lerp(this.tempFocusWorld, 0.2);
+      // Translate target AND camera rigidly together so zero slip occurs on drift/anaphase
+      const dx = this.tempFocusWorld.x - this.controls.target.x;
+      const dy = this.tempFocusWorld.y - this.controls.target.y;
+      const dz = this.tempFocusWorld.z - this.controls.target.z;
+      this.controls.target.copy(this.tempFocusWorld);
+      this.camera.position.x += dx;
+      this.camera.position.y += dy;
+      this.camera.position.z += dz;
 
       const rx = this.tempFocusWorld.x - this.chromosomeGroup.position.x;
       const rz = this.tempFocusWorld.z - this.chromosomeGroup.position.z;
@@ -3230,10 +3265,14 @@ export class ChromosomeScene {
           let dAngle = currAngle - fa.prevRadialAngle;
           if (dAngle > Math.PI) dAngle -= Math.PI * 2;
           if (dAngle < -Math.PI) dAngle += Math.PI * 2;
-          const off = this.camera.position.clone().sub(this.controls.target);
-          const sph = new THREE.Spherical().setFromVector3(off);
-          sph.theta += dAngle;
-          this.camera.position.copy(this.controls.target).add(new THREE.Vector3().setFromSpherical(sph));
+          if (Math.abs(dAngle) < 0.25) {
+            const off = this.camera.position.clone().sub(this.controls.target);
+            const sph = new THREE.Spherical().setFromVector3(off);
+            sph.theta += dAngle;
+            this.camera.position
+              .copy(this.controls.target)
+              .add(new THREE.Vector3().setFromSpherical(sph));
+          }
         }
         fa.prevRadialAngle = currAngle;
       }
