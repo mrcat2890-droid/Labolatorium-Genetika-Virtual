@@ -1,5 +1,17 @@
 # CHANGELOG — `KROMO-LAB 3D` (`chromosome-3d-interactive`)
 
+## `v3.0.0` (2027-01-01) — Rilis Produksi Dual-Pipeline `Blender 5.2.3 LTS` (`Paket A + B + C + D`)
+- **Fase B5 (Final Audit & Rilis):**
+  - Cache `public/sw.js` naik ke **`chromosome-3d-v3.0.0`** (seluruh `models/lab/` dan `textures/lab/` tetap di luar `CORE_ASSETS`, sehingga Mode Belajar **`+0 KB`**; diverifikasi oleh `pwaAndRelease.test.ts`).
+  - Audit total aset lab **`A + B + C + D`**: **`9` GLB (`330.1 KB` gz) + `1` HDR + `6` PBR (`328.2 KB` gz) = `658.3 KB` gz** (`1.311,7 KB` raw; `570.5 KB` gz di bawah batas **`≤ 1.228,8 KB` gz**).
+  - Poles kecil: teks fase `AnaphaseCurveChart` selalu sinkron dengan tombol animasi `Pisahkan Kromatid (Anafase)`, dan *offset* label `Telomer`/`Satelit NOR` pada kromosom akrosentris diperlebar agar bebas menyinggung tudung.
+  - Penambahan `"build:blender:all"` di `package.json` serta pembaruan `README.md`, `CHANGELOG.md`, dan `BLENDER_UPGRADE_PLAN.md`.
+- **Fase B4 (`v3.0.0-alpha.8`, `Paket D`):** `nucleosome_core_11nm_schematic.glb` (`84.9 KB` gz, 11 submesh, ref. `PDB:1AOI`), pratinjau *on-demand drag 360°* (`1` `WebGLRenderer` via `setScissor` + *2D blit*) dengan warna dinamis `Okabe-Ito` dan *disclaimer* ilmiah jujur.
+- **Fase B3 (`v3.0.0-alpha.7`, `Paket B`):** `centrosome_centriole_pair_hd.glb`, `kfiber_microtubule_bundle_hd.glb` (pemendekan anafase dinamis), dan `condensin_loop_scaffold_hd.glb` (`102.4 KB` gz) + perbaikan merge `mesh.userData` pada `registerMesh()`.
+- **Polish Scrollbar (`d77c370`):** `overflow-hidden rounded-2xl` + header/tab tersemat + `.thin-scroll` kapsul gradien bertema & `.no-scrollbar` di *quick-strip* mobile.
+- **Fase B2 (`v3.0.0-alpha.6`, `Paket C`):** `karyo_lab_studio.hdr` (`HDRLoader` + `PMREMGenerator`) + 6 peta PBR seamless (`328.2 KB` gz) dengan swap `RoomEnvironment ↔ HDR` dan `dataset.envSource`.
+- **Perbaikan Geometri & Raycast (`f1e4d7d`, `36b03ab`):** pembaruan `computeBoundingBox()` + basis *right-handed* `(B, T, N)` pada `deformArmAlongCurve()` dan *winding* CCW keluar pada `createOrganicArmGeometry()` (lengan `p`/`q` kembali solid dan responsif diklik di seluruh mode); *live-tracking focus tween* menghilangkan pergeseran kamera pasca-zoom.
+
 ## `v3.0.0-alpha.5` (2027-01-01) — Final Non-VR Micro-Parity P7 (100% `dna-3d-interactive`)
 - **HDR Composer & Tier Profil (`deviceProfile.ts`, `ChromosomeScene.ts`):** `WebGLRenderTarget` `HalfFloatType` + `RGBAFormat` + `msaaSamples` (`4` pada tier `high`), `bloomResolutionScale` (`0.75 / 0.5 / 0.35`), gating `allowBloom`/`allowDof` per tier (otomatis mati di `low`), rekonstruksi composer saat ganti kualitas, serta `disposePostProcessing()` eksplisit pada `bloomPass`, `bokehPass`, `outputPass`, `composer`, dan `composerRT`.
 - **Guard Performa & iPadOS (`deviceProfile.ts`, `ChromosomeScene.ts`):** adaptive DPR dilewati pada software WebGL (`!softwareGl`), deteksi iPadOS (`MacIntel + maxTouchPoints > 1`) & UA tablet/mobile, `prefersReducedMotion()` bersama, serta sinkronisasi `scene.environmentIntensity` langsung pada `scene` & `compareScene`.

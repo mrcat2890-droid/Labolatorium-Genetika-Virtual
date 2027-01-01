@@ -109,10 +109,10 @@ Sebelum pemodelan, seluruh proporsi & struktur diselaraskan dengan **`ISCN 2020`
 - [x] Verifikasi request on-demand (`0` saat load awal Lab, `16/16` setelah klik), rotasi drag, `Okabe-Ito`, & `0/0/0`.
 
 ### Fase B5 — Audit Budget, `sw.js v3.0.0`, Audit 6 Viewport & Rilis
-- [ ] Audit ukuran total raw & gzip di `public/models/lab/` + `public/textures/lab/` terhadap target budget.
-- [ ] Naikkan versi cache `public/sw.js` ke **`chromosome-3d-v3.0.0`** (aset lab tetap di luar `CORE_ASSETS`).
-- [ ] Jalankan `npm run lint`, `npm test`, `npm run build`, serta audit Chrome DevTools **`0/0/0`** di seluruh **6 rasio layar** (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`).
-- [ ] Perbarui `package.json`, `README.md`, dan `CHANGELOG.md` ke **`v3.0.0`**.
+- [x] Audit ukuran total raw & gzip di `public/models/lab/` + `public/textures/lab/` terhadap target budget (`1.311,7 KB` raw / **`658.3 KB` gz** = **53.6%** dari batas `1.228,8 KB` gz).
+- [x] Naikkan versi cache `public/sw.js` ke **`chromosome-3d-v3.0.0`** (aset lab tetap di luar `CORE_ASSETS`, diuji di `pwaAndRelease.test.ts`).
+- [x] Jalankan `npm run lint`, `npm test` (**32/32 lulus**), `npm run build` (`index-gOElGTlh.js`), serta audit Chrome DevTools **`0/0/0`** di seluruh **6 rasio layar** (`1440×900`, `1280×720`, `820×1180`, `390×844`, `360×640`, `844×390`).
+- [x] Perbarui `package.json`, `README.md`, dan `CHANGELOG.md` ke **`v3.0.0`**.
 
 ---
 

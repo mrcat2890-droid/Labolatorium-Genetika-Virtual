@@ -1475,9 +1475,9 @@ export class ChromosomeScene {
       centromere: new THREE.Vector3(4.2, 0.8, 0.8),
       kinetochore: new THREE.Vector3(-5.0, -0.6, 0.35),
       telomere: showSat
-        ? new THREE.Vector3(4.4, -effQ, 0)
-        : new THREE.Vector3(-4.2, effP + 0.9, 0),
-      satellite: showSat ? new THREE.Vector3(-4.8, effP + cfg.satelliteOffset, 0) : undefined,
+        ? new THREE.Vector3(5.4, -effQ - 0.15, 0)
+        : new THREE.Vector3(-4.4, effP + 0.9, 0),
+      satellite: showSat ? new THREE.Vector3(-5.8, effP + cfg.satelliteOffset, 0) : undefined,
     };
 
     this.spindleGroup.visible = this.spindleVisible;

@@ -1,7 +1,7 @@
 {
   "name": "chromosome-3d-interactive",
   "private": true,
-  "version": "3.0.0-alpha.5",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
@@ -10,6 +10,7 @@
     "build:blender:textures": "blender --background --python scripts/blender/generate_chromosome_textures.py",
     "build:blender:mitosis": "blender --background --python scripts/blender/build_mitosis_scaffold_assets.py",
     "build:blender:nucleosome": "blender --background --python scripts/blender/build_nucleosome_schematic.py",
+    "build:blender:all": "npm run build:blender && npm run build:blender:textures && npm run build:blender:mitosis && npm run build:blender:nucleosome",
     "lint": "tsc --noEmit",
     "test": "tsx --test 'src/**/*.test.ts'",
     "preview": "vite preview --port 3000 --outDir .."

@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const appRoot = path.resolve(import.meta.dirname, '..', '..');
 
-test('PWA assets and package version are aligned at v2.0.0', () => {
+test('PWA assets and package version are aligned at v3.0.0', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8'));
   const manifest = JSON.parse(
     fs.readFileSync(path.join(appRoot, 'public', 'manifest.webmanifest'), 'utf8'),
@@ -13,11 +13,12 @@ test('PWA assets and package version are aligned at v2.0.0', () => {
   const sw = fs.readFileSync(path.join(appRoot, 'public', 'sw.js'), 'utf8');
   const icon = fs.readFileSync(path.join(appRoot, 'public', 'icon.svg'), 'utf8');
 
-  assert.equal(pkg.version, '3.0.0-alpha.5');
+  assert.equal(pkg.version, '3.0.0');
   assert.equal(manifest.start_url, './');
   assert.equal(manifest.scope, './');
   assert.ok(sw.includes(`chromosome-3d-v${pkg.version}`));
   assert.ok(!sw.includes('models/lab'), 'Lab models must stay outside CORE_ASSETS');
+  assert.ok(!sw.includes('textures/lab'), 'Lab HDR/PBR textures must stay outside CORE_ASSETS');
   assert.ok(icon.includes('<svg'));
 });
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { buildAnaphaseCurve, type AnaphaseCurvePoint } from '../../science/anaphasePhysics';
 
 interface AnaphaseCurveChartProps {
@@ -38,7 +38,6 @@ export const AnaphaseCurveChart: React.FC<AnaphaseCurveChartProps> = ({
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingRef = useRef(false);
-  const [selectedPhase, setSelectedPhase] = useState<AnaphaseCurvePoint['phase'] | null>(null);
 
   const chart = useMemo(() => {
     const pts = buildAnaphaseCurve(48);
@@ -72,7 +71,7 @@ export const AnaphaseCurveChart: React.FC<AnaphaseCurveChartProps> = ({
   const clamped = Math.max(0, Math.min(1, progress));
   const nearestIdx = Math.min(chart.pts.length - 1, Math.round(clamped * (chart.pts.length - 1)));
   const nearest = chart.pts[nearestIdx];
-  const activeStep = PHASE_STEPS.find((s) => s.key === (selectedPhase ?? nearest.phase)) ?? PHASE_STEPS[0];
+  const activeStep = PHASE_STEPS.find((s) => s.key === nearest.phase) ?? PHASE_STEPS[0];
 
   const handlePointer = (clientX: number) => {
     const svg = svgRef.current;
@@ -80,7 +79,6 @@ export const AnaphaseCurveChart: React.FC<AnaphaseCurveChartProps> = ({
     const rect = svg.getBoundingClientRect();
     const x = ((clientX - rect.left) / Math.max(1, rect.width)) * SVG_W;
     const t = Math.max(0, Math.min(1, (x - PAD_L) / PLOT_W));
-    setSelectedPhase(null);
     onChangeProgress(t);
   };
 
@@ -196,10 +194,7 @@ export const AnaphaseCurveChart: React.FC<AnaphaseCurveChartProps> = ({
             <button
               key={st.key}
               type="button"
-              onClick={() => {
-                setSelectedPhase(st.key);
-                onChangeProgress(st.targetT);
-              }}
+              onClick={() => onChangeProgress(st.targetT)}
               className={`py-1 rounded-md text-[9.5px] font-bold cursor-pointer transition-colors ${
                 isCurr ? 'bg-sky-600 text-white' : 'bg-slate-800/70 text-slate-300 hover:bg-slate-700/80'
               }`}
