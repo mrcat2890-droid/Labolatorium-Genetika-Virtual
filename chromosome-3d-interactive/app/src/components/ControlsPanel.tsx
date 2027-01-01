@@ -72,6 +72,7 @@ interface ControlsPanelProps {
   onCapturePng: (scale: 1 | 2) => string | null;
   onExportGlb: (filename: string) => Promise<void>;
   onExportStl: (filename: string) => void;
+  onNotify?: (msg: string) => void;
   onClose: () => void;
   onSelectVisualMode: (mode: VisualModeId) => void;
   onSelectMorphology: (morph: MorphologyId) => void;
@@ -272,6 +273,7 @@ export const ControlsPanel: React.FC<ControlsPanelProps> = (props) => {
           onExportGlb={props.onExportGlb}
           onExportStl={props.onExportStl}
           onCopyShareLink={props.isTeacherMode ? props.onCopyShareLink : undefined}
+          onNotify={props.onNotify}
         />
       )}
     </aside>

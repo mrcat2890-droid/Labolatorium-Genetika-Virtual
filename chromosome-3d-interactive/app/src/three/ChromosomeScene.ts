@@ -315,8 +315,10 @@ export class ChromosomeScene {
 
   // Post-Processing Studio (Bloom, DoF, Env Reflection) — active in Mode Lab only
   private composer: EffectComposer | null = null;
+  private composerRT: THREE.WebGLRenderTarget | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private bokehPass: BokehPass | null = null;
+  private outputPass: OutputPass | null = null;
   private bloomEnabled = false;
   private bloomStrength = 0.36;
   private bloomThreshold = 0.72;
@@ -381,38 +383,14 @@ export class ChromosomeScene {
     this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
 
-    // Optional Post-Processing Studio (Bloom + DoF + OutputPass)
-    try {
-      const composer = new EffectComposer(this.renderer);
-      const renderPass = new RenderPass(this.scene, this.camera);
-      const bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(w, h),
-        this.bloomStrength,
-        0.5,
-        this.bloomThreshold,
-      );
-      bloomPass.enabled = false;
-      const bokehPass = new BokehPass(this.scene, this.camera, {
-        focus: 52,
-        aperture: this.dofAperture,
-        maxblur: 0.006,
-      });
-      bokehPass.enabled = false;
-      const outputPass = new OutputPass();
-      composer.addPass(renderPass);
-      composer.addPass(bloomPass);
-      composer.addPass(bokehPass);
-      composer.addPass(outputPass);
-      this.composer = composer;
-      this.bloomPass = bloomPass;
-      this.bokehPass = bokehPass;
-    } catch {
-      this.composer = null;
-    }
+    // Optional Post-Processing Studio (HalfFloatType HDR + MSAA + tier-scaled Bloom/DoF)
+    this.setupPostProcessing(w, h);
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = this.envReflectionIntensity;
+    this.compareScene.environmentIntensity = this.envReflectionIntensity;
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -794,6 +772,68 @@ export class ChromosomeScene {
     this.controls.update();
   }
 
+  private setupPostProcessing(w: number, h: number): void {
+    this.disposePostProcessing();
+    const profile = QUALITY_PROFILES[this.effectiveTier];
+    if (!profile.allowBloom && !profile.allowDof) {
+      return;
+    }
+    try {
+      this.composerRT = new THREE.WebGLRenderTarget(w, h, {
+        type: THREE.HalfFloatType,
+        format: THREE.RGBAFormat,
+        samples: profile.msaaSamples,
+      });
+      const composer = new EffectComposer(this.renderer, this.composerRT);
+      composer.addPass(new RenderPass(this.scene, this.camera));
+
+      if (profile.allowBloom) {
+        const bw = Math.max(1, Math.floor(w * profile.bloomResolutionScale));
+        const bh = Math.max(1, Math.floor(h * profile.bloomResolutionScale));
+        const bloomPass = new UnrealBloomPass(
+          new THREE.Vector2(bw, bh),
+          this.bloomStrength,
+          0.42,
+          this.bloomThreshold,
+        );
+        bloomPass.enabled = this.bloomEnabled && this.experienceMode === 'lab';
+        composer.addPass(bloomPass);
+        this.bloomPass = bloomPass;
+      }
+
+      if (profile.allowDof) {
+        const bokehPass = new BokehPass(this.scene, this.camera, {
+          focus: this.smoothedFocusDist,
+          aperture: this.dofAperture,
+          maxblur: 0.0022,
+        });
+        bokehPass.enabled = this.dofEnabled && this.experienceMode === 'lab';
+        composer.addPass(bokehPass);
+        this.bokehPass = bokehPass;
+      }
+
+      const outputPass = new OutputPass();
+      composer.addPass(outputPass);
+      this.outputPass = outputPass;
+      this.composer = composer;
+    } catch {
+      this.disposePostProcessing();
+    }
+  }
+
+  private disposePostProcessing(): void {
+    this.bloomPass?.dispose();
+    this.bokehPass?.dispose();
+    this.outputPass?.dispose();
+    this.composer?.dispose();
+    this.composerRT?.dispose();
+    this.bloomPass = null;
+    this.bokehPass = null;
+    this.outputPass = null;
+    this.composer = null;
+    this.composerRT = null;
+  }
+
   private handleResize = (): void => {
     if (this.disposed) return;
     const w = Math.max(1, this.container.clientWidth);
@@ -804,7 +844,13 @@ export class ChromosomeScene {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.composer?.setSize(w, h);
-    this.bloomPass?.resolution.set(w, h);
+    if (this.bloomPass) {
+      const scale = QUALITY_PROFILES[this.effectiveTier].bloomResolutionScale;
+      this.bloomPass.resolution.set(
+        Math.max(1, Math.floor(w * scale)),
+        Math.max(1, Math.floor(h * scale)),
+      );
+    }
   };
 
   private applyCameraViewOffset(w: number, h: number): void {
@@ -830,6 +876,9 @@ export class ChromosomeScene {
     this.currentDpr = Math.min(window.devicePixelRatio || 1, profile.maxDpr);
     this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.shadowMap.enabled = profile.shadows;
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.setupPostProcessing(w, h);
     this.syncPipeline();
     this.rebuildModel();
   }
@@ -2760,14 +2809,17 @@ export class ChromosomeScene {
     this.dofEnabled = opts.dofEnabled;
     this.dofAperture = opts.dofAperture;
     this.envReflectionIntensity = opts.envReflectionIntensity;
+    this.scene.environmentIntensity = opts.envReflectionIntensity;
+    this.compareScene.environmentIntensity = opts.envReflectionIntensity;
 
+    const profile = QUALITY_PROFILES[this.effectiveTier];
     if (this.bloomPass) {
-      this.bloomPass.enabled = opts.bloomEnabled && this.experienceMode === 'lab';
+      this.bloomPass.enabled = opts.bloomEnabled && profile.allowBloom && this.experienceMode === 'lab';
       this.bloomPass.strength = opts.bloomStrength;
       this.bloomPass.threshold = opts.bloomThreshold;
     }
     if (this.bokehPass) {
-      this.bokehPass.enabled = opts.dofEnabled && this.experienceMode === 'lab';
+      this.bokehPass.enabled = opts.dofEnabled && profile.allowDof && this.experienceMode === 'lab';
       const u = this.bokehPass.uniforms as Record<string, { value: number }>;
       if (u.aperture) u.aperture.value = opts.dofAperture;
     }
@@ -3289,8 +3341,8 @@ export class ChromosomeScene {
         deviceFormFactor: this.autoDevice.formFactor,
       });
 
-      // Hysteresis-buffered adaptive DPR scaling (avoids flicker on momentary dips)
-      if (this.qualitySetting === 'auto') {
+      // Hysteresis-buffered adaptive DPR scaling (skipped on software WebGL to avoid thrashing)
+      if (this.qualitySetting === 'auto' && !this.autoDevice.softwareGl) {
         const profile = QUALITY_PROFILES[this.effectiveTier];
         if (fps < 30 && this.currentDpr > profile.minDpr) {
           this.lowFpsAccumSec += 1.0;
@@ -3355,7 +3407,7 @@ export class ChromosomeScene {
     this.clearCompareResources();
     this.microBumpMap.dispose();
     this.microRoughnessMap.dispose();
-    this.composer?.dispose();
+    this.disposePostProcessing();
     this.envRT.dispose();
     this.pmrem.dispose();
     this.controls.dispose();

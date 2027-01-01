@@ -176,10 +176,25 @@ export function App() {
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [isZenMode, setIsZenMode] = useState(false);
   const [mobileSheetFraction, setMobileSheetFraction] = useState(0);
+  const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 2500);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
+    }, 2500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
 
   // Push post-processing settings whenever updated
@@ -312,9 +327,9 @@ export function App() {
 
   useEffect(() => {
     const sync = () => {
-      const wide = window.innerWidth >= 1024;
-      setControlsOpen(wide);
-      setInspectorOpen(wide);
+      const w = window.innerWidth;
+      setControlsOpen(w >= 1024);
+      setInspectorOpen(w > 1180);
     };
     sync();
     window.addEventListener('resize', sync);
@@ -387,7 +402,16 @@ export function App() {
       engine.setBottomSheetFraction(0);
       engine.setAnnotationInsets({ left: 390, right: selectedPart ? 380 : 90 });
     } else {
-      engine.setViewOffset(0, 0);
+      // Asymmetric single-panel offset (mirrors DNA 3D sideOffsetDir: -1 / 0 / +1)
+      const sideDir =
+        controlsOpen && !inspectorOpen
+          ? 1
+          : !controlsOpen && inspectorOpen
+            ? -1
+            : 0;
+      const w = window.innerWidth || 1280;
+      const shiftPx = sideDir === 0 ? 0 : -sideDir * Math.round(w <= 1180 ? w * 0.14 : 130);
+      engine.setViewOffset(shiftPx, 0);
       engine.setBottomSheetFraction(0);
       engine.setAnnotationInsets({
         left: controlsOpen ? 390 : 90,
@@ -743,7 +767,7 @@ export function App() {
 
   return (
     <div
-      className={`app-shell ${isStudy ? 'theme-study' : 'theme-lab'}`}
+      className={`app-shell ${isStudy ? 'theme-study' : 'theme-lab'} ${colorblindMode ? 'is-colorblind' : ''} ${isPresentationMode ? 'is-presentation' : ''}`}
       data-glass={isStudy ? glassTier : undefined}
     >
       <ChromosomeCanvas
@@ -843,6 +867,8 @@ export function App() {
             })
           }
           onResetCamera={() => sceneRef.current?.adjustCameraForViewport()}
+          isTeacherMode={isTeacherMode}
+          onCopyShareLink={handleCopyShareLink}
           onSwitchToLab={() => handleSwitchMode('lab')}
         />
       )}
@@ -951,6 +977,7 @@ export function App() {
           onCapturePng={(scale) => sceneRef.current?.captureSnapshotPng(scale) ?? null}
           onExportGlb={(name) => sceneRef.current?.exportGlb(name) ?? Promise.resolve()}
           onExportStl={(name) => sceneRef.current?.exportStl(name)}
+          onNotify={showToast}
         />
       )}
 
@@ -981,12 +1008,18 @@ export function App() {
             onSwitchMode={handleSwitchMode}
             onOpenTutorial={() => setTutorialOpen(true)}
             onToggleControls={() => {
-              setControlsOpen((v) => !v);
-              if (window.innerWidth < 1024) setInspectorOpen(false);
+              setControlsOpen((v) => {
+                const next = !v;
+                if (next && window.innerWidth <= 1180) setInspectorOpen(false);
+                return next;
+              });
             }}
             onToggleInspector={() => {
-              setInspectorOpen((v) => !v);
-              if (window.innerWidth < 1024) setControlsOpen(false);
+              setInspectorOpen((v) => {
+                const next = !v;
+                if (next && window.innerWidth <= 1180) setControlsOpen(false);
+                return next;
+              });
             }}
           />
 
@@ -1078,6 +1111,7 @@ export function App() {
                 onCapturePng={(scale) => sceneRef.current?.captureSnapshotPng(scale) ?? null}
                 onExportGlb={(name) => sceneRef.current?.exportGlb(name) ?? Promise.resolve()}
                 onExportStl={(name) => sceneRef.current?.exportStl(name)}
+                onNotify={showToast}
                 onClose={() => setControlsOpen(false)}
                 onSelectVisualMode={handleVisualMode}
                 onSelectMorphology={handleMorphology}
@@ -1159,12 +1193,19 @@ export function App() {
       {gateOpen && (
         <ModeSelectModal
           selectedMode={experienceMode}
+          isTeacherMode={isTeacherMode}
           onPreviewMode={handlePreviewMode}
           onEnterMode={handleEnterMode}
-          onOpenTeacherMode={() => {
-            setIsTeacherMode(true);
-            handleEnterMode('learn');
-            showToast('Mode Guru aktif (Salin Link Kelas & Presentasi)');
+          onToggleTeacherMode={() => {
+            setIsTeacherMode((prev) => {
+              const next = !prev;
+              showToast(
+                next
+                  ? 'Akses Guru aktif (Salin Link Kelas & Presentasi)'
+                  : 'Akses Guru dinonaktifkan',
+              );
+              return next;
+            });
           }}
         />
       )}

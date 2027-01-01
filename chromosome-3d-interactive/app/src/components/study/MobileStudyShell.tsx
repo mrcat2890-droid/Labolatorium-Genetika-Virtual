@@ -61,6 +61,8 @@ interface MobileStudyShellProps {
   onResetAssembly?: () => void;
   onToggleAutoRotate?: () => void;
   onResetCamera?: () => void;
+  isTeacherMode?: boolean;
+  onCopyShareLink?: () => void;
   onSwitchToLab: () => void;
 }
 
@@ -127,6 +129,16 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
           </div>
 
           <div className="flex items-center gap-1 pointer-events-auto shrink-0">
+            {props.isTeacherMode && props.onCopyShareLink && (
+              <button
+                type="button"
+                onClick={props.onCopyShareLink}
+                className="rounded-xl px-2 py-1.5 text-[10px] font-bold bg-amber-500/90 text-slate-950 cursor-pointer"
+                title="Salin Link Kelas (tanpa guru=1)"
+              >
+                Link
+              </button>
+            )}
             <button
               type="button"
               onClick={props.onSwitchToLab}

@@ -19,7 +19,7 @@ export const InteractionHint: React.FC<InteractionHintProps> = ({
 }) => {
   if (!visible) return null;
   return (
-    <footer className="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 hidden lg:block pointer-events-auto">
+    <footer className="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 hidden xl:block pointer-events-auto">
       <div className="hud-surface-subtle rounded-full px-3 py-1 text-[10.5px] hud-muted flex items-center gap-1.5 whitespace-nowrap">
         <div className="inline-flex items-center gap-0.5 rounded-full hud-card p-0.5">
           <button

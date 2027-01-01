@@ -24,6 +24,7 @@ interface ExportTabProps {
   onExportGlb: (filename: string) => Promise<void>;
   onExportStl: (filename: string) => void;
   onCopyShareLink?: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 /**
@@ -40,12 +41,14 @@ export const ExportTab: React.FC<ExportTabProps> = ({
   onExportGlb,
   onExportStl,
   onCopyShareLink,
+  onNotify,
 }) => {
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const notify = (msg: string) => {
     setStatus(msg);
+    onNotify?.(msg);
     setTimeout(() => setStatus(null), 2600);
   };
 

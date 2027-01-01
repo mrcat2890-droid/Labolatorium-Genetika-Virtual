@@ -1,5 +1,10 @@
 # CHANGELOG — `KROMO-LAB 3D` (`chromosome-3d-interactive`)
 
+## `v3.0.0-alpha.5` (2027-01-01) — Final Non-VR Micro-Parity P7 (100% `dna-3d-interactive`)
+- **HDR Composer & Tier Profil (`deviceProfile.ts`, `ChromosomeScene.ts`):** `WebGLRenderTarget` `HalfFloatType` + `RGBAFormat` + `msaaSamples` (`4` pada tier `high`), `bloomResolutionScale` (`0.75 / 0.5 / 0.35`), gating `allowBloom`/`allowDof` per tier (otomatis mati di `low`), rekonstruksi composer saat ganti kualitas, serta `disposePostProcessing()` eksplisit pada `bloomPass`, `bokehPass`, `outputPass`, `composer`, dan `composerRT`.
+- **Guard Performa & iPadOS (`deviceProfile.ts`, `ChromosomeScene.ts`):** adaptive DPR dilewati pada software WebGL (`!softwareGl`), deteksi iPadOS (`MacIntel + maxTouchPoints > 1`) & UA tablet/mobile, `prefersReducedMotion()` bersama, serta sinkronisasi `scene.environmentIntensity` langsung pada `scene` & `compareScene`.
+- **Layout Single-Panel, Guru & Toast (`App.tsx`, `ModeSelectModal.tsx`, `MobileStudyShell.tsx`, `ExportTab.tsx`, `ControlsPanel.tsx`, `MobileShell.tsx`):** `sideOffsetDir` asimetris Mode Lab (`-1 / 0 / +1`) + auto-tutup panel seberang pada `≤ 1180px`, `toastTimerRef` antitumpuk, tombol **`Link`** Guru di header HP Mode Belajar, toggle status **`Akses Guru Aktif (Nonaktifkan)`** di `ModeSelectModal`, kelas CSS root `.is-colorblind` / `.is-presentation`, serta toast global `onNotify` untuk seluruh ekspor studio. Cache `sw.js` naik ke `chromosome-3d-v3.0.0-alpha.5`.
+
 ## `v3.0.0-alpha.4` (2026-12-30) — Deep 1:1 Parity Complete (Sub-Fase P5–P6)
 - **Presisi Engine, Snapshot, Exporter & Split View (`ChromosomeScene.ts`, `exporters.ts`, `measurementTool.ts`, `App.tsx`):**
   - `captureSnapshotPng()` merender via `composer.render()` saat Bloom/DoF aktif serta membersihkan & memulihkan `viewOffset` sementara.

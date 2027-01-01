@@ -4,9 +4,11 @@ import type { ExperienceMode } from '../types/chromosome';
 
 interface ModeSelectModalProps {
   selectedMode: ExperienceMode;
+  isTeacherMode?: boolean;
   onPreviewMode: (mode: ExperienceMode) => void;
   onEnterMode: (mode: ExperienceMode) => void;
   onOpenTeacherMode?: () => void;
+  onToggleTeacherMode?: () => void;
 }
 
 /**
@@ -15,9 +17,11 @@ interface ModeSelectModalProps {
  */
 export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
   selectedMode,
+  isTeacherMode = false,
   onPreviewMode,
   onEnterMode,
   onOpenTeacherMode,
+  onToggleTeacherMode,
 }) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -135,15 +139,19 @@ export const ModeSelectModal: React.FC<ModeSelectModalProps> = ({
             >
               ← Beranda GEN-OS
             </a>
-            {onOpenTeacherMode && (
+            {(onToggleTeacherMode || onOpenTeacherMode) && (
               <>
                 <span className="opacity-40" aria-hidden="true">·</span>
                 <button
                   type="button"
-                  onClick={onOpenTeacherMode}
-                  className="opacity-70 hover:opacity-100 underline underline-offset-2 cursor-pointer"
+                  onClick={onToggleTeacherMode ?? onOpenTeacherMode}
+                  className={`underline underline-offset-2 cursor-pointer ${
+                    isTeacherMode ? 'text-amber-400 opacity-100 font-bold' : 'opacity-70 hover:opacity-100'
+                  }`}
                 >
-                  Akses Guru (Link &amp; Presentasi)
+                  {isTeacherMode
+                    ? 'Akses Guru Aktif (Nonaktifkan)'
+                    : 'Akses Guru (Link & Presentasi)'}
                 </button>
               </>
             )}

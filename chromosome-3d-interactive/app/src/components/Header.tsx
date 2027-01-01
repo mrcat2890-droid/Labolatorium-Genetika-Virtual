@@ -103,12 +103,12 @@ export const Header: React.FC<HeaderProps> = ({
                 KROMO-LAB 3D
               </h1>
               {fps > 0 && !isStudy && (
-                <span className="hidden md:inline-block font-mono-num text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/18 text-emerald-300">
+                <span className="hidden md:inline-block font-mono-num text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/18 text-emerald-300 whitespace-nowrap shrink-0">
                   {fps} FPS
                 </span>
               )}
               <span
-                className={`hidden md:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                className={`hidden md:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 ${
                   isStudy
                     ? 'bg-indigo-500/20 text-indigo-700'
                     : activePipeline === 'blender_hd'
