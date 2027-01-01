@@ -173,8 +173,9 @@ function createOrganicArmGeometry(
       const b = (i + 1) * stride + j;
       const c = (i + 1) * stride + (j + 1);
       const d = i * stride + (j + 1);
-      indices.push(a, b, d);
-      indices.push(b, c, d);
+      // Outward CCW winding: (d - a) × (b - a) aligns with +(cos*N + sin*B)
+      indices.push(a, d, b);
+      indices.push(b, d, c);
     }
   }
 
@@ -183,6 +184,8 @@ function createOrganicArmGeometry(
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
   return geo;
 }
 

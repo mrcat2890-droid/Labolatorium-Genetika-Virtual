@@ -123,15 +123,18 @@ export function deformArmAlongCurve(
 
     const rx = lx * reliefScale;
     const rz = lz * reliefScale;
+    // Use right-handed basis (B, T, N) since computeFrenetFrames yields B = T × N,
+    // so det(B, T, N) = +1 and triangle winding stays outward-facing (FrontSide raycasts cleanly).
     pos.setXYZ(
       i,
-      p.x + rx * n.x + rz * b.x,
-      p.y + rx * n.y + rz * b.y,
-      p.z + rx * n.z + rz * b.z,
+      p.x + rx * b.x + rz * n.x,
+      p.y + rx * b.y + rz * n.y,
+      p.z + rx * b.z + rz * n.z,
     );
   }
   pos.needsUpdate = true;
   geo.computeVertexNormals();
+  geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return geo;
 }
