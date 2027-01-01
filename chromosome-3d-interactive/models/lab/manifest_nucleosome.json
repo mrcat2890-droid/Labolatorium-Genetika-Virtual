@@ -1,0 +1,45 @@
+{
+  "version": "3.0.0-alpha.8",
+  "blender": "5.2.3 LTS",
+  "suite": "Paket D \u2014 Nucleosome Core 11 nm Schematic (ref. PDB:1AOI)",
+  "totalRawBytes": 236348,
+  "totalGzipBytes": 86897,
+  "assets": [
+    {
+      "file": "nucleosome_core_11nm_schematic.glb",
+      "bytes": 236348,
+      "tris": 7472,
+      "submeshes": [
+        "histone_H3_1",
+        "histone_H3_2",
+        "histone_H4_1",
+        "histone_H4_2",
+        "histone_H2A_1",
+        "histone_H2A_2",
+        "histone_H2B_1",
+        "histone_H2B_2",
+        "dna_strand_1",
+        "dna_strand_2",
+        "dna_base_rungs"
+      ],
+      "bboxThreeMin": [
+        -1.2881,
+        -0.6369,
+        -1.2967
+      ],
+      "bboxThreeMax": [
+        1.2947,
+        0.7889,
+        1.2958
+      ],
+      "sha256": "2ade2cb04dab",
+      "ao": {
+        "min": 0.4635823376604086,
+        "max": 1.0
+      },
+      "key": "nucleosome_core_11nm_schematic",
+      "reference": "PDB:1AOI (Luger et al., Nature 1997) \u2014 schematic 11 nm core",
+      "gzipBytes": 86897
+    }
+  ]
+}

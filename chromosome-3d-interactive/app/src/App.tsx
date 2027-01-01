@@ -1172,10 +1172,18 @@ export function App() {
                 mutation={mutation}
                 selectedPart={selectedPart}
                 highlightedBand={highlightedBand}
+                activePipeline={activePipeline}
+                colorblindMode={colorblindMode}
                 onSelectPartAndFocus={handleSelectPartAndFocus}
                 onCyclePartFocus={handleCyclePartFocus}
                 onHighlightBand={handleHighlightBand}
                 onResetFocusAndCamera={handleResetFocusAndCamera}
+                onLoadNucleosome={() =>
+                  sceneRef.current?.loadNucleosomePreview() ?? Promise.resolve(false)
+                }
+                onRenderNucleosome={(canvas, yaw, pitch) =>
+                  sceneRef.current?.renderNucleosomePreviewToCanvas(canvas, yaw, pitch) ?? false
+                }
                 onClose={() => setInspectorOpen(false)}
               />
             </>

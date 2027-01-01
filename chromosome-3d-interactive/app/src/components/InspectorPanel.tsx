@@ -9,6 +9,7 @@ import {
   classifyLevanMorphology,
 } from '../data/chromosomeData';
 import { STRUCTURAL_MUTATIONS } from '../science/iscnCytogenetics';
+import type { RenderPipelineTier } from '../three/renderTierConfig';
 import type {
   ChromosomePartId,
   MorphologyId,
@@ -22,10 +23,14 @@ interface InspectorPanelProps {
   mutation: StructuralMutationId;
   selectedPart: ChromosomePartId | null;
   highlightedBand: string | null;
+  activePipeline: RenderPipelineTier;
+  colorblindMode: boolean;
   onSelectPartAndFocus: (partId: ChromosomePartId) => void;
   onCyclePartFocus: (partId: ChromosomePartId) => void;
   onHighlightBand: (label: string | null) => void;
   onResetFocusAndCamera: () => void;
+  onLoadNucleosome: () => Promise<boolean>;
+  onRenderNucleosome: (canvas: HTMLCanvasElement, yawRad: number, pitchRad: number) => boolean;
   onClose: () => void;
 }
 
@@ -35,10 +40,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   mutation,
   selectedPart,
   highlightedBand,
+  activePipeline,
+  colorblindMode,
   onSelectPartAndFocus,
   onCyclePartFocus,
   onHighlightBand,
   onResetFocusAndCamera,
+  onLoadNucleosome,
+  onRenderNucleosome,
   onClose,
 }) => {
   const dragStartY = useRef<number | null>(null);
@@ -329,7 +338,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       <div className="hud-divider" />
       <BioinformaticsSection
         morphology={morphology}
+        activePipeline={activePipeline}
+        colorblindMode={colorblindMode}
         onFocusPart={onSelectPartAndFocus}
+        onLoadNucleosome={onLoadNucleosome}
+        onRenderNucleosome={onRenderNucleosome}
       />
       </div>
     </aside>

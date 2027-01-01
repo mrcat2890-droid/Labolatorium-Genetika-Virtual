@@ -41,9 +41,11 @@ import {
 import {
   type BlenderChromosomeCoreAssets,
   type BlenderLabVisualBundle,
+  type BlenderNucleosomeSubmesh,
   deformArmAlongCurve,
   loadBlenderCoreAssets,
   loadBlenderLabVisuals,
+  loadBlenderNucleosomeSchematic,
 } from './blenderAssetLoader';
 import {
   computeOutwardFocusPose,
@@ -308,6 +310,17 @@ export class ChromosomeScene {
     textures: THREE.Texture[];
   } = { geometries: [], materials: [], textures: [] };
 
+  // Lazy on-demand 11 nm Nucleosome schematic preview (1 WebGLRenderer via setScissor + 2D blit)
+  private nucleosomeScene = new THREE.Scene();
+  private nucleosomeRoot = new THREE.Group();
+  private nucleosomeCamera = new THREE.PerspectiveCamera(34, 264 / 164, 0.1, 30);
+  private nucleosomeParts: BlenderNucleosomeSubmesh[] | null = null;
+  private nucleosomeMaterials: THREE.Material[] = [];
+  private nucleosomeAmbient = new THREE.AmbientLight(0xdbeafe, 0.9);
+  private nucleosomeKey = new THREE.DirectionalLight(0xffffff, 1.85);
+  private nucleosomeRimCyan = new THREE.DirectionalLight(0x38bdf8, 1.15);
+  private nucleosomeRimViolet = new THREE.DirectionalLight(0xc084fc, 0.95);
+
   // Clip Plane & 3D Measurement Tool
   private clipPlaneState: ClipPlaneState = { enabled: false, axis: 'y', offset: 0, flipped: false };
   private clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
@@ -444,6 +457,20 @@ export class ChromosomeScene {
       this.compareKey,
       this.compareRim,
       this.compareRoot,
+    );
+
+    // Isolated schematic 11 nm nucleosome preview scene (rendered on-demand via setScissor + 2D blit)
+    this.nucleosomeCamera.position.set(0, 0.45, 4.9);
+    this.nucleosomeCamera.lookAt(0, 0, 0);
+    this.nucleosomeKey.position.set(-4, 5, 6);
+    this.nucleosomeRimCyan.position.set(5, 2, -4);
+    this.nucleosomeRimViolet.position.set(-4, -3, -5);
+    this.nucleosomeScene.add(
+      this.nucleosomeAmbient,
+      this.nucleosomeKey,
+      this.nucleosomeRimCyan,
+      this.nucleosomeRimViolet,
+      this.nucleosomeRoot,
     );
 
     const micro = createChromatinMicroTextures();
@@ -670,6 +697,9 @@ export class ChromosomeScene {
     }
     if (this.compareScene.environment !== envTex) {
       this.compareScene.environment = envTex;
+    }
+    if (this.nucleosomeScene.environment !== envTex) {
+      this.nucleosomeScene.environment = envTex;
     }
   }
 
@@ -2628,10 +2658,152 @@ export class ChromosomeScene {
     this.focusWorldPoint(partId, targetWorld);
   }
 
+  private getNucleosomeSubunitColor(name: string): number {
+    if (this.colorblindMode) {
+      if (name.includes('H2A')) return 0xe69f00;
+      if (name.includes('H2B')) return 0xcc79a7;
+      if (name.includes('H3')) return 0x56b4e9;
+      if (name.includes('H4')) return 0x009e73;
+      if (name.includes('strand_1')) return 0x0072b2;
+      if (name.includes('strand_2')) return 0xf0e442;
+      return 0xe2e8f0;
+    }
+    if (name.includes('H2A')) return 0xfbbf24;
+    if (name.includes('H2B')) return 0xf43f5e;
+    if (name.includes('H3')) return 0x38bdf8;
+    if (name.includes('H4')) return 0x34d399;
+    if (name.includes('strand_1')) return 0x818cf8;
+    if (name.includes('strand_2')) return 0xa78bfa;
+    return 0xe2e8f0;
+  }
+
+  private clearNucleosomeMaterials(): void {
+    this.clearGroup(this.nucleosomeRoot);
+    for (const m of this.nucleosomeMaterials) m.dispose();
+    this.nucleosomeMaterials = [];
+  }
+
+  private rebuildNucleosomePreviewMeshes(): void {
+    if (!this.nucleosomeParts) return;
+    this.clearNucleosomeMaterials();
+    const pbr = this.blenderVisuals ? this.blenderVisuals.maps : null;
+    for (const part of this.nucleosomeParts) {
+      const isDna = part.name.startsWith('dna_');
+      const color = this.getNucleosomeSubunitColor(part.name);
+      const mat = new THREE.MeshPhysicalMaterial({
+        color,
+        vertexColors: Boolean(part.geometry.attributes.color),
+        ...(pbr && !isDna
+          ? {
+              normalMap: pbr.kinetochoreMetalNormal,
+              normalScale: new THREE.Vector2(0.32, 0.32),
+              roughnessMap: pbr.kinetochoreMetalRoughness,
+              roughness: 0.9,
+            }
+          : { roughness: isDna ? 0.34 : 0.44 }),
+        metalness: isDna ? 0.14 : 0.08,
+        clearcoat: isDna ? 0.48 : 0.25,
+        emissive: new THREE.Color(color),
+        emissiveIntensity: isDna ? 0.18 : 0.08,
+      });
+      this.nucleosomeMaterials.push(mat);
+      this.nucleosomeRoot.add(new THREE.Mesh(part.geometry, mat));
+    }
+    this.nucleosomeScene.environment = this.blenderVisuals?.envTexture ?? this.envRT.texture;
+  }
+
+  public async loadNucleosomePreview(): Promise<boolean> {
+    const parts = await loadBlenderNucleosomeSchematic();
+    if (!parts || this.disposed) return false;
+    this.nucleosomeParts = parts;
+    this.rebuildNucleosomePreviewMeshes();
+    return true;
+  }
+
+  /**
+   * Renders the schematic 11 nm nucleosome into a tiny corner via setScissor on the
+   * single WebGLRenderer, blits to the target 2D canvas, and immediately restores the main frame.
+   */
+  public renderNucleosomePreviewToCanvas(
+    targetCanvas: HTMLCanvasElement,
+    yawRad: number,
+    pitchRad: number,
+  ): boolean {
+    if (this.disposed || !this.nucleosomeParts) return false;
+    const ctx = targetCanvas.getContext('2d');
+    if (!ctx) return false;
+
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    const dpr = this.renderer.getPixelRatio();
+    const bufW = this.renderer.domElement.width;
+    const bufH = this.renderer.domElement.height;
+    const logicalW = Math.min(targetCanvas.width, Math.max(120, Math.floor(w)));
+    const logicalH = Math.min(
+      targetCanvas.height,
+      Math.max(80, Math.floor((logicalW * targetCanvas.height) / Math.max(1, targetCanvas.width))),
+    );
+    const sw = Math.min(bufW, Math.round(logicalW * dpr));
+    const sh = Math.min(bufH, Math.round(logicalH * dpr));
+
+    const prevClear = new THREE.Color();
+    this.renderer.getClearColor(prevClear);
+    const prevAlpha = this.renderer.getClearAlpha();
+    const prevScissor = this.renderer.getScissorTest();
+    const savedClipping = this.renderer.clippingPlanes;
+
+    try {
+      this.nucleosomeRoot.rotation.set(pitchRad, yawRad, 0);
+      this.nucleosomeCamera.aspect = sw / Math.max(1, sh);
+      this.nucleosomeCamera.updateProjectionMatrix();
+
+      this.renderer.clippingPlanes = [];
+      this.renderer.setScissorTest(true);
+      this.renderer.setViewport(0, 0, logicalW, logicalH);
+      this.renderer.setScissor(0, 0, logicalW, logicalH);
+      this.renderer.setClearColor(0x090d24, 1);
+      this.renderer.render(this.nucleosomeScene, this.nucleosomeCamera);
+
+      ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+      ctx.drawImage(
+        this.renderer.domElement,
+        0,
+        Math.max(0, bufH - sh),
+        sw,
+        sh,
+        0,
+        0,
+        targetCanvas.width,
+        targetCanvas.height,
+      );
+      return true;
+    } finally {
+      this.renderer.clippingPlanes = savedClipping;
+      this.renderer.setScissorTest(prevScissor);
+      this.renderer.setViewport(0, 0, w, h);
+      this.renderer.setClearColor(prevClear, prevAlpha);
+      if (this.comparePreset === 'off') {
+        if (
+          this.composer &&
+          this.experienceMode === 'lab' &&
+          (this.bloomEnabled || this.dofEnabled)
+        ) {
+          this.renderer.setClearColor(0x06081a, 1);
+          this.composer.render();
+        } else {
+          this.renderer.render(this.scene, this.camera);
+        }
+      }
+    }
+  }
+
   public setColorblindMode(enabled: boolean): void {
     if (this.colorblindMode === enabled) return;
     this.colorblindMode = enabled;
     this.rebuildModel();
+    if (this.nucleosomeParts) {
+      this.rebuildNucleosomePreviewMeshes();
+    }
     if (this.comparePreset !== 'off') {
       this.rebuildCompareSide(this.comparePreset);
     }
@@ -3677,6 +3849,7 @@ export class ChromosomeScene {
     (this.studySkyDome?.material as THREE.Material | undefined)?.dispose();
     this.studySkyTex?.dispose();
     this.clearCompareResources();
+    this.clearNucleosomeMaterials();
     this.microBumpMap.dispose();
     this.microRoughnessMap.dispose();
     this.disposePostProcessing();

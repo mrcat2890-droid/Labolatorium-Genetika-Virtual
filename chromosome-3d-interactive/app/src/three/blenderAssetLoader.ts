@@ -27,6 +27,11 @@ export interface BlenderLabVisualBundle {
   maps: BlenderLabPbrMaps;
 }
 
+export interface BlenderNucleosomeSubmesh {
+  name: string;
+  geometry: THREE.BufferGeometry;
+}
+
 const MODEL_BASE = './models/lab';
 const TEXTURE_BASE = './textures/lab';
 
@@ -34,6 +39,8 @@ let cachedCore: BlenderChromosomeCoreAssets | null = null;
 let inflightCore: Promise<BlenderChromosomeCoreAssets | null> | null = null;
 let cachedVisuals: BlenderLabVisualBundle | null = null;
 let inflightVisuals: Promise<BlenderLabVisualBundle | null> | null = null;
+let cachedNucleosome: BlenderNucleosomeSubmesh[] | null = null;
+let inflightNucleosome: Promise<BlenderNucleosomeSubmesh[] | null> | null = null;
 
 function extractPrimaryGeometry(scene: THREE.Group, key: string): THREE.BufferGeometry {
   let found: THREE.BufferGeometry | null = null;
@@ -274,4 +281,56 @@ export function loadBlenderLabVisuals(
     });
 
   return inflightVisuals;
+}
+
+/**
+ * Lazy on-demand loader for Paket D hero schematic GLB (ref. PDB:1AOI).
+ * NEVER invoked on initial Mode Belajar or Mode Lab entry — fetched strictly when user
+ * opens the 360° Nucleosome preview inside Bioinformatics.
+ */
+export function loadBlenderNucleosomeSchematic(): Promise<BlenderNucleosomeSubmesh[] | null> {
+  if (cachedNucleosome) return Promise.resolve(cachedNucleosome);
+  if (inflightNucleosome) return inflightNucleosome;
+
+  const loader = new GLTFLoader();
+  inflightNucleosome = new Promise<BlenderNucleosomeSubmesh[] | null>((resolve) => {
+    loader.load(
+      `${MODEL_BASE}/nucleosome_core_11nm_schematic.glb`,
+      (gltf) => {
+        const parts: BlenderNucleosomeSubmesh[] = [];
+        gltf.scene.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.geometry) return;
+          if (!mesh.geometry.attributes.normal) {
+            mesh.geometry.computeVertexNormals();
+          }
+          mesh.geometry.computeBoundingBox();
+          mesh.geometry.computeBoundingSphere();
+          parts.push({
+            name: mesh.name || `part_${parts.length}`,
+            geometry: mesh.geometry,
+          });
+          if (Array.isArray(mesh.material)) {
+            mesh.material.forEach((m) => m.dispose());
+          } else if (mesh.material) {
+            mesh.material.dispose();
+          }
+        });
+        if (parts.length === 0) {
+          inflightNucleosome = null;
+          resolve(null);
+          return;
+        }
+        cachedNucleosome = parts;
+        resolve(parts);
+      },
+      undefined,
+      () => {
+        inflightNucleosome = null;
+        resolve(null);
+      },
+    );
+  });
+
+  return inflightNucleosome;
 }

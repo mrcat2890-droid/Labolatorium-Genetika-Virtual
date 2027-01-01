@@ -11,11 +11,17 @@ import {
   fetchUniProtSummary,
   readCachedAnnotation,
 } from '../../science/bioinformatics';
+import type { RenderPipelineTier } from '../../three/renderTierConfig';
 import type { ChromosomePartId, MorphologyId } from '../../types/chromosome';
+import { NucleosomePreviewCard } from './NucleosomePreviewCard';
 
 interface BioinformaticsSectionProps {
   morphology: MorphologyId;
+  activePipeline?: RenderPipelineTier;
+  colorblindMode?: boolean;
   onFocusPart?: (partId: ChromosomePartId) => void;
+  onLoadNucleosome?: () => Promise<boolean>;
+  onRenderNucleosome?: (canvas: HTMLCanvasElement, yawRad: number, pitchRad: number) => boolean;
 }
 
 const PROTEIN_FOCUS_PART: Record<string, ChromosomePartId> = {
@@ -32,7 +38,11 @@ const PROTEIN_FOCUS_PART: Record<string, ChromosomePartId> = {
  */
 export const BioinformaticsSection: React.FC<BioinformaticsSectionProps> = ({
   morphology,
+  activePipeline = 'three_procedural',
+  colorblindMode = false,
   onFocusPart,
+  onLoadNucleosome,
+  onRenderNucleosome,
 }) => {
   const [annotations, setAnnotations] = useState<Record<string, LiveProteinAnnotation>>(() => {
     const init: Record<string, LiveProteinAnnotation> = {};
@@ -167,6 +177,13 @@ export const BioinformaticsSection: React.FC<BioinformaticsSectionProps> = ({
           );
         })}
       </div>
+
+      <NucleosomePreviewCard
+        activePipeline={activePipeline}
+        colorblindMode={colorblindMode}
+        onLoadNucleosome={onLoadNucleosome}
+        onRenderNucleosome={onRenderNucleosome}
+      />
     </div>
   );
 };

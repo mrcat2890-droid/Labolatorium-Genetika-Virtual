@@ -104,9 +104,9 @@ Sebelum pemodelan, seluruh proporsi & struktur diselaraskan dengan **`ISCN 2020`
 - [x] Verifikasi `Split View` (`Metafase vs Anafase`), animasi anafase/reset, Mode Belajar `+0 KB`, & `0/0/0`.
 
 ### Fase B4 — Hero Molekuler Nukleosom `11 nm` (`Paket D`, *Opsional*)
-- [ ] Buat `scripts/blender/build_nucleosome_schematic.py` → `nucleosome_core_11nm_schematic.glb` (label jujur ref. `PDB:1AOI`).
-- [ ] Pasang pratinjau `drag 360°` *lazy on-demand* (`1` `WebGLRenderer` via `setScissor` + *2D blit*) di panel `Hierarki Kromatin / Bioinformatika`, dengan fallback bersih tanpa `<canvas>` pada jalur `THREE.JS` / Mode Belajar.
-- [ ] Verifikasi request on-demand & `0/0/0`.
+- [x] Buat `scripts/blender/build_nucleosome_schematic.py` → `nucleosome_core_11nm_schematic.glb` (`84.9 KB` gz, 11 submesh, `BAD_MESHES: 0`, label jujur ref. `PDB:1AOI`).
+- [x] Pasang pratinjau `drag 360°` *lazy on-demand* (`1` `WebGLRenderer` via `setScissor` + *2D blit*) di panel `Bioinformatika`, dengan fallback bersih tanpa `<canvas>` pada jalur `THREE.JS` / Mode Belajar.
+- [x] Verifikasi request on-demand (`0` saat load awal Lab, `16/16` setelah klik), rotasi drag, `Okabe-Ito`, & `0/0/0`.
 
 ### Fase B5 — Audit Budget, `sw.js v3.0.0`, Audit 6 Viewport & Rilis
 - [ ] Audit ukuran total raw & gzip di `public/models/lab/` + `public/textures/lab/` terhadap target budget.
