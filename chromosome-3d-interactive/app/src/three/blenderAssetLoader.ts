@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 export interface BlenderChromosomeCoreAssets {
   armLooped: THREE.BufferGeometry;
@@ -9,10 +10,27 @@ export interface BlenderChromosomeCoreAssets {
   norSatellite: THREE.BufferGeometry;
 }
 
+export interface BlenderLabPbrMaps {
+  chromatinLoopNormal: THREE.Texture;
+  chromatinLoopRoughness: THREE.Texture;
+  giemsaBandNormal: THREE.Texture;
+  giemsaBandRoughness: THREE.Texture;
+  kinetochoreMetalNormal: THREE.Texture;
+  kinetochoreMetalRoughness: THREE.Texture;
+}
+
+export interface BlenderLabVisualBundle {
+  envTexture: THREE.Texture;
+  maps: BlenderLabPbrMaps;
+}
+
 const MODEL_BASE = './models/lab';
+const TEXTURE_BASE = './textures/lab';
 
 let cachedCore: BlenderChromosomeCoreAssets | null = null;
 let inflightCore: Promise<BlenderChromosomeCoreAssets | null> | null = null;
+let cachedVisuals: BlenderLabVisualBundle | null = null;
+let inflightVisuals: Promise<BlenderLabVisualBundle | null> | null = null;
 
 function extractPrimaryGeometry(scene: THREE.Group, key: string): THREE.BufferGeometry {
   let found: THREE.BufferGeometry | null = null;
@@ -137,4 +155,103 @@ export function deformArmAlongCurve(
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return geo;
+}
+
+function loadSeamlessTexture(
+  loader: THREE.TextureLoader,
+  filename: string,
+  repeatX: number,
+  repeatY: number,
+  maxAnisotropy: number,
+): Promise<THREE.Texture> {
+  return new Promise((resolve, reject) => {
+    loader.load(
+      `${TEXTURE_BASE}/${filename}`,
+      (tex) => {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeatX, repeatY);
+        tex.colorSpace = THREE.NoColorSpace;
+        tex.anisotropy = maxAnisotropy;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.needsUpdate = true;
+        resolve(tex);
+      },
+      undefined,
+      (err) => reject(err),
+    );
+  });
+}
+
+/**
+ * Lazy-loads the darkfield HDR studio environment (via Three.js r187 HDRLoader + PMREM)
+ * and 6 seamless PBR normal/roughness maps for Mode Lab only (+0 KB in Mode Belajar).
+ * Returns null gracefully if offline/missing so RoomEnvironment stays active.
+ */
+export function loadBlenderLabVisuals(
+  renderer: THREE.WebGLRenderer,
+): Promise<BlenderLabVisualBundle | null> {
+  if (cachedVisuals) return Promise.resolve(cachedVisuals);
+  if (inflightVisuals) return inflightVisuals;
+
+  const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+  const hdrLoader = new HDRLoader();
+  const texLoader = new THREE.TextureLoader();
+
+  const envPromise = new Promise<THREE.Texture>((resolve, reject) => {
+    hdrLoader.load(
+      `${TEXTURE_BASE}/karyo_lab_studio.hdr`,
+      (equirect) => {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        pmrem.compileEquirectangularShader();
+        const rt = pmrem.fromEquirectangular(equirect);
+        equirect.dispose();
+        pmrem.dispose();
+        resolve(rt.texture);
+      },
+      undefined,
+      (err) => reject(err),
+    );
+  });
+
+  inflightVisuals = Promise.all([
+    envPromise,
+    loadSeamlessTexture(texLoader, 'chromatin_loop_normal.png', 2, 4, maxAniso),
+    loadSeamlessTexture(texLoader, 'chromatin_loop_roughness.png', 2, 4, maxAniso),
+    loadSeamlessTexture(texLoader, 'giemsa_band_normal.png', 1, 3, maxAniso),
+    loadSeamlessTexture(texLoader, 'giemsa_band_roughness.png', 1, 3, maxAniso),
+    loadSeamlessTexture(texLoader, 'kinetochore_metal_normal.png', 2, 2, maxAniso),
+    loadSeamlessTexture(texLoader, 'kinetochore_metal_roughness.png', 2, 2, maxAniso),
+  ])
+    .then(
+      ([
+        envTexture,
+        chromatinLoopNormal,
+        chromatinLoopRoughness,
+        giemsaBandNormal,
+        giemsaBandRoughness,
+        kinetochoreMetalNormal,
+        kinetochoreMetalRoughness,
+      ]) => {
+        cachedVisuals = {
+          envTexture,
+          maps: {
+            chromatinLoopNormal,
+            chromatinLoopRoughness,
+            giemsaBandNormal,
+            giemsaBandRoughness,
+            kinetochoreMetalNormal,
+            kinetochoreMetalRoughness,
+          },
+        };
+        return cachedVisuals;
+      },
+    )
+    .catch(() => {
+      inflightVisuals = null;
+      return null;
+    });
+
+  return inflightVisuals;
 }

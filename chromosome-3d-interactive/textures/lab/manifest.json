@@ -1,0 +1,63 @@
+{
+  "schema": "kromo-lab-textures/v1",
+  "version": "3.0.0-alpha.6",
+  "suite": "Paket C \u2014 Darkfield HDR Studio & 6 Seamless PBR Maps",
+  "hdrResolution": [
+    384,
+    192
+  ],
+  "pbrNormalResolution": [
+    384,
+    384
+  ],
+  "pbrRoughnessResolution": [
+    256,
+    256
+  ],
+  "totalRawBytes": 540708,
+  "totalGzipBytes": 336049,
+  "files": [
+    {
+      "file": "karyo_lab_studio.hdr",
+      "bytes": 294961,
+      "gzipBytes": 90104,
+      "sha256": "35510c1b4e72"
+    },
+    {
+      "file": "chromatin_loop_normal.png",
+      "bytes": 56295,
+      "gzipBytes": 56333,
+      "sha256": "29dbcf61eda5"
+    },
+    {
+      "file": "chromatin_loop_roughness.png",
+      "bytes": 13946,
+      "gzipBytes": 13969,
+      "sha256": "092b4995422b"
+    },
+    {
+      "file": "giemsa_band_normal.png",
+      "bytes": 55819,
+      "gzipBytes": 55857,
+      "sha256": "43fa51424107"
+    },
+    {
+      "file": "giemsa_band_roughness.png",
+      "bytes": 12459,
+      "gzipBytes": 12482,
+      "sha256": "9b09575da6c1"
+    },
+    {
+      "file": "kinetochore_metal_normal.png",
+      "bytes": 89084,
+      "gzipBytes": 89132,
+      "sha256": "dbf59ff01673"
+    },
+    {
+      "file": "kinetochore_metal_roughness.png",
+      "bytes": 18144,
+      "gzipBytes": 18172,
+      "sha256": "8b6b6eb33123"
+    }
+  ]
+}

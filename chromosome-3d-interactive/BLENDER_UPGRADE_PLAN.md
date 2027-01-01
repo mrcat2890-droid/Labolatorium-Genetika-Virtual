@@ -94,9 +94,9 @@ Sebelum pemodelan, seluruh proporsi & struktur diselaraskan dengan **`ISCN 2020`
 - [x] Verifikasi Chrome DevTools `1440×900`: Mode Belajar `0` GLB, Mode Lab `5/5` GLB `200 OK`, toggle `Auto / Three.js / Blender HD` tanpa request ulang, `0/0/0`.
 
 ### Fase B2 — Studio HDR, 6 Peta PBR Seamless & Kalibrasi `Cavity AO` (`Paket C`)
-- [ ] Buat `scripts/blender/generate_chromosome_textures.py` (`numpy` + `PIL`) → `karyo_lab_studio.hdr` & 6 peta PBR seamless.
-- [ ] Integrasikan **`HDRLoader`** + `PMREMGenerator` (swap `RoomEnvironment ↔ karyo_lab_studio.hdr`) dan kalibrasi `vertexColors` AO agar tetap serasi dengan mode `SEM`, `Fluorescent DAPI/FISH`, dan **`Okabe-Ito`**.
-- [ ] Verifikasi Chrome DevTools (`0/0/0`, pantulan studio organik tanpa *plastic blowout*).
+- [x] Buat `scripts/blender/generate_chromosome_textures.py` (`numpy` + `PIL`) → `karyo_lab_studio.hdr` & 6 peta PBR seamless (`328.2 KB` gz; total `A+C` `470.8 KB` gz).
+- [x] Integrasikan **`HDRLoader`** + `PMREMGenerator` (swap `RoomEnvironment ↔ karyo_lab_studio.hdr`) dan kalibrasi `vertexColors` AO agar tetap serasi dengan mode `SEM`, `Fluorescent DAPI/FISH`, dan **`Okabe-Ito`**.
+- [x] Verifikasi Chrome DevTools (`0/0/0`, Mode Belajar `0` request, Mode Lab `12/12` `200 OK`, toggle tanpa duplikat, `58–60 FPS`, pantulan studio organik tanpa *plastic blowout*).
 
 ### Fase B3 — Aparatus Mitosis & Perancah Kondensin (`Paket B`)
 - [ ] Buat `scripts/blender/build_mitosis_scaffold_assets.py` → `centrosome_centriole_pair_hd.glb`, `kfiber_microtubule_bundle_hd.glb`, & `condensin_loop_scaffold_hd.glb`.

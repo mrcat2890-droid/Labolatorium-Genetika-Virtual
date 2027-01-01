@@ -40,8 +40,10 @@ import {
 } from '../utils/splitView';
 import {
   type BlenderChromosomeCoreAssets,
+  type BlenderLabVisualBundle,
   deformArmAlongCurve,
   loadBlenderCoreAssets,
+  loadBlenderLabVisuals,
 } from './blenderAssetLoader';
 import {
   computeOutwardFocusPose,
@@ -267,6 +269,7 @@ export class ChromosomeScene {
   private labDetailMode: LabDetailMode = 'auto';
   private activePipeline: RenderPipelineTier = 'three_procedural';
   private blenderCore: BlenderChromosomeCoreAssets | null = null;
+  private blenderVisuals: BlenderLabVisualBundle | null = null;
   private blenderLoadRequested = false;
   private currentDpr = 1;
   private fpsFrames = 0;
@@ -658,11 +661,22 @@ export class ChromosomeScene {
     );
   }
 
+  private applyActiveEnvironment(): void {
+    const useHdr = this.activePipeline === 'blender_hd' && this.blenderVisuals !== null;
+    const envTex = useHdr ? this.blenderVisuals!.envTexture : this.envRT.texture;
+    if (this.scene.environment !== envTex) {
+      this.scene.environment = envTex;
+    }
+    if (this.compareScene.environment !== envTex) {
+      this.compareScene.environment = envTex;
+    }
+  }
+
   private syncCanvasDiagnostics(): void {
     const ds = this.renderer.domElement.dataset;
     ds.pipeline = this.activePipeline;
     ds.geomSource = this.activePipeline === 'blender_hd' ? 'blender' : 'procedural';
-    ds.envSource = 'room';
+    ds.envSource = this.activePipeline === 'blender_hd' && this.blenderVisuals ? 'hdr' : 'room';
   }
 
   private handleNavKeyDown = (e: KeyboardEvent): void => {
@@ -1619,6 +1633,20 @@ export class ChromosomeScene {
     // p-arm (Blender 5.2.3 LTS sculpted chromatin loops in blender_hd mode; procedural Three.js otherwise)
     const profile = QUALITY_PROFILES[this.effectiveTier];
     const useBlender = this.activePipeline === 'blender_hd' && this.blenderCore !== null;
+    const pbr = useBlender && this.blenderVisuals ? this.blenderVisuals.maps : null;
+    const armNormalMap = pbr
+      ? isFluor
+        ? pbr.giemsaBandNormal
+        : pbr.chromatinLoopNormal
+      : undefined;
+    const armRoughMap = pbr
+      ? isFluor
+        ? pbr.giemsaBandRoughness
+        : pbr.chromatinLoopRoughness
+      : this.microRoughnessMap;
+    const armNormalScale = pbr
+      ? new THREE.Vector2(isHier ? 0.35 : isFluor ? 0.72 : 0.85, isHier ? 0.35 : isFluor ? 0.72 : 0.85)
+      : undefined;
     const pGeo = useBlender
       ? deformArmAlongCurve(this.blenderCore!.armLooped, pCurve, rad, isHier)
       : createOrganicArmGeometry(
@@ -1632,13 +1660,14 @@ export class ChromosomeScene {
     this.modelGeometries.push(pGeo);
     const pMatParams: THREE.MeshPhysicalMaterialParameters = {
       vertexColors: Boolean(pGeo.attributes.color),
-      bumpMap: this.microBumpMap,
-      bumpScale: isHier ? 0.015 : useBlender ? 0.05 : 0.07,
-      roughnessMap: this.microRoughnessMap,
-      roughness: isFluor ? 0.34 : 0.62,
-      metalness: isFluor ? 0.08 : 0.03,
-      clearcoat: isFluor ? 0.52 : studyLight ? 0.25 : 0.18,
-      clearcoatRoughness: 0.45,
+      ...(pbr
+        ? { normalMap: armNormalMap, normalScale: armNormalScale }
+        : { bumpMap: this.microBumpMap, bumpScale: isHier ? 0.015 : useBlender ? 0.05 : 0.07 }),
+      roughnessMap: armRoughMap,
+      roughness: pbr ? (isFluor ? 0.76 : isHier ? 0.82 : 0.96) : isFluor ? 0.34 : 0.62,
+      metalness: isFluor ? 0.06 : 0.03,
+      clearcoat: isFluor ? 0.42 : studyLight ? 0.25 : 0.16,
+      clearcoatRoughness: pbr ? 0.52 : 0.45,
       emissive: new THREE.Color(
         this.mutation === 'rob_14_21'
           ? 0x0284c7
@@ -1648,7 +1677,7 @@ export class ChromosomeScene {
               ? 0x4c1d95
               : 0x090b1d,
       ),
-      emissiveIntensity: isFluor ? 0.35 : isHier ? 0.2 : studyLight ? 0.04 : 0.12,
+      emissiveIntensity: isFluor ? 0.32 : isHier ? 0.2 : studyLight ? 0.04 : 0.11,
       transparent: isHier,
       opacity: isHier ? 0.32 : 1.0,
       depthWrite: !isHier,
@@ -1677,13 +1706,14 @@ export class ChromosomeScene {
     this.modelGeometries.push(qGeo);
     const qMatParams: THREE.MeshPhysicalMaterialParameters = {
       vertexColors: Boolean(qGeo.attributes.color),
-      bumpMap: this.microBumpMap,
-      bumpScale: isHier ? 0.015 : useBlender ? 0.05 : 0.07,
-      roughnessMap: this.microRoughnessMap,
-      roughness: isFluor ? 0.34 : 0.62,
-      metalness: isFluor ? 0.08 : 0.03,
-      clearcoat: isFluor ? 0.52 : studyLight ? 0.25 : 0.18,
-      clearcoatRoughness: 0.45,
+      ...(pbr
+        ? { normalMap: armNormalMap, normalScale: armNormalScale }
+        : { bumpMap: this.microBumpMap, bumpScale: isHier ? 0.015 : useBlender ? 0.05 : 0.07 }),
+      roughnessMap: armRoughMap,
+      roughness: pbr ? (isFluor ? 0.76 : isHier ? 0.82 : 0.96) : isFluor ? 0.34 : 0.62,
+      metalness: isFluor ? 0.06 : 0.03,
+      clearcoat: isFluor ? 0.42 : studyLight ? 0.25 : 0.16,
+      clearcoatRoughness: pbr ? 0.52 : 0.45,
       emissive: new THREE.Color(
         this.mutation === 'rob_14_21'
           ? 0xb45309
@@ -1693,7 +1723,7 @@ export class ChromosomeScene {
               ? 0x164e63
               : 0x090b1d,
       ),
-      emissiveIntensity: isFluor ? 0.35 : isHier ? 0.2 : studyLight ? 0.04 : 0.12,
+      emissiveIntensity: isFluor ? 0.32 : isHier ? 0.2 : studyLight ? 0.04 : 0.11,
       transparent: isHier,
       opacity: isHier ? 0.32 : 1.0,
       depthWrite: !isHier,
@@ -1762,11 +1792,18 @@ export class ChromosomeScene {
         const ringMat = new THREE.MeshPhysicalMaterial({
           color: 0xfbbf24,
           vertexColors: Boolean(ringGeo.attributes.color),
-          roughness: 0.28,
-          metalness: 0.28,
-          clearcoat: 0.65,
+          ...(pbr
+            ? {
+                normalMap: pbr.kinetochoreMetalNormal,
+                normalScale: new THREE.Vector2(0.55, 0.55),
+                roughnessMap: pbr.kinetochoreMetalRoughness,
+                roughness: 0.92,
+              }
+            : { roughness: 0.28 }),
+          metalness: 0.26,
+          clearcoat: 0.52,
           emissive: new THREE.Color(0xd97706),
-          emissiveIntensity: studyLight ? 0.15 : 0.42,
+          emissiveIntensity: studyLight ? 0.15 : 0.36,
           transparent: true,
           opacity: 0.96,
         });
@@ -1786,11 +1823,18 @@ export class ChromosomeScene {
       const kinMat = new THREE.MeshPhysicalMaterial({
         color: getPartColorNum('kinetochore', this.colorblindMode),
         vertexColors: Boolean(kinGeo.attributes.color),
-        roughness: 0.28,
+        ...(pbr
+          ? {
+              normalMap: pbr.kinetochoreMetalNormal,
+              normalScale: new THREE.Vector2(0.6, 0.6),
+              roughnessMap: pbr.kinetochoreMetalRoughness,
+              roughness: 0.92,
+            }
+          : { roughness: 0.28 }),
         metalness: 0.24,
-        clearcoat: 0.68,
+        clearcoat: 0.55,
         emissive: new THREE.Color(this.colorblindMode ? 0x993e00 : 0xdc2626),
-        emissiveIntensity: studyLight ? 0.16 : 0.42,
+        emissiveIntensity: studyLight ? 0.16 : 0.36,
       });
       const kinMesh = new THREE.Mesh(kinGeo, kinMat);
       kinMesh.position.set(waistX + sideSign * (rad * 0.46), 0, 0);
@@ -1851,11 +1895,18 @@ export class ChromosomeScene {
         const satMat = new THREE.MeshPhysicalMaterial({
           color: this.colorblindMode ? getPartColorNum('satellite', true) : 0x34d399,
           vertexColors: Boolean(satGroupGeo.attributes.color),
-          roughness: 0.34,
+          ...(pbr
+            ? {
+                normalMap: pbr.kinetochoreMetalNormal,
+                normalScale: new THREE.Vector2(0.5, 0.5),
+                roughnessMap: pbr.kinetochoreMetalRoughness,
+                roughness: 0.96,
+              }
+            : { roughness: 0.34 }),
           metalness: 0.08,
-          clearcoat: 0.42,
+          clearcoat: 0.38,
           emissive: new THREE.Color(this.colorblindMode ? 0x00664a : 0x059669),
-          emissiveIntensity: studyLight ? 0.12 : 0.32,
+          emissiveIntensity: studyLight ? 0.12 : 0.28,
         });
         const satMesh = new THREE.Mesh(satGroupGeo, satMat);
         satMesh.position.set(pEnd.x, pEnd.y - 0.18, pEnd.z);
@@ -1933,6 +1984,7 @@ export class ChromosomeScene {
   ): void {
     const useBlender = this.activePipeline === 'blender_hd' && this.blenderCore !== null;
     if (useBlender) {
+      const pbr = this.blenderVisuals ? this.blenderVisuals.maps : null;
       const capGeo = this.blenderCore!.telomereTloop.clone();
       capGeo.scale(rad * 0.94, rad * 0.94, rad * 0.94);
       this.modelGeometries.push(capGeo);
@@ -1943,11 +1995,18 @@ export class ChromosomeScene {
             ? 0xfacc15
             : 0xeab308,
         vertexColors: Boolean(capGeo.attributes.color),
-        roughness: 0.26,
+        ...(pbr
+          ? {
+              normalMap: pbr.kinetochoreMetalNormal,
+              normalScale: new THREE.Vector2(0.55, 0.55),
+              roughnessMap: pbr.kinetochoreMetalRoughness,
+              roughness: 0.9,
+            }
+          : { roughness: 0.26 }),
         metalness: 0.20,
-        clearcoat: 0.68,
+        clearcoat: 0.54,
         emissive: new THREE.Color(this.colorblindMode ? 0xb5aa19 : 0xca8a04),
-        emissiveIntensity: studyLight ? 0.16 : 0.44,
+        emissiveIntensity: studyLight ? 0.16 : 0.36,
       });
       const cap = new THREE.Mesh(capGeo, capMat);
       cap.position.set(tip.x, tip.y + yDir * 0.08, tip.z);
@@ -2281,6 +2340,7 @@ export class ChromosomeScene {
     if (!res.wantsBlenderAssets) {
       if (this.activePipeline !== 'three_procedural') {
         this.activePipeline = 'three_procedural';
+        this.applyActiveEnvironment();
         this.syncCanvasDiagnostics();
         this.callbacks.onPipelineChange?.('three_procedural');
         this.rebuildModel();
@@ -2288,9 +2348,10 @@ export class ChromosomeScene {
       return;
     }
 
-    if (this.blenderCore) {
+    if (this.blenderCore && (this.blenderVisuals || !this.blenderLoadRequested)) {
       if (this.activePipeline !== 'blender_hd') {
         this.activePipeline = 'blender_hd';
+        this.applyActiveEnvironment();
         this.syncCanvasDiagnostics();
         this.callbacks.onPipelineChange?.('blender_hd');
         this.rebuildModel();
@@ -2300,22 +2361,34 @@ export class ChromosomeScene {
 
     if (!this.blenderLoadRequested) {
       this.blenderLoadRequested = true;
-      loadBlenderCoreAssets().then((assets) => {
+      Promise.all([
+        this.blenderCore ? Promise.resolve(this.blenderCore) : loadBlenderCoreAssets(),
+        this.blenderVisuals
+          ? Promise.resolve(this.blenderVisuals)
+          : loadBlenderLabVisuals(this.renderer),
+      ]).then(([assets, visuals]) => {
         if (this.disposed) return;
         this.blenderLoadRequested = false;
-        if (assets) {
+        let changed = false;
+        if (assets && !this.blenderCore) {
           this.blenderCore = assets;
-          const nowRes = resolveRenderPipeline(
-            this.experienceMode,
-            this.labDetailMode,
-            this.effectiveTier,
-          );
-          if (nowRes.wantsBlenderAssets) {
-            this.activePipeline = 'blender_hd';
-            this.syncCanvasDiagnostics();
-            this.callbacks.onPipelineChange?.('blender_hd');
-            this.rebuildModel();
-          }
+          changed = true;
+        }
+        if (visuals && !this.blenderVisuals) {
+          this.blenderVisuals = visuals;
+          changed = true;
+        }
+        const nowRes = resolveRenderPipeline(
+          this.experienceMode,
+          this.labDetailMode,
+          this.effectiveTier,
+        );
+        if (nowRes.wantsBlenderAssets && this.blenderCore && (changed || this.activePipeline !== 'blender_hd')) {
+          this.activePipeline = 'blender_hd';
+          this.applyActiveEnvironment();
+          this.syncCanvasDiagnostics();
+          this.callbacks.onPipelineChange?.('blender_hd');
+          this.rebuildModel();
         }
       });
     }
