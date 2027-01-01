@@ -72,52 +72,56 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   return (
     <aside
       aria-label="Inspektor Sitogenetika"
-      className="hud-surface thin-scroll fixed z-30 left-2.5 right-2.5 bottom-[74px] max-h-[58vh] lg:left-auto lg:top-[76px] lg:bottom-4 lg:w-[324px] lg:max-h-none overflow-y-auto rounded-2xl p-3.5"
+      className="hud-surface fixed z-30 left-2.5 right-2.5 bottom-[74px] max-h-[58vh] lg:left-auto lg:top-[76px] lg:bottom-4 lg:w-[324px] lg:max-h-none flex flex-col overflow-hidden rounded-2xl"
     >
-      <div
-        className="flex justify-center pb-2 lg:hidden cursor-grab"
-        onTouchStart={onTouchStart}
-        onTouchEnd={onTouchEnd}
-      >
-        <div className="w-10 h-1 rounded-full bg-slate-400/50" />
-      </div>
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-[11px] font-bold tracking-wider uppercase text-indigo-400">
-          Inspektor Sitogenetika
-        </span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-7 h-7 rounded-lg hud-card flex items-center justify-center lg:hidden cursor-pointer"
-          aria-label="Tutup inspektor"
+      <div className="shrink-0 px-3.5 pt-3.5 pb-2.5 border-b border-indigo-400/15">
+        <div
+          className="flex justify-center pb-2 lg:hidden cursor-grab"
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
         >
-          <X className="w-3.5 h-3.5" />
-        </button>
+          <div className="w-10 h-1 rounded-full bg-slate-400/50" />
+        </div>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[11px] font-bold tracking-wider uppercase text-indigo-400">
+            Inspektor Sitogenetika
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-7 h-7 rounded-lg hud-card flex items-center justify-center lg:hidden cursor-pointer"
+            aria-label="Tutup inspektor"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Quick Component Focus Strip (mirrors DNA 3D InspectorPanel) */}
+        <div className="flex flex-wrap gap-[3px]">
+          {QUICK_INSPECTOR_COMPONENTS.filter(
+            (item) =>
+              item.key !== 'satellite' || (activeMorph.hasSatellite && mutation !== 'rob_14_21'),
+          ).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => onSelectPartAndFocus(item.key)}
+              className={`px-1.5 py-1 rounded-lg text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
+                selectedPart === item.key ? 'bg-indigo-600 text-white' : 'hud-card hover:opacity-90'
+              }`}
+              title={`Fokus 3D ke ${item.label}`}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: item.color }}
+              />
+              {item.code}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Quick Component Focus Strip (mirrors DNA 3D InspectorPanel) */}
-      <div className="flex flex-wrap gap-[3px] mb-3">
-        {QUICK_INSPECTOR_COMPONENTS.filter(
-          (item) =>
-            item.key !== 'satellite' || (activeMorph.hasSatellite && mutation !== 'rob_14_21'),
-        ).map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => onSelectPartAndFocus(item.key)}
-            className={`px-1.5 py-1 rounded-lg text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap ${
-              selectedPart === item.key ? 'bg-indigo-600 text-white' : 'hud-card hover:opacity-90'
-            }`}
-            title={`Fokus 3D ke ${item.label}`}
-          >
-            <span
-              className="w-1.5 h-1.5 rounded-full shrink-0"
-              style={{ backgroundColor: item.color }}
-            />
-            {item.code}
-          </button>
-        ))}
-      </div>
+      <div className="thin-scroll flex-1 min-h-0 overflow-y-auto pl-3.5 pr-1.5 mr-1 my-1 pt-2.5 pb-3">
 
       {/* Active Quantitative Readout */}
       <div className="hud-card rounded-xl p-3 mb-2.5">
@@ -327,6 +331,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         morphology={morphology}
         onFocusPart={onSelectPartAndFocus}
       />
+      </div>
     </aside>
   );
 };

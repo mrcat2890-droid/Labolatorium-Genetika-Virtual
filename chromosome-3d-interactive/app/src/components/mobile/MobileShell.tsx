@@ -214,7 +214,7 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
           aria-label="Aksi Cepat Kromosom"
           className="fixed bottom-[64px] left-2 right-2 z-30 flex justify-center pointer-events-none"
         >
-          <div className="flex items-center gap-1 overflow-x-auto thin-scroll max-w-sm w-full px-1.5 py-1 rounded-xl hud-surface-subtle pointer-events-auto whitespace-nowrap">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-sm w-full px-1.5 py-1 rounded-xl hud-surface-subtle pointer-events-auto whitespace-nowrap">
             {dockCat === 'shape' && (
               <>
                 {(
@@ -437,7 +437,7 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
             ))}
           </div>
 
-          <div className="thin-scroll overflow-y-auto px-3 pb-3 pt-1 flex-1">
+          <div className="thin-scroll overflow-y-auto pl-3 pr-1.5 mr-1 my-1 pb-3 pt-1 flex-1 min-h-0">
             {sheetTab === 'structure' && (
               <StructureTab
                 visualMode={props.visualMode}

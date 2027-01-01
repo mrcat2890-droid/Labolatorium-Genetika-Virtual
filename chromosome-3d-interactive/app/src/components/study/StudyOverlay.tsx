@@ -159,61 +159,65 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
       {open && (
         <aside
           aria-label="Panduan Belajar Kromosom"
-          className="hud-surface thin-scroll fixed z-30 left-2.5 right-2.5 bottom-[74px] max-h-[60vh] lg:right-auto lg:top-[76px] lg:bottom-4 lg:w-[320px] lg:max-h-none overflow-y-auto rounded-2xl p-3.5"
+          className="hud-surface fixed z-30 left-2.5 right-2.5 bottom-[74px] max-h-[60vh] lg:right-auto lg:top-[76px] lg:bottom-4 lg:w-[320px] lg:max-h-none flex flex-col overflow-hidden rounded-2xl"
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold tracking-wider uppercase text-indigo-700">
-              Mode Belajar SMA
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={onClose}
-                className="hidden lg:inline-flex px-2 py-0.5 rounded-lg hud-card text-[9.5px] font-bold cursor-pointer"
-                aria-label="Sembunyikan panel belajar"
-              >
-                Sembunyikan
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-7 h-7 rounded-lg hud-card flex items-center justify-center lg:hidden cursor-pointer"
-                aria-label="Tutup panel belajar"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+          <div className="shrink-0 px-3.5 pt-3.5 pb-2.5 border-b border-indigo-500/15">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-extrabold tracking-wider uppercase text-indigo-700">
+                Mode Belajar SMA
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="hidden lg:inline-flex px-2 py-0.5 rounded-lg hud-card text-[9.5px] font-bold cursor-pointer"
+                  aria-label="Sembunyikan panel belajar"
+                >
+                  Sembunyikan
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-7 h-7 rounded-lg hud-card flex items-center justify-center lg:hidden cursor-pointer"
+                  aria-label="Tutup panel belajar"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* 5-Tab Bar matching DNA 3D StudyOverlay */}
+            <div
+              className="grid grid-cols-5 gap-1 p-1 rounded-xl hud-card"
+              role="tablist"
+              aria-label="Tab Belajar"
+            >
+              {(
+                [
+                  { key: 'lesson', label: 'Misi' },
+                  { key: 'mutation', label: 'Mutasi' },
+                  { key: 'builder', label: 'Susun' },
+                  { key: 'explore', label: 'Coba' },
+                  { key: 'quiz', label: 'Kuis' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === t.key}
+                  onClick={() => setActiveTab(t.key)}
+                  className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer transition-colors ${
+                    activeTab === t.key ? 'bg-indigo-600 text-white shadow-sm' : 'hover:opacity-80'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* 5-Tab Bar matching DNA 3D StudyOverlay */}
-          <div
-            className="grid grid-cols-5 gap-1 p-1 rounded-xl hud-card mb-3"
-            role="tablist"
-            aria-label="Tab Belajar"
-          >
-            {(
-              [
-                { key: 'lesson', label: 'Misi' },
-                { key: 'mutation', label: 'Mutasi' },
-                { key: 'builder', label: 'Susun' },
-                { key: 'explore', label: 'Coba' },
-                { key: 'quiz', label: 'Kuis' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === t.key}
-                onClick={() => setActiveTab(t.key)}
-                className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer transition-colors ${
-                  activeTab === t.key ? 'bg-indigo-600 text-white shadow-sm' : 'hover:opacity-80'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <div className="thin-scroll flex-1 min-h-0 overflow-y-auto pl-3.5 pr-1.5 mr-1 my-1 pt-2.5 pb-3">
 
           {/* Tab 1: 6 Guided SMA Missions */}
           {activeTab === 'lesson' && (
@@ -497,6 +501,7 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
 
           {/* Tab 5: Dynamic 18-Question Quiz Bank & PNG Certificate */}
           {activeTab === 'quiz' && <StudyQuiz activeMorphology={morphology} />}
+          </div>
         </aside>
       )}
 

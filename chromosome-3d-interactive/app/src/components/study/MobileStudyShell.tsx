@@ -271,13 +271,15 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
           aria-label="Lab Mutasi Struktural"
           className="fixed bottom-[64px] left-2 right-2 z-30 flex justify-center pointer-events-none"
         >
-          <div className="hud-surface thin-scroll rounded-2xl p-3 w-full max-w-sm max-h-[44vh] overflow-y-auto pointer-events-auto">
-            <StructuralMutationLab
-              mutation={props.mutation}
-              onSelectMutation={props.onSelectMutation}
-              onFocusPart={props.onFocusPart}
-              onSwitchToLab={props.onSwitchToLab}
-            />
+          <div className="hud-surface rounded-2xl w-full max-w-sm max-h-[44vh] flex flex-col overflow-hidden pointer-events-auto">
+            <div className="thin-scroll flex-1 min-h-0 overflow-y-auto pl-3 pr-1.5 mr-1 my-1.5 py-2">
+              <StructuralMutationLab
+                mutation={props.mutation}
+                onSelectMutation={props.onSelectMutation}
+                onFocusPart={props.onFocusPart}
+                onSwitchToLab={props.onSwitchToLab}
+              />
+            </div>
           </div>
         </section>
       )}
@@ -287,14 +289,16 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
           aria-label="Susun Morfologi Kromosom"
           className="fixed bottom-[64px] left-2 right-2 z-30 flex justify-center pointer-events-none"
         >
-          <div className="hud-surface thin-scroll rounded-2xl p-3 w-full max-w-sm max-h-[42vh] overflow-y-auto pointer-events-auto">
-            <KaryotypeBuilderGame
-              onLoadSpecimen={(morph, mut) => {
-                props.onSelectMorphology(morph);
-                props.onSelectMutation(mut);
-              }}
-              onFeedback3D={props.onBuilderFeedback3D}
-            />
+          <div className="hud-surface rounded-2xl w-full max-w-sm max-h-[42vh] flex flex-col overflow-hidden pointer-events-auto">
+            <div className="thin-scroll flex-1 min-h-0 overflow-y-auto pl-3 pr-1.5 mr-1 my-1.5 py-2">
+              <KaryotypeBuilderGame
+                onLoadSpecimen={(morph, mut) => {
+                  props.onSelectMorphology(morph);
+                  props.onSelectMutation(mut);
+                }}
+                onFeedback3D={props.onBuilderFeedback3D}
+              />
+            </div>
           </div>
         </section>
       )}
@@ -305,7 +309,7 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
           aria-label="Coba Aksi Kromosom"
           className="fixed bottom-[64px] left-2 right-2 z-30 flex justify-center pointer-events-none"
         >
-          <div className="flex items-center gap-1 overflow-x-auto thin-scroll max-w-sm w-full px-1.5 py-1 rounded-xl hud-surface-subtle pointer-events-auto whitespace-nowrap">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-sm w-full px-1.5 py-1 rounded-xl hud-surface-subtle pointer-events-auto whitespace-nowrap">
             {assembly === 'assembled' ? (
               <>
                 {props.onAnaphase && (
@@ -461,8 +465,10 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
           aria-label="Kuis Kromosom"
           className="fixed bottom-[64px] left-2 right-2 z-30 flex justify-center pointer-events-none"
         >
-          <div className="hud-surface thin-scroll rounded-2xl p-3 w-full max-w-sm max-h-[42vh] overflow-y-auto pointer-events-auto">
-            <StudyQuiz activeMorphology={props.morphology} />
+          <div className="hud-surface rounded-2xl w-full max-w-sm max-h-[42vh] flex flex-col overflow-hidden pointer-events-auto">
+            <div className="thin-scroll flex-1 min-h-0 overflow-y-auto pl-3 pr-1.5 mr-1 my-1.5 py-2">
+              <StudyQuiz activeMorphology={props.morphology} />
+            </div>
           </div>
         </section>
       )}

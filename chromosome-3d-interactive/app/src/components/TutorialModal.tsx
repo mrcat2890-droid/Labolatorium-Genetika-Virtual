@@ -173,10 +173,10 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ open, onClose }) =
       onClick={onClose}
     >
       <div
-        className="tutorial-card-surface w-full max-w-2xl rounded-2xl p-5 sm:p-6 max-h-[88vh] overflow-y-auto thin-scroll"
+        className="tutorial-card-surface w-full max-w-2xl rounded-2xl max-h-[88vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-2 pb-3 border-b border-indigo-400/20">
+        <div className="shrink-0 flex items-start justify-between gap-2 px-5 sm:px-6 pt-5 pb-3 border-b border-indigo-400/20">
           <div>
             <span className="text-[10px] font-extrabold tracking-widest uppercase text-indigo-400">
               {slide.kicker}
@@ -193,21 +193,23 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ open, onClose }) =
           </button>
         </div>
 
-        <p className="text-xs sm:text-sm leading-relaxed mt-3 hud-muted">{slide.lead}</p>
+        <div className="thin-scroll flex-1 min-h-0 overflow-y-auto pl-5 sm:pl-6 pr-3 sm:pr-4 mr-1 my-1 py-3">
+          <p className="text-xs sm:text-sm leading-relaxed hud-muted">{slide.lead}</p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
-          {slide.cards.map((card) => (
-            <div key={card.title} className="hud-card rounded-xl p-3">
-              <span className="inline-block px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[9px] font-extrabold tracking-wider mb-1">
-                {card.badge}
-              </span>
-              <strong className="text-xs sm:text-[13px] font-bold block mb-1">{card.title}</strong>
-              <p className="text-[11px] leading-relaxed hud-muted">{card.body}</p>
-            </div>
-          ))}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
+            {slide.cards.map((card) => (
+              <div key={card.title} className="hud-card rounded-xl p-3">
+                <span className="inline-block px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[9px] font-extrabold tracking-wider mb-1">
+                  {card.badge}
+                </span>
+                <strong className="text-xs sm:text-[13px] font-bold block mb-1">{card.title}</strong>
+                <p className="text-[11px] leading-relaxed hud-muted">{card.body}</p>
+              </div>
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 mt-5 pt-3 border-t border-indigo-400/20">
+        <div className="shrink-0 flex items-center justify-between gap-3 px-5 sm:px-6 py-3.5 border-t border-indigo-400/20">
           <div className="flex items-center gap-1.5">
             {SLIDES.map((s, i) => (
               <button

@@ -165,17 +165,89 @@
   background: rgba(30, 41, 90, 0.12);
 }
 
-/* Custom thin scrollbars */
+/* Custom inset themed scrollbars (wrapped so Chrome uses ::-webkit-scrollbar gradient pill,
+   while Firefox uses matching thin scrollbar-color) */
+.thin-scroll {
+  overscroll-behavior: contain;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .thin-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(139, 92, 246, 0.65) transparent;
+  }
+  .theme-study .thin-scroll {
+    scrollbar-color: rgba(79, 70, 229, 0.48) transparent;
+  }
+}
+
 .thin-scroll::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 9px;
+  height: 9px;
+}
+.thin-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 .thin-scroll::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgba(99, 102, 241, 0.08);
+  border-radius: 999px;
+  margin-block: 6px;
+  margin-inline: 6px;
 }
 .thin-scroll::-webkit-scrollbar-thumb {
-  background: rgba(129, 140, 248, 0.42);
+  background: linear-gradient(
+    180deg,
+    rgba(167, 139, 250, 0.70) 0%,
+    rgba(99, 102, 241, 0.78) 54%,
+    rgba(56, 189, 248, 0.72) 100%
+  );
   border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  min-height: 36px;
+}
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(196, 181, 253, 0.94) 0%,
+    rgba(129, 140, 248, 0.96) 54%,
+    rgba(56, 189, 248, 0.94) 100%
+  );
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+.thin-scroll::-webkit-scrollbar-thumb:active {
+  background: linear-gradient(180deg, #c4b5fd 0%, #818cf8 54%, #38bdf8 100%);
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+.thin-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.theme-study .thin-scroll::-webkit-scrollbar-track {
+  background: rgba(79, 70, 229, 0.07);
+}
+.theme-study .thin-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(99, 102, 241, 0.54) 0%, rgba(124, 58, 237, 0.62) 100%);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.theme-study .thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(79, 70, 229, 0.80) 0%, rgba(109, 40, 217, 0.88) 100%);
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+
+/* Hide scrollbars cleanly on compact horizontal quick-strips */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* ==========================================================================
