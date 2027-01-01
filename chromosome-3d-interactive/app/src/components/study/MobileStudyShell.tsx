@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   FlaskConical,
+  RotateCcw,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import {
   type StudyMissionStep,
 } from '../../data/studyContent';
 import type {
+  AssemblyState,
   ChromosomePartId,
   GlassTier,
   MorphologyId,
@@ -28,7 +30,6 @@ import { KaryotypeBuilderGame } from './KaryotypeBuilderGame';
 import { StructuralMutationLab } from './StructuralMutationLab';
 import { StudyQuiz } from './StudyQuiz';
 
-type SheetDetent = 'closed' | 'half' | 'full';
 type StudySheetTab = 'lesson' | 'mutation' | 'builder' | 'explore' | 'quiz';
 
 interface MobileStudyShellProps {
@@ -38,6 +39,8 @@ interface MobileStudyShellProps {
   morphology: MorphologyId;
   mutation: StructuralMutationId;
   visualMode: VisualModeId;
+  assemblyState?: AssemblyState;
+  autoRotate?: boolean;
   selectedPart: ChromosomePartId | null;
   isZenMode: boolean;
   onToggleZenMode: () => void;
@@ -53,29 +56,38 @@ interface MobileStudyShellProps {
   onSelectMorphology: (morph: MorphologyId) => void;
   onSelectMutation: (mut: StructuralMutationId) => void;
   onSelectVisualMode: (mode: VisualModeId) => void;
+  onAnaphase?: () => void;
+  onExplode?: () => void;
+  onResetAssembly?: () => void;
+  onToggleAutoRotate?: () => void;
+  onResetCamera?: () => void;
   onSwitchToLab: () => void;
 }
 
 /**
- * Mobile & short-landscape Mode Belajar shell (mirrors DNA 3D MobileStudyShell.tsx).
- * Mutually dismisses analogy card and bottom sheet to prevent any overlap.
+ * Clear-View Zero-Backdrop mobile Learning Mode (1:1 parity with DNA 3D MobileStudyShell.tsx):
+ * Compact bottom card for Misi/Mutasi/Susun/Kuis + 1-tap horizontal Quick-Strip for Coba,
+ * dynamically shifting the 3D chromosome above active content.
  */
 export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
-  const [detent, setDetent] = useState<SheetDetent>('closed');
-  const [sheetTab, setSheetTab] = useState<StudySheetTab>('lesson');
+  const [tab, setTab] = useState<StudySheetTab>('lesson');
   const [missionIdx, setMissionIdx] = useState(0);
   const [completedIds, setCompletedIds] = useState<number[]>(() => readCompletedMissions());
-  const dragStartY = useRef<number | null>(null);
 
   useEffect(() => {
-    const frac = detent === 'full' ? 0.72 : detent === 'half' ? 0.44 : 0;
-    props.onSheetHeightChange(frac);
+    if (props.isZenMode) {
+      props.onSheetHeightChange(0);
+    } else if (tab === 'lesson') {
+      props.onSheetHeightChange(0.28);
+    } else if (tab === 'mutation') {
+      props.onSheetHeightChange(0.42);
+    } else if (tab === 'builder' || tab === 'quiz') {
+      props.onSheetHeightChange(0.38);
+    } else {
+      props.onSheetHeightChange(0.12);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detent]);
-
-  useEffect(() => {
-    if (props.selectedPart) setDetent('closed');
-  }, [props.selectedPart]);
+  }, [props.isZenMode, tab]);
 
   if (props.isZenMode) {
     return (
@@ -91,6 +103,7 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
 
   const step = STUDY_MISSIONS[missionIdx];
   const quickCard = props.selectedPart ? STUDY_COMPONENT_CARDS[props.selectedPart] : null;
+  const assembly = props.assemblyState ?? 'assembled';
 
   const goToMission = (nextIdx: number) => {
     const clamped = Math.max(0, Math.min(STUDY_MISSIONS.length - 1, nextIdx));
@@ -98,27 +111,6 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
     const mission = STUDY_MISSIONS[clamped];
     setCompletedIds(markMissionCompleted(mission.id));
     props.onApplyMission(mission);
-  };
-
-  const openTab = (tab: StudySheetTab) => {
-    props.onClearSelectedPart();
-    if (detent !== 'closed' && sheetTab === tab) {
-      setDetent('closed');
-    } else {
-      setSheetTab(tab);
-      setDetent('half');
-    }
-  };
-
-  const onTouchStart = (e: React.TouchEvent) => {
-    dragStartY.current = e.touches[0].clientY;
-  };
-  const onTouchEnd = (e: React.TouchEvent) => {
-    if (dragStartY.current === null) return;
-    const dy = e.changedTouches[0].clientY - dragStartY.current;
-    dragStartY.current = null;
-    if (dy > 55) setDetent((d) => (d === 'full' ? 'half' : 'closed'));
-    else if (dy < -55) setDetent('full');
   };
 
   return (
@@ -140,8 +132,18 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
               onClick={props.onSwitchToLab}
               className="hud-surface-subtle rounded-xl px-2 py-1.5 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
             >
-              <FlaskConical className="w-3.5 h-3.5" /> Mode Lab
+              <FlaskConical className="w-3.5 h-3.5" /> Lab
             </button>
+            {props.onResetCamera && (
+              <button
+                type="button"
+                onClick={props.onResetCamera}
+                className="hud-surface-subtle rounded-xl p-1.5 cursor-pointer"
+                aria-label="Reset Kamera"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={props.onToggleZenMode}
@@ -154,200 +156,305 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
         </div>
       </header>
 
-      {/* Floating Tap Analogy Card (never collides with sheet) */}
-      {quickCard && detent === 'closed' && (
-        <aside className="hud-surface fixed z-30 left-2 right-2 bottom-[66px] rounded-2xl p-3">
-          <div className="flex items-start justify-between gap-2 mb-1">
-            <div>
-              <strong className="text-xs">{quickCard.title}</strong>
-              <span className="block text-[10px] hud-muted">{quickCard.nickname}</span>
+      {/* Compact Friendly Tap Info Banner (non-blocking above active card/strip) */}
+      {quickCard && (
+        <aside
+          aria-label={quickCard.title}
+          className="fixed z-30 left-2 right-2 top-[52px] flex justify-center pointer-events-none"
+        >
+          <div className="hud-surface rounded-xl px-3 py-2 flex items-center gap-2.5 w-full max-w-sm pointer-events-auto shadow-lg">
+            <span
+              className="w-2 h-7 rounded-full shrink-0"
+              style={{ backgroundColor: quickCard.colorHex }}
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1">
+              <strong className="block text-[11px] font-extrabold truncate">{quickCard.title}</strong>
+              <span className="block text-[9.5px] hud-muted truncate">{quickCard.analogy}</span>
             </div>
             <button
               type="button"
               onClick={props.onClearSelectedPart}
               aria-label="Tutup kartu"
-              className="w-6 h-6 rounded-lg hud-card flex items-center justify-center cursor-pointer"
+              className="w-6 h-6 rounded-lg hud-card flex items-center justify-center shrink-0 cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3 h-3" />
             </button>
           </div>
-          <p className="text-[11px] hud-muted leading-snug">{quickCard.analogy}</p>
-          <button
-            type="button"
-            onClick={props.onSwitchToLab}
-            className="w-full mt-2 py-1.5 rounded-xl bg-violet-700 text-white text-[10.5px] font-bold cursor-pointer"
-          >
-            Detail di Mode Lab →
-          </button>
         </aside>
       )}
 
-      {/* 2-Detent Study Bottom Sheet */}
-      {detent !== 'closed' && (
+      {/* Clear-View Compact Bottom Content Cards */}
+      {tab === 'lesson' && (
         <section
-          className="hud-surface fixed z-30 left-2 right-2 bottom-[66px] rounded-2xl flex flex-col overflow-hidden transition-all duration-200"
-          style={{ height: detent === 'full' ? '72vh' : '46vh' }}
-          aria-label="Panel Mobile Belajar"
+          aria-label={step.title}
+          className="fixed bottom-[64px] left-2 right-2 z-30 flex justify-center pointer-events-none"
         >
-          <div
-            className="flex items-center justify-between px-3 pt-2 pb-1.5 border-b border-indigo-400/20 shrink-0"
-            onTouchStart={onTouchStart}
-            onTouchEnd={onTouchEnd}
-          >
-            <button
-              type="button"
-              onClick={() => setDetent((d) => (d === 'full' ? 'half' : 'full'))}
-              className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700 cursor-pointer"
-            >
-              <span className="w-8 h-1 rounded-full bg-slate-400/50 inline-block" />
-              {detent === 'full' ? 'Perkecil' : 'Perbesar'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setDetent('closed')}
-              aria-label="Tutup panel"
-              className="w-6 h-6 rounded-lg hud-card flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="thin-scroll overflow-y-auto p-3 flex-1">
-            {sheetTab === 'lesson' && (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between text-[10px]">
-                  <span className="font-bold text-indigo-700">{step.badge}</span>
-                  <span className="hud-muted">{completedIds.length}/6 selesai</span>
-                </div>
-                <h3 className="text-sm font-extrabold">{step.title}</h3>
-                <p className="text-[11px] hud-muted leading-relaxed">{step.summary}</p>
+          <div className="hud-surface rounded-2xl p-3 w-full max-w-sm space-y-2 pointer-events-auto">
+            <div className="flex items-center justify-between gap-2">
+              <span className="px-2 py-0.5 rounded-full bg-indigo-600/15 text-indigo-800 text-[9.5px] font-bold">
+                {step.badge}
+              </span>
+              <div className="flex items-center gap-1">
+                {STUDY_MISSIONS.map((m, idx) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-label={`Misi ${m.id}`}
+                    onClick={() => goToMission(idx)}
+                    className={`w-2 h-2 rounded-full cursor-pointer ${
+                      idx === missionIdx
+                        ? 'bg-indigo-600 scale-125'
+                        : completedIds.includes(m.id)
+                          ? 'bg-emerald-500'
+                          : 'bg-slate-400/45'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+            <h3 className="text-xs font-extrabold leading-snug">{step.title}</h3>
+            <p className="text-[10.5px] hud-muted leading-snug line-clamp-3">{step.summary}</p>
+            <div className="flex items-center gap-1.5 pt-0.5">
+              <button
+                type="button"
+                disabled={missionIdx === 0}
+                onClick={() => goToMission(missionIdx - 1)}
+                className="px-2.5 py-1.5 rounded-xl hud-card text-[10.5px] font-bold disabled:opacity-40 cursor-pointer"
+                aria-label="Misi sebelumnya"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => goToMission(missionIdx)}
+                className="px-2.5 py-1.5 rounded-xl hud-card text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Sparkles className="w-3 h-3 text-indigo-600" /> Terapkan
+              </button>
+              {missionIdx < STUDY_MISSIONS.length - 1 ? (
                 <button
                   type="button"
-                  onClick={() => goToMission(missionIdx)}
-                  className="w-full py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  onClick={() => goToMission(missionIdx + 1)}
+                  className="flex-1 py-1.5 rounded-xl bg-indigo-600 text-white text-[10.5px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5" /> Terapkan Adegan
+                  Misi {missionIdx + 2} <ChevronRight className="w-3.5 h-3.5" />
                 </button>
-                <div className="flex justify-between gap-2">
-                  <button
-                    type="button"
-                    disabled={missionIdx === 0}
-                    onClick={() => goToMission(missionIdx - 1)}
-                    className="px-3 py-1 rounded-lg hud-card text-[10.5px] font-semibold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" /> Sebelum
-                  </button>
-                  <button
-                    type="button"
-                    disabled={missionIdx === STUDY_MISSIONS.length - 1}
-                    onClick={() => goToMission(missionIdx + 1)}
-                    className="px-3 py-1 rounded-lg bg-indigo-700 text-white text-[10.5px] font-bold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
-                  >
-                    Lanjut <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {sheetTab === 'mutation' && (
-              <StructuralMutationLab
-                mutation={props.mutation}
-                onSelectMutation={props.onSelectMutation}
-                onFocusPart={props.onFocusPart}
-                onSwitchToLab={props.onSwitchToLab}
-              />
-            )}
-
-            {sheetTab === 'builder' && (
-              <KaryotypeBuilderGame
-                onLoadSpecimen={(morph, mut) => {
-                  props.onSelectMorphology(morph);
-                  props.onSelectMutation(mut);
-                }}
-                onFeedback3D={props.onBuilderFeedback3D}
-              />
-            )}
-
-            {sheetTab === 'quiz' && <StudyQuiz activeMorphology={props.morphology} />}
-
-            {sheetTab === 'explore' && (
-              <div className="space-y-2.5">
-                <p className="text-[10.5px] font-bold uppercase hud-muted">Tingkat Kaca iOS</p>
-                <div className="grid grid-cols-3 gap-1">
-                  {GLASS_TIER_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => props.onChangeGlassTier(opt.id)}
-                      className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
-                        props.glassTier === opt.id ? 'bg-indigo-600 text-white' : 'hud-card'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[10.5px] font-bold uppercase hud-muted pt-1">Mode Visual</p>
-                <div className="grid grid-cols-3 gap-1">
-                  {(
-                    [
-                      { id: 'sem', label: 'SEM' },
-                      { id: 'fluorescent', label: 'FISH' },
-                      { id: 'hierarchical', label: 'Hierarki' },
-                    ] as const
-                  ).map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => props.onSelectVisualMode(m.id)}
-                      className={`py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
-                        props.visualMode === m.id ? 'bg-violet-600 text-white' : 'hud-card'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
+              ) : (
                 <button
                   type="button"
-                  onClick={props.onToggleColorblind}
-                  className={`w-full py-1.5 rounded-lg text-[10.5px] font-bold cursor-pointer ${
-                    props.colorblindMode ? 'bg-amber-500 text-slate-950' : 'hud-card'
-                  }`}
+                  onClick={() => setTab('mutation')}
+                  className="flex-1 py-1.5 rounded-xl bg-indigo-600 text-white text-[10.5px] font-bold cursor-pointer"
                 >
-                  Okabe-Ito {props.colorblindMode ? 'On' : 'Off'}
+                  Lab Mutasi →
                 </button>
-                <div className="grid grid-cols-3 gap-1 pt-1">
-                  {(
-                    [
-                      { id: 'meta_vs_acro', label: 'Meta/Akro' },
-                      { id: 'normal_vs_mut', label: 'Norm/Mut' },
-                      { id: 'meta_vs_ana', label: 'Meta/Ana' },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() =>
-                        props.onChangeCompare
-                          ? props.onChangeCompare(item.id)
-                          : props.onOpenCompare()
-                      }
-                      className={`py-1.5 rounded-lg text-[10px] font-bold cursor-pointer ${
-                        props.comparePreset === item.id ? 'bg-indigo-600 text-white' : 'hud-card'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </section>
       )}
 
-      {/* 1-Tap Bottom Quick-Strip */}
+      {tab === 'mutation' && (
+        <section
+          aria-label="Lab Mutasi Struktural"
+          className="fixed bottom-[64px] left-2 right-2 z-30 flex justify-center pointer-events-none"
+        >
+          <div className="hud-surface thin-scroll rounded-2xl p-3 w-full max-w-sm max-h-[44vh] overflow-y-auto pointer-events-auto">
+            <StructuralMutationLab
+              mutation={props.mutation}
+              onSelectMutation={props.onSelectMutation}
+              onFocusPart={props.onFocusPart}
+              onSwitchToLab={props.onSwitchToLab}
+            />
+          </div>
+        </section>
+      )}
+
+      {tab === 'builder' && (
+        <section
+          aria-label="Susun Morfologi Kromosom"
+          className="fixed bottom-[64px] left-2 right-2 z-30 flex justify-center pointer-events-none"
+        >
+          <div className="hud-surface thin-scroll rounded-2xl p-3 w-full max-w-sm max-h-[42vh] overflow-y-auto pointer-events-auto">
+            <KaryotypeBuilderGame
+              onLoadSpecimen={(morph, mut) => {
+                props.onSelectMorphology(morph);
+                props.onSelectMutation(mut);
+              }}
+              onFeedback3D={props.onBuilderFeedback3D}
+            />
+          </div>
+        </section>
+      )}
+
+      {tab === 'explore' && (
+        <div
+          role="toolbar"
+          aria-label="Coba Aksi Kromosom"
+          className="fixed bottom-[64px] left-2 right-2 z-30 flex justify-center pointer-events-none"
+        >
+          <div className="flex items-center gap-1 overflow-x-auto thin-scroll max-w-sm w-full px-1.5 py-1 rounded-xl hud-surface-subtle pointer-events-auto whitespace-nowrap">
+            {assembly === 'assembled' ? (
+              <>
+                {props.onAnaphase && (
+                  <button
+                    type="button"
+                    onClick={props.onAnaphase}
+                    className="px-2 py-1 rounded-lg text-[10px] font-bold bg-sky-600 text-white shrink-0 cursor-pointer"
+                  >
+                    Anafase
+                  </button>
+                )}
+                {props.onExplode && (
+                  <button
+                    type="button"
+                    onClick={props.onExplode}
+                    className="px-2 py-1 rounded-lg text-[10px] font-bold bg-purple-600 text-white shrink-0 cursor-pointer"
+                  >
+                    Uraikan
+                  </button>
+                )}
+              </>
+            ) : (
+              props.onResetAssembly && (
+                <button
+                  type="button"
+                  onClick={props.onResetAssembly}
+                  className="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 text-white shrink-0 cursor-pointer"
+                >
+                  Utuh
+                </button>
+              )
+            )}
+            <span className="h-4 w-px bg-slate-400/30 shrink-0 mx-0.5" />
+            {(
+              [
+                { id: 'metacentric', label: 'Meta' },
+                { id: 'submetacentric', label: 'Sub' },
+                { id: 'acrocentric', label: 'Akro' },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => props.onSelectMorphology(m.id)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                  props.morphology === m.id ? 'bg-violet-600 text-white' : 'hud-card'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+            <span className="h-4 w-px bg-slate-400/30 shrink-0 mx-0.5" />
+            {(
+              [
+                { id: 'normal', label: 'Normal' },
+                { id: 'del_5p', label: '5p−' },
+                { id: 'inv_9', label: 'inv(9)' },
+                { id: 'rob_14_21', label: 'rob' },
+                { id: 't_9_22', label: 't(9;22)' },
+              ] as const
+            ).map((mut) => (
+              <button
+                key={mut.id}
+                type="button"
+                onClick={() => props.onSelectMutation(mut.id)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                  props.mutation === mut.id ? 'bg-rose-600 text-white' : 'hud-card'
+                }`}
+              >
+                {mut.label}
+              </button>
+            ))}
+            <span className="h-4 w-px bg-slate-400/30 shrink-0 mx-0.5" />
+            {(
+              [
+                { id: 'sem', label: 'SEM' },
+                { id: 'fluorescent', label: 'FISH' },
+                { id: 'hierarchical', label: 'Hierarki' },
+              ] as const
+            ).map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => props.onSelectVisualMode(v.id)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                  props.visualMode === v.id ? 'bg-indigo-600 text-white' : 'hud-card'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+            <span className="h-4 w-px bg-slate-400/30 shrink-0 mx-0.5" />
+            {props.onToggleAutoRotate && (
+              <button
+                type="button"
+                onClick={props.onToggleAutoRotate}
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                  props.autoRotate ? 'bg-indigo-600 text-white' : 'hud-card'
+                }`}
+              >
+                {props.autoRotate ? 'Putar: On' : 'Putar: Off'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={props.onToggleColorblind}
+              className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                props.colorblindMode ? 'bg-amber-500 text-slate-950' : 'hud-card'
+              }`}
+            >
+              {props.colorblindMode ? 'Warna: Aman' : 'Warna: Normal'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const order: GlassTier[] = GLASS_TIER_OPTIONS.map((o) => o.id);
+                const next = order[(order.indexOf(props.glassTier) + 1) % order.length];
+                props.onChangeGlassTier(next);
+              }}
+              className="px-2 py-1 rounded-lg text-[10px] font-bold hud-card shrink-0 cursor-pointer"
+            >
+              Kaca: {GLASS_TIER_OPTIONS.find((o) => o.id === props.glassTier)?.label ?? 'Sedang'}
+            </button>
+            <span className="h-4 w-px bg-slate-400/30 shrink-0 mx-0.5" />
+            {(
+              [
+                { id: 'meta_vs_acro', label: 'Meta/Akro' },
+                { id: 'normal_vs_mut', label: 'Norm/Mut' },
+                { id: 'meta_vs_ana', label: 'Meta/Ana' },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() =>
+                  props.onChangeCompare
+                    ? props.onChangeCompare(props.comparePreset === item.id ? 'off' : item.id)
+                    : props.onOpenCompare()
+                }
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                  props.comparePreset === item.id ? 'bg-indigo-600 text-white' : 'hud-card'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === 'quiz' && (
+        <section
+          aria-label="Kuis Kromosom"
+          className="fixed bottom-[64px] left-2 right-2 z-30 flex justify-center pointer-events-none"
+        >
+          <div className="hud-surface thin-scroll rounded-2xl p-3 w-full max-w-sm max-h-[42vh] overflow-y-auto pointer-events-auto">
+            <StudyQuiz activeMorphology={props.morphology} />
+          </div>
+        </section>
+      )}
+
       <nav className="fixed bottom-2 left-2 right-2 z-30 flex justify-center">
         <div className="hud-surface-subtle rounded-2xl p-1 flex items-center gap-1 w-full max-w-sm">
           {(
@@ -362,9 +469,9 @@ export const MobileStudyShell: React.FC<MobileStudyShellProps> = (props) => {
             <button
               key={item.id}
               type="button"
-              onClick={() => openTab(item.id)}
+              onClick={() => setTab(item.id)}
               className={`flex-1 py-2 rounded-xl text-[10.5px] font-bold cursor-pointer transition-colors ${
-                detent !== 'closed' && sheetTab === item.id ? 'bg-indigo-600 text-white' : ''
+                tab === item.id ? 'bg-indigo-600 text-white' : ''
               }`}
             >
               {item.label}

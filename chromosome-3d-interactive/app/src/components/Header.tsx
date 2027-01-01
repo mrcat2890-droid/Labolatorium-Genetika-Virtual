@@ -4,17 +4,24 @@ import {
   BookOpen,
   Camera,
   Columns2,
+  FileJson,
   FlaskConical,
   HelpCircle,
   Microscope,
   Palette,
   SlidersHorizontal,
 } from 'lucide-react';
+import {
+  MORPHOLOGY_CONFIGS,
+  calculateCentromereIndex,
+} from '../data/chromosomeData';
 import type { RenderPipelineTier } from '../three/renderTierConfig';
-import type { ExperienceMode } from '../types/chromosome';
+import type { ExperienceMode, MorphologyId, VisualModeId } from '../types/chromosome';
 
 interface HeaderProps {
   experienceMode: ExperienceMode;
+  morphology?: MorphologyId;
+  visualMode?: VisualModeId;
   activePipeline?: RenderPipelineTier;
   fps: number;
   gateOpen: boolean;
@@ -27,6 +34,7 @@ interface HeaderProps {
   onToggleColorblind: () => void;
   onToggleCompare: () => void;
   onQuickSnapshotPng?: () => void;
+  onQuickExportJson?: () => void;
   onCopyShareLink?: () => void;
   onTogglePresentation?: () => void;
   onSwitchMode: (mode: ExperienceMode) => void;
@@ -35,8 +43,16 @@ interface HeaderProps {
   onToggleInspector: () => void;
 }
 
+const VIEW_SHORT_LABELS: Record<VisualModeId, string> = {
+  sem: 'SEM',
+  fluorescent: 'FISH',
+  hierarchical: 'Hierarki',
+};
+
 export const Header: React.FC<HeaderProps> = ({
   experienceMode,
+  morphology = 'metacentric',
+  visualMode = 'sem',
   activePipeline = 'three_procedural',
   fps,
   gateOpen,
@@ -49,6 +65,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleColorblind,
   onToggleCompare,
   onQuickSnapshotPng,
+  onQuickExportJson,
   onCopyShareLink,
   onTogglePresentation,
   onSwitchMode,
@@ -57,6 +74,8 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleInspector,
 }) => {
   const isStudy = experienceMode === 'learn';
+  const morphCfg = MORPHOLOGY_CONFIGS[morphology];
+  const ci = calculateCentromereIndex(morphCfg.pLength, morphCfg.qLength);
 
   return (
     <header className="fixed top-0 left-0 right-0 z-30 p-2.5 sm:p-3.5 pointer-events-none">
@@ -101,7 +120,9 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
             <p className="text-[10px] hud-muted truncate hidden sm:block">
-              Sitogenetika Metafase ISCN 2020 · Model Lup Kondensin II/I
+              {isStudy
+                ? 'Sitogenetika Metafase ISCN 2020 · Model Lup Kondensin II/I'
+                : `${morphCfg.shortName} · ${VIEW_SHORT_LABELS[visualMode]} · CI ${ci.toFixed(1)}%`}
             </p>
           </div>
         </div>
@@ -140,6 +161,17 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Camera className="w-3.5 h-3.5 text-emerald-400" />
               <span>PNG</span>
+            </button>
+          )}
+          {!gateOpen && !isStudy && onQuickExportJson && (
+            <button
+              type="button"
+              onClick={onQuickExportJson}
+              className="hidden md:inline-flex hud-surface-subtle rounded-xl px-2 py-1.5 text-[11px] font-bold items-center gap-1 hover:ring-1 hover:ring-sky-400 cursor-pointer"
+              title="Unduh Laporan Kariotipe .JSON"
+            >
+              <FileJson className="w-3.5 h-3.5 text-sky-400" />
+              <span>.JSON</span>
             </button>
           )}
           {!gateOpen && (

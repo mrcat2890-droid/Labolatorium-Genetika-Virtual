@@ -222,6 +222,8 @@ export class ChromosomeScene {
   };
   private scanPlaneOut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
   private scanPlaneIn = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private scanNormalWorld = new THREE.Vector3();
+  private scanPointWorld = new THREE.Vector3();
   private scanWipeState: {
     start: number;
     duration: number;
@@ -270,16 +272,24 @@ export class ChromosomeScene {
   private viewOffset = { x: 0, y: 0 };
   private resizeObserver: ResizeObserver | null = null;
   private pressedKeys = new Set<string>();
+  private cameraControlMode: CameraControlMode = 'orbit';
   private bloomPulseBoost = 0;
   private shakeTimer = 0;
   private builderFlashColor: THREE.Color | null = null;
   private builderFlashTimer = 0;
+  private smoothedFocusDist = 52;
+  private focusedAnchor: {
+    partId: ChromosomePartId;
+    localOffset: THREE.Vector3;
+    prevRadialAngle: number | null;
+    tweening: boolean;
+  } | null = null;
+  private tempFocusWorld = new THREE.Vector3();
 
   // Accessibility & Dual Chromosome Split View (1 WebGLRenderer via setViewport/setScissor)
   private colorblindMode = false;
   private comparePreset: ComparePresetId = 'off';
   private compareScene = new THREE.Scene();
-  private compareCamera = new THREE.PerspectiveCamera(40, 1, 0.1, 400);
   private compareRoot = new THREE.Group();
   private compareAmbient = new THREE.AmbientLight(0xdbeafe, 0.85);
   private compareHemi = new THREE.HemisphereLight(0xc7d2fe, 0x312e81, 0.65);
@@ -474,9 +484,11 @@ export class ChromosomeScene {
     this.scene.add(this.spindleGroup);
 
     this.applyThemeVisuals(this.themeBlend);
+    this.syncCanvasDiagnostics();
     this.adjustCameraForViewport();
     this.rebuildModel();
 
+    this.controls.addEventListener('start', this.handleControlsStart);
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.addEventListener('pointercancel', this.handlePointerCancel);
@@ -653,11 +665,50 @@ export class ChromosomeScene {
     this.pointerDownPos = { x: 0, y: 0, time: 0 };
   };
 
+  private handleControlsStart = (): void => {
+    this.focusedAnchor = null;
+  };
+
+  private syncCanvasDiagnostics(): void {
+    const ds = this.renderer.domElement.dataset;
+    ds.pipeline = this.activePipeline;
+    ds.geomSource = this.activePipeline === 'blender_hd' ? 'blender' : 'procedural';
+    ds.envSource = 'room';
+  }
+
   private handleNavKeyDown = (e: KeyboardEvent): void => {
     const tag = (document.activeElement as HTMLElement | null)?.tagName.toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(e.code)) {
       this.pressedKeys.add(e.code);
+      return;
+    }
+    const isPan = e.shiftKey || this.cameraControlMode === 'pan';
+    switch (e.key) {
+      case 'ArrowUp':
+        e.preventDefault();
+        this.stepCamera(isPan ? 'pan_up' : 'rotate_up');
+        break;
+      case 'ArrowDown':
+        e.preventDefault();
+        this.stepCamera(isPan ? 'pan_down' : 'rotate_down');
+        break;
+      case 'ArrowLeft':
+        e.preventDefault();
+        this.stepCamera(isPan ? 'pan_left' : 'rotate_left');
+        break;
+      case 'ArrowRight':
+        e.preventDefault();
+        this.stepCamera(isPan ? 'pan_right' : 'rotate_right');
+        break;
+      case '+':
+      case '=':
+        this.stepCamera('zoom_in');
+        break;
+      case '-':
+      case '_':
+        this.stepCamera('zoom_out');
+        break;
     }
   };
 
@@ -697,6 +748,7 @@ export class ChromosomeScene {
   }
 
   public adjustCameraForViewport(): void {
+    this.focusedAnchor = null;
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     const aspect = w / h;
@@ -1084,7 +1136,31 @@ export class ChromosomeScene {
     this.animateVector(hit.mesh.scale, s1, 140, easeOutBack, () => {
       this.animateVector(hit.mesh.scale, s0, 220, easeInOutCubic);
     });
+    // Live radial focus toward exact tapped point (1:1 parity with DNA 3D focusDirectHit)
+    this.focusWorldPoint(hit.partId, hit.worldPoint);
   };
+
+  private focusWorldPoint(partId: ChromosomePartId, targetWorld: THREE.Vector3): void {
+    const localOffset = this.chromosomeGroup.worldToLocal(targetWorld.clone());
+    const centerWorld = new THREE.Vector3();
+    this.chromosomeGroup.getWorldPosition(centerWorld);
+    const pose = computeOutwardFocusPose(targetWorld, centerWorld, 24);
+    const dur = this.prefersReducedMotion() ? 120 : 620;
+    const rx = targetWorld.x - centerWorld.x;
+    const rz = targetWorld.z - centerWorld.z;
+    this.focusedAnchor = {
+      partId,
+      localOffset,
+      prevRadialAngle: Math.hypot(rx, rz) > 0.35 ? Math.atan2(rx, rz) : null,
+      tweening: true,
+    };
+    this.animateVector(this.controls.target, pose.target, dur, easeInOutCubic);
+    this.animateVector(this.camera.position, pose.position, dur, easeInOutCubic, () => {
+      if (this.focusedAnchor && this.focusedAnchor.partId === partId) {
+        this.focusedAnchor.tweening = false;
+      }
+    });
+  }
 
   private handlePointerMove = (e: PointerEvent): void => {
     const hit = this.pickPartAt(e.clientX, e.clientY);
@@ -1107,9 +1183,21 @@ export class ChromosomeScene {
     if (this.customPdb) return null;
     const targets = this.records.map((r) => r.mesh).filter((m) => m.visible);
     const rawHits = this.raycaster.intersectObjects(targets, false);
-    const hits = this.clipPlaneState.enabled
-      ? rawHits.filter((h) => this.clipPlane.distanceToPoint(h.point) >= -0.05)
-      : rawHits;
+    const hits = rawHits.filter((h) => {
+      if (this.clipPlaneState.enabled && this.clipPlane.distanceToPoint(h.point) < -0.05) {
+        return false;
+      }
+      const mat = (h.object as THREE.Mesh).material;
+      if (
+        mat &&
+        !Array.isArray(mat) &&
+        mat.transparent &&
+        mat.opacity < 0.08
+      ) {
+        return false;
+      }
+      return true;
+    });
     if (hits.length === 0) return null;
 
     const first = hits[0];
@@ -2058,11 +2146,16 @@ export class ChromosomeScene {
     const p = THREE.MathUtils.clamp(raw, 0, 1);
     const eased = easeInOutCubic(p);
     const yCut = THREE.MathUtils.lerp(ws.maxY, ws.minY, eased);
-    const worldYCut = yCut + this.chromosomeGroup.position.y;
+    this.chromosomeGroup.updateMatrixWorld(true);
+    this.scanNormalWorld
+      .set(0, -1, 0)
+      .applyQuaternion(this.chromosomeGroup.quaternion)
+      .normalize();
+    this.scanPointWorld.set(0, yCut, 0).applyMatrix4(this.chromosomeGroup.matrixWorld);
 
-    // Outgoing shows region below worldYCut; incoming shows region above worldYCut (normal +Y => keep y >= worldYCut)
-    this.scanPlaneOut.set(new THREE.Vector3(0, -1, 0), worldYCut);
-    this.scanPlaneIn.set(new THREE.Vector3(0, 1, 0), -worldYCut);
+    // Quaternion-aligned tomography planes stay perpendicular even during thermal tilt
+    this.scanPlaneOut.setFromNormalAndCoplanarPoint(this.scanNormalWorld, this.scanPointWorld);
+    this.scanPlaneIn.copy(this.scanPlaneOut).negate();
     if (this.scanRing) {
       this.scanRing.visible = true;
       this.scanRing.position.set(0, yCut, 0);
@@ -2099,6 +2192,7 @@ export class ChromosomeScene {
     if (!res.wantsBlenderAssets) {
       if (this.activePipeline !== 'three_procedural') {
         this.activePipeline = 'three_procedural';
+        this.syncCanvasDiagnostics();
         this.callbacks.onPipelineChange?.('three_procedural');
         this.rebuildModel();
       }
@@ -2108,6 +2202,7 @@ export class ChromosomeScene {
     if (this.blenderCore) {
       if (this.activePipeline !== 'blender_hd') {
         this.activePipeline = 'blender_hd';
+        this.syncCanvasDiagnostics();
         this.callbacks.onPipelineChange?.('blender_hd');
         this.rebuildModel();
       }
@@ -2128,6 +2223,7 @@ export class ChromosomeScene {
           );
           if (nowRes.wantsBlenderAssets) {
             this.activePipeline = 'blender_hd';
+            this.syncCanvasDiagnostics();
             this.callbacks.onPipelineChange?.('blender_hd');
             this.rebuildModel();
           }
@@ -2238,13 +2334,8 @@ export class ChromosomeScene {
     }
     const targetWorld = anchor.clone();
     this.chromosomeGroup.localToWorld(targetWorld);
-    const centerWorld = new THREE.Vector3();
-    this.chromosomeGroup.getWorldPosition(centerWorld);
-    const pose = computeOutwardFocusPose(targetWorld, centerWorld, 24);
-    const dur = this.prefersReducedMotion() ? 120 : 620;
     this.bloomPulseBoost = Math.max(this.bloomPulseBoost, 0.18);
-    this.animateVector(this.controls.target, pose.target, dur, easeInOutCubic);
-    this.animateVector(this.camera.position, pose.position, dur, easeInOutCubic);
+    this.focusWorldPoint(partId, targetWorld);
   }
 
   public setColorblindMode(enabled: boolean): void {
@@ -2616,6 +2707,7 @@ export class ChromosomeScene {
   }
 
   public setCameraControlMode(mode: CameraControlMode): void {
+    this.cameraControlMode = mode;
     this.controls.mouseButtons.LEFT =
       mode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
     this.controls.touches.ONE =
@@ -2623,6 +2715,7 @@ export class ChromosomeScene {
   }
 
   public setCameraPreset(preset: CameraViewPreset): void {
+    this.focusedAnchor = null;
     const cfg = MORPHOLOGY_CONFIGS[this.morphology];
     const centerY = (this.getEffectivePLength() - this.getEffectiveQLength()) / 2;
     const dist = Math.max(48, Math.max(cfg.pLength, cfg.qLength) * 2.5);
@@ -2713,11 +2806,11 @@ export class ChromosomeScene {
   }
 
   public async exportGlb(filename: string): Promise<void> {
-    await exportObjectToGlb(this.chromosomeGroup, filename);
+    await exportObjectToGlb(this.customPdb ? this.pdbGroup : this.chromosomeGroup, filename);
   }
 
   public exportStl(filename: string): void {
-    exportObjectToStl(this.chromosomeGroup, filename);
+    exportObjectToStl(this.customPdb ? this.pdbGroup : this.chromosomeGroup, filename);
   }
 
   private startTransitionBanner(title: string, stage: string, duration: number): void {
@@ -2805,14 +2898,34 @@ export class ChromosomeScene {
     const prevDpr = this.renderer.getPixelRatio();
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
+    const hadViewOffset = Math.abs(this.viewOffset.x) > 0.5 || Math.abs(this.viewOffset.y) > 0.5;
     try {
+      if (hadViewOffset) {
+        this.camera.clearViewOffset();
+        this.camera.updateProjectionMatrix();
+      }
       this.renderer.setPixelRatio(scale === 2 ? Math.min(3, Math.max(2, prevDpr * 2)) : 1);
       this.renderer.setSize(w, h, false);
-      this.renderer.render(this.scene, this.camera);
+      this.composer?.setSize(w, h);
+      if (
+        this.composer &&
+        this.experienceMode === 'lab' &&
+        (this.bloomEnabled || this.dofEnabled)
+      ) {
+        this.renderer.setClearColor(0x06081a, 1);
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
       return this.renderer.domElement.toDataURL('image/png');
     } finally {
       this.renderer.setPixelRatio(prevDpr);
       this.renderer.setSize(w, h, false);
+      this.composer?.setSize(w, h);
+      if (hadViewOffset) {
+        this.applyCameraViewOffset(w, h);
+        this.camera.updateProjectionMatrix();
+      }
     }
   }
 
@@ -3050,26 +3163,52 @@ export class ChromosomeScene {
       }
     }
 
+    // Live radial focus tracking across auto-rotate, thermal drift, and anaphase
+    if (this.focusedAnchor && !this.focusedAnchor.tweening) {
+      const fa = this.focusedAnchor;
+      this.chromosomeGroup.updateMatrixWorld(true);
+      this.tempFocusWorld.copy(fa.localOffset).applyMatrix4(this.chromosomeGroup.matrixWorld);
+      this.controls.target.lerp(this.tempFocusWorld, 0.2);
+
+      const rx = this.tempFocusWorld.x - this.chromosomeGroup.position.x;
+      const rz = this.tempFocusWorld.z - this.chromosomeGroup.position.z;
+      if (Math.hypot(rx, rz) > 0.35) {
+        const currAngle = Math.atan2(rx, rz);
+        if (this.autoRotateActive && fa.prevRadialAngle !== null) {
+          let dAngle = currAngle - fa.prevRadialAngle;
+          if (dAngle > Math.PI) dAngle -= Math.PI * 2;
+          if (dAngle < -Math.PI) dAngle += Math.PI * 2;
+          const off = this.camera.position.clone().sub(this.controls.target);
+          const sph = new THREE.Spherical().setFromVector3(off);
+          sph.theta += dAngle;
+          this.camera.position.copy(this.controls.target).add(new THREE.Vector3().setFromSpherical(sph));
+        }
+        fa.prevRadialAngle = currAngle;
+      }
+    }
+
     this.controls.update();
     const frameStart = performance.now();
     if (this.comparePreset !== 'off') {
       const w = Math.max(1, this.container.clientWidth);
       const h = Math.max(1, this.container.clientHeight);
       const portrait = w < h;
-      this.compareRoot.rotation.y = this.chromosomeGroup.rotation.y;
-      this.compareRoot.position.y = this.chromosomeGroup.position.y;
+      const isShortLandscape = h <= 460 && w > h;
+      const fitScale = isShortLandscape ? 0.66 : portrait ? 0.76 : h <= 760 ? 0.80 : 0.86;
+      const savedLeftScale = this.chromosomeGroup.scale.x;
+      this.chromosomeGroup.scale.setScalar(fitScale);
+      this.compareRoot.scale.setScalar(fitScale);
+      this.compareRoot.rotation.copy(this.chromosomeGroup.rotation);
+      this.compareRoot.position.copy(this.chromosomeGroup.position);
       this.renderer.setScissorTest(true);
 
-    const savedAspect = this.camera.aspect;
+      // Single-camera synchronized Split View (zoom, orbit tilt & pan stay locked on both halves!)
+      const savedAspect = this.camera.aspect;
       const hw = portrait ? w : Math.floor(w / 2);
       const hh = portrait ? Math.floor(h / 2) : h;
       const halfAspect = hw / Math.max(1, hh);
-      const savedZ = this.camera.position.z;
       this.camera.aspect = halfAspect;
-      // Fit full spindle span cleanly inside each Split View half (no seam/edge clipping)
-      const halfFov = THREE.MathUtils.degToRad(this.camera.fov / 2);
-      const splitZWidth = (20.2 * 1.08) / Math.max(0.28, halfAspect * Math.tan(halfFov));
-      this.camera.position.z = Math.max(savedZ, splitZWidth, portrait ? 70 : 66);
+      this.camera.clearViewOffset();
       this.camera.updateProjectionMatrix();
 
       // Primary half (left on desktop/landscape, top on portrait)
@@ -3082,19 +3221,17 @@ export class ChromosomeScene {
       const rightX = portrait ? 0 : hw;
       const rightW = portrait ? w : w - hw;
       const rightH = portrait ? h - hh : h;
-      this.compareCamera.fov = portrait ? 48 : 42;
-      this.compareCamera.aspect = rightW / Math.max(1, rightH);
-      this.compareCamera.position.set(0, -1, portrait ? 76 : 70);
-      this.compareCamera.lookAt(0, -1, 0);
-      this.compareCamera.updateProjectionMatrix();
+      this.camera.aspect = rightW / Math.max(1, rightH);
+      this.camera.updateProjectionMatrix();
       this.renderer.setViewport(rightX, 0, rightW, rightH);
       this.renderer.setScissor(rightX, 0, rightW, rightH);
-      this.renderer.render(this.compareScene, this.compareCamera);
+      this.renderer.render(this.compareScene, this.camera);
 
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, w, h);
+      this.chromosomeGroup.scale.setScalar(savedLeftScale);
       this.camera.aspect = savedAspect;
-      this.camera.position.z = savedZ;
+      this.applyCameraViewOffset(w, h);
       this.camera.updateProjectionMatrix();
     } else if (
       this.composer &&
@@ -3103,8 +3240,17 @@ export class ChromosomeScene {
     ) {
       if (this.bokehPass && this.bokehPass.enabled) {
         const focusDist = this.camera.position.distanceTo(this.controls.target);
+        this.smoothedFocusDist += (focusDist - this.smoothedFocusDist) * 0.16;
         const u = this.bokehPass.uniforms as Record<string, { value: number }>;
-        if (u.focus) u.focus.value = focusDist;
+        if (u.focus) u.focus.value = this.smoothedFocusDist;
+        if (u.aperture) {
+          u.aperture.value = this.focusedAnchor
+            ? this.dofAperture * 1.4
+            : this.dofAperture * 0.55;
+        }
+        if (u.maxblur) {
+          u.maxblur.value = this.focusedAnchor ? 0.0068 : 0.0020;
+        }
       }
       this.renderer.setClearColor(0x06081a, 1);
       this.composer.render();
@@ -3180,6 +3326,7 @@ export class ChromosomeScene {
   public dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
+    this.controls.removeEventListener('start', this.handleControlsStart);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.removeEventListener('pointercancel', this.handlePointerCancel);

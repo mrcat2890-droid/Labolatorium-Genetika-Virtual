@@ -509,3 +509,36 @@
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   Action-Driven Micro-Animations (1:1 DNA 3D index.css, reduced-motion safe)
+   ========================================================================== */
+@keyframes builderMicroShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+  88% { transform: translateX(2px); }
+}
+
+@keyframes fadeInModal {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.is-shaking {
+  animation: builderMicroShake 0.34s ease-in-out;
+}
+
+.mode-gate-card,
+.tutorial-card-surface {
+  animation: fadeInModal 0.22s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-shaking,
+  .mode-gate-card,
+  .tutorial-card-surface {
+    animation: none;
+  }
+}

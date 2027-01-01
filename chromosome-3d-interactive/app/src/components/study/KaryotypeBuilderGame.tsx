@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Award, RotateCcw } from 'lucide-react';
 import {
   calculateArmRatio,
@@ -22,26 +22,47 @@ const CHOICES: Array<{ id: MorphologyId; label: string; range: string }> = [
   { id: 'acrocentric', label: 'Akrosentris + NOR', range: 'CI < 12,5%' },
 ];
 
+function shuffleIndices(len: number): number[] {
+  const arr = Array.from({ length: len }, (_, i) => i);
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 /**
  * Interactive Morphology Classification Mini-Game inside Mode Belajar (mirrors BaseBuilderGame in DNA 3D).
- * Automatically displays each mystery specimen on the 3D canvas while students classify via p/(p+q).
+ * Supports round length selection, randomized specimen order, and micro-shake UI + 3D feedback.
  */
 export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
   onLoadSpecimen,
   onFeedback3D,
 }) => {
+  const maxAvail = KARYOTYPE_CHALLENGES.length;
+  const [roundLen, setRoundLen] = useState<number>(maxAvail);
+  const [order, setOrder] = useState<number[]>(() => Array.from({ length: maxAvail }, (_, i) => i));
   const [stepIdx, setStepIdx] = useState(0);
   const [correct, setCorrect] = useState(0);
   const [attempts, setAttempts] = useState(0);
   const [streak, setStreak] = useState(0);
   const [bestAccuracy, setBestAccuracy] = useState(() => readBuilderBestAccuracy());
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [shaking, setShaking] = useState(false);
   const [done, setDone] = useState(false);
+  const shakeTimerRef = useRef<number | null>(null);
 
-  const current = KARYOTYPE_CHALLENGES[stepIdx];
+  const activeOrder = order.slice(0, roundLen);
+  const current = KARYOTYPE_CHALLENGES[activeOrder[Math.min(stepIdx, activeOrder.length - 1)]];
   const ci = calculateCentromereIndex(current.pLen, current.qLen);
   const ratio = calculateArmRatio(current.pLen, current.qLen);
   const accuracy = attempts > 0 ? Math.round((correct / attempts) * 100) : null;
+
+  useEffect(() => {
+    return () => {
+      if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
+    };
+  }, []);
 
   // Sync live 3D chromosome to active mystery specimen
   useEffect(() => {
@@ -50,7 +71,19 @@ export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
     }
     // Only sync when active challenge changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stepIdx, done]);
+  }, [stepIdx, done, roundLen, order]);
+
+  const startRound = (len: number, shuffle: boolean) => {
+    setRoundLen(Math.min(maxAvail, len));
+    setOrder(shuffle ? shuffleIndices(maxAvail) : Array.from({ length: maxAvail }, (_, i) => i));
+    setStepIdx(0);
+    setCorrect(0);
+    setAttempts(0);
+    setStreak(0);
+    setFeedback(null);
+    setShaking(false);
+    setDone(false);
+  };
 
   const handleGuess = (choice: MorphologyId) => {
     if (done) return;
@@ -67,7 +100,7 @@ export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
         text: `Benar! ${current.iscnGroupHint} memiliki CI ${ci.toFixed(1)}% (r = ${ratio.toFixed(2)}).`,
       });
 
-      if (stepIdx + 1 >= KARYOTYPE_CHALLENGES.length) {
+      if (stepIdx + 1 >= activeOrder.length) {
         const finalAcc = Math.round((nextCorrect / nextAttempts) * 100);
         setBestAccuracy(saveBuilderBestAccuracy(finalAcc));
         setDone(true);
@@ -75,11 +108,14 @@ export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
         setTimeout(() => {
           setStepIdx((i) => i + 1);
           setFeedback(null);
-        }, 1400);
+        }, 1250);
       }
     } else {
       setStreak(0);
       onFeedback3D?.(false);
+      setShaking(true);
+      if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
+      shakeTimerRef.current = window.setTimeout(() => setShaking(false), 360);
       setFeedback({
         ok: false,
         text: `Belum tepat — perhatikan petunjuk: ${current.clue}`,
@@ -87,22 +123,12 @@ export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
     }
   };
 
-  const handleRestart = () => {
-    setStepIdx(0);
-    setCorrect(0);
-    setAttempts(0);
-    setStreak(0);
-    setFeedback(null);
-    setDone(false);
-  };
-
   return (
     <div className="space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div>
           <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
-            Tantangan Klasifikasi · {Math.min(stepIdx + 1, KARYOTYPE_CHALLENGES.length)}/
-            {KARYOTYPE_CHALLENGES.length}
+            Tantangan · {Math.min(stepIdx + 1, activeOrder.length)}/{activeOrder.length}
           </span>
           <h3 className="text-sm font-extrabold mt-0.5">Tebak Morfologi Kromosom 3D</h3>
         </div>
@@ -111,11 +137,36 @@ export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
         </span>
       </div>
 
+      {/* Round mode selector (mirrors DNA 3D 6/8/10/12 length pills) */}
+      <div className="flex items-center justify-between gap-1.5">
+        <div className="inline-flex gap-1" role="group" aria-label="Jumlah soal">
+          {[3, maxAvail].filter((v, i, a) => v > 0 && a.indexOf(v) === i).map((len) => (
+            <button
+              key={len}
+              type="button"
+              onClick={() => startRound(len, true)}
+              className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
+                roundLen === len ? 'bg-indigo-600 text-white' : 'hud-card'
+              }`}
+            >
+              {len === 3 ? '3 Cepat' : `${len} Lengkap`}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => startRound(roundLen, true)}
+          className="px-2 py-0.5 rounded-md text-[10px] font-bold hud-card hover:opacity-85 cursor-pointer"
+        >
+          Acak Ulang
+        </button>
+      </div>
+
       <div className="grid grid-cols-3 gap-1.5 text-center">
         <div className="hud-card rounded-lg py-1.5">
           <span className="block text-[9.5px] hud-muted">Benar</span>
           <strong className="text-xs font-mono-num">
-            {correct}/{KARYOTYPE_CHALLENGES.length}
+            {correct}/{activeOrder.length}
           </strong>
         </div>
         <div className="hud-card rounded-lg py-1.5">
@@ -139,7 +190,7 @@ export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
           </p>
           <button
             type="button"
-            onClick={handleRestart}
+            onClick={() => startRound(roundLen, true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" /> Main Lagi
@@ -147,7 +198,7 @@ export const KaryotypeBuilderGame: React.FC<KaryotypeBuilderGameProps> = ({
         </div>
       ) : (
         <>
-          <div className="hud-card rounded-xl p-3 space-y-1.5 text-[11px]">
+          <div className={`hud-card rounded-xl p-3 space-y-1.5 text-[11px] ${shaking ? 'is-shaking border-rose-500/60' : ''}`}>
             <strong className="block text-xs">{current.label}</strong>
             <div className="flex items-center justify-between gap-2 font-mono-num text-[10px]">
               <span className="hud-muted whitespace-nowrap">

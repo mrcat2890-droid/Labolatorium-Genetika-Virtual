@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, Layers, SlidersHorizontal, Sparkles, X, Zap } from 'lucide-react';
+import { Crosshair, Eye, Layers, SlidersHorizontal, Sparkles, X, Zap } from 'lucide-react';
 import { QUICK_INSPECTOR_COMPONENTS } from '../../data/chromosomeData';
 import type { LabDetailMode, RenderPipelineTier } from '../../three/renderTierConfig';
 import type {
@@ -33,7 +33,7 @@ import { MobileInspectorCard } from './MobileInspectorCard';
 
 type SheetDetent = 'closed' | 'half' | 'full';
 type SheetTab = 'structure' | 'biophysics' | 'optics' | 'export' | 'detail';
-type DockCategory = 'shape' | 'mode' | 'process';
+type DockCategory = 'shape' | 'mode' | 'process' | 'inspect';
 
 interface MobileShellProps {
   visualMode: VisualModeId;
@@ -297,13 +297,30 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
                 >
                   Label
                 </button>
-                <span className="h-4 w-px bg-slate-400/30 shrink-0 mx-0.5" />
-                {QUICK_INSPECTOR_COMPONENTS.map((item) => (
+                <button
+                  type="button"
+                  onClick={props.onToggleMetricScale}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                    props.metricScaleVisible ? 'bg-sky-600 text-white' : 'hud-card'
+                  }`}
+                >
+                  Skala µm
+                </button>
+              </>
+            )}
+
+            {dockCat === 'inspect' && (
+              <>
+                {QUICK_INSPECTOR_COMPONENTS.filter(
+                  (item) =>
+                    item.key !== 'satellite' ||
+                    (props.morphology === 'acrocentric' && props.mutation !== 'rob_14_21'),
+                ).map((item) => (
                   <button
                     key={item.key}
                     type="button"
                     onClick={() => props.onSelectPartAndFocus(item.key)}
-                    className={`px-1.5 py-1 rounded-lg text-[9.5px] font-bold shrink-0 flex items-center gap-1 cursor-pointer ${
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 flex items-center gap-1 cursor-pointer ${
                       props.selectedPart === item.key ? 'bg-indigo-600 text-white' : 'hud-card'
                     }`}
                   >
@@ -555,6 +572,15 @@ export const MobileShell: React.FC<MobileShellProps> = (props) => {
             }`}
           >
             <Zap className="w-4 h-4" /> Proses
+          </button>
+          <button
+            type="button"
+            onClick={() => selectDock('inspect')}
+            className={`flex-1 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-0.5 cursor-pointer ${
+              detent === 'closed' && dockCat === 'inspect' ? 'bg-indigo-600 text-white' : ''
+            }`}
+          >
+            <Crosshair className="w-4 h-4" /> Inspek
           </button>
           <button
             type="button"

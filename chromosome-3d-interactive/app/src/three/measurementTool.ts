@@ -115,8 +115,9 @@ export function buildMeasure3DVisuals(
       vC.divideScalar(lenC);
       const radius = Math.min(lenA, lenC) * 0.36;
       const angle = Math.acos(THREE.MathUtils.clamp(vA.dot(vC), -1, 1));
+      const steps = 28;
       const arcPts: THREE.Vector3[] = [];
-      const steps = 20;
+      const fanPositions: number[] = [];
       const ortho = vC.clone().addScaledVector(vA, -vA.dot(vC));
       if (ortho.lengthSq() > 1e-6) {
         ortho.normalize();
@@ -127,12 +128,36 @@ export function buildMeasure3DVisuals(
             .addScaledVector(vA, Math.cos(theta) * radius)
             .addScaledVector(ortho, Math.sin(theta) * radius);
           arcPts.push(p);
+          if (s > 0) {
+            const prev = arcPts[s - 1];
+            fanPositions.push(
+              points[1].x, points[1].y, points[1].z,
+              prev.x, prev.y, prev.z,
+              p.x, p.y, p.z,
+            );
+          }
         }
         const arcGeo = new THREE.BufferGeometry().setFromPoints(arcPts);
-        const arcMat = new THREE.LineBasicMaterial({ color: 0xfef08a, depthTest: false });
+        const arcMat = new THREE.LineBasicMaterial({ color: 0x34d399, depthTest: false, transparent: true, opacity: 0.96 });
         const arcLine = new THREE.Line(arcGeo, arcMat);
         arcLine.renderOrder = 99;
         group.add(arcLine);
+
+        // Translucent angle sector fill (matches DNA 3D MeasurementTool3D arcFill)
+        if (fanPositions.length > 0) {
+          const fillGeo = new THREE.BufferGeometry();
+          fillGeo.setAttribute('position', new THREE.Float32BufferAttribute(fanPositions, 3));
+          const fillMat = new THREE.MeshBasicMaterial({
+            color: 0x34d399,
+            depthTest: false,
+            transparent: true,
+            opacity: 0.22,
+            side: THREE.DoubleSide,
+          });
+          const fillMesh = new THREE.Mesh(fillGeo, fillMat);
+          fillMesh.renderOrder = 97;
+          group.add(fillMesh);
+        }
       }
     }
   }

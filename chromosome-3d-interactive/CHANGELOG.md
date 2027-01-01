@@ -1,5 +1,21 @@
 # CHANGELOG — `KROMO-LAB 3D` (`chromosome-3d-interactive`)
 
+## `v3.0.0-alpha.4` (2026-12-30) — Deep 1:1 Parity Complete (Sub-Fase P5–P6)
+- **Presisi Engine, Snapshot, Exporter & Split View (`ChromosomeScene.ts`, `exporters.ts`, `measurementTool.ts`, `App.tsx`):**
+  - `captureSnapshotPng()` merender via `composer.render()` saat Bloom/DoF aktif serta membersihkan & memulihkan `viewOffset` sementara.
+  - `exporters.ts` melakukan *bake* `InstancedMesh` (berikut `instanceColor`, melewati skala `0`) untuk ekspor `.GLB`/`.STL` lengkap termasuk nukleosom & kristal `.PDB`.
+  - Split View tersinkron **1 kamera** (zoom, orbit tilt, dan pan terkunci antar dua kromosom) dengan `fitScale` responsif *portrait* & *short landscape* (`compareCamera` statis dihapus).
+  - *Live radial focus tracking* (`focusedAnchor` + `prevRadialAngle`), fokus langsung saat klik 3D, pelepasan fokus saat drag manual (`controls.start`), `BokehPass` adaptif ter-smooth (`1.4× / 0.0068` saat fokus vs `0.55× / 0.0020` overview), normal bidang potong `scanWipe` mengikuti `chromosomeGroup.quaternion`, filter raycast mengabaikan material transparan (`opacity < 0.08`), bidang kipas sudut transparan `arcFill` pada pengukur sudut 3D, serta atribut diagnostik `<canvas>` (`dataset.pipeline`, `dataset.geomSource`, `dataset.envSource`).
+  - Shortcut keyboard `Arrow` (+ `Shift` pan), `+`/`-` zoom, `Escape` tutup panel `Controls`/`Inspector`, dan sinkronisasi `fullscreenchange` untuk `isPresentationMode`.
+- **Mobile UX, Mode Belajar, Grafik & Animasi (`MobileShell.tsx`, `MobileStudyShell.tsx`, `StudyOverlay.tsx`, `InspectorPanel.tsx`, `Header.tsx`, `AnaphaseCurveChart.tsx`, `KaryotypeBuilderGame.tsx`, `index.css`):**
+  - Dock HP Mode Lab kini 5 kategori dengan tab **`Inspek`** (*quick-strip* `CEN..NOR` 1-tap).
+  - `MobileStudyShell` beralih ke *Clear-View Zero-Backdrop* (kartu ringkas non-blocking + *quick-strip* `Coba` lengkap + `bottomFraction` adaptif).
+  - `StudyOverlay` menambahkan *legend strip* klik-langsung di tab `Misi` serta tombol `Jeda Putar / Reset Kamera` di `Coba`.
+  - `InspectorPanel` dilengkapi handle *swipe-down* mobile, bar `AUTO-FOKUS 3D AKTIF`, dan kartu metrik cepat (`CI`, `q/p`, `Est. L`).
+  - `Header` menampilkan subjudul dinamis `{Morfologi} · {Mode} · CI%` dan tombol cepat `.JSON` di samping `PNG`.
+  - `AnaphaseCurveChart` diperkaya gradient area fill, kurva kecepatan `dv/dt`, penanda fase, 3 KPI (`Jarak`, `Kohesin`, `Tegangan`), dan tombol lompat fase.
+  - `KaryotypeBuilderGame` menambahkan opsi jumlah soal (`3 Cepat / Lengkap`), `Acak Ulang`, dan animasi `@keyframes builderMicroShake` + `fadeInModal` (hormati `prefers-reduced-motion`). Cache `sw.js` naik ke `chromosome-3d-v3.0.0-alpha.4`.
+
 ## `v3.0.0-alpha.3` (2026-12-30) — Full Non-VR 1:1 Parity Complete (Sub-Fase P2–P4)
 - **Axial Tomography Scan Wipe (`ChromosomeScene.ts`):** sapuan bidang potong ganda (`scanPlaneOut`/`scanPlaneIn`) + cincin pindai `scanRing` bercahaya saat berpindah `SEM ↔ Fluorescent FISH ↔ Hierarki Kondensin` (`1.25s`, otomatis `0.12s` pada *reduced motion*, terkunci aman dengan translasi termal `position.y`).
 - **Mobile UX 1:1 `dna-3d-interactive` (`MobileShell.tsx`, `MobileHeader.tsx`, `MobileInspectorCard.tsx`):** dock 4 kategori (`Bentuk / Mode / Proses / Menu`) + *1-Tap Quick-Strip* horizontal, kartu *floating mini-inspector* tanpa *half-sheet*, auto-collapse sheet pasca aksi besar, serta header HP menampilkan `{Meta/Sub/Akro} · CI% · FPS` + tombol `Panduan (?)`.

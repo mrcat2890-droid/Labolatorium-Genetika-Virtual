@@ -19,6 +19,17 @@ const CALLOUT_IDS: ChromosomePartId[] = [
   'satellite',
 ];
 
+const CALLOUT_A11Y_LABELS: Record<ChromosomePartId, string> = {
+  parm: 'Lengan pendek p',
+  qarm: 'Lengan panjang q',
+  centromere: 'Sentromer',
+  kinetochore: 'Kinetokor',
+  telomere: 'Telomer',
+  bands: 'Pita G',
+  satellite: 'Satelit NOR',
+  spindle: 'K-Fiber',
+};
+
 /**
  * Direct-DOM 3D annotation overlay (1:1 with DNA 3D AnnotationsOverlay.tsx):
  * ChromosomeScene writes transform/opacity directly via refs inside requestAnimationFrame
@@ -44,9 +55,13 @@ export const AnnotationsOverlay: React.FC<AnnotationsOverlayProps> = ({
         if (!item.visible) {
           btn.style.opacity = '0';
           btn.style.pointerEvents = 'none';
+          btn.setAttribute('aria-hidden', 'true');
+          btn.tabIndex = -1;
         } else {
           btn.style.opacity = '1';
           btn.style.pointerEvents = 'auto';
+          btn.removeAttribute('aria-hidden');
+          btn.tabIndex = 0;
           btn.style.transform = `translate3d(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
           const tEl = titleRefs.current[item.id];
           const sEl = subRefs.current[item.id];
@@ -60,6 +75,8 @@ export const AnnotationsOverlay: React.FC<AnnotationsOverlayProps> = ({
           if (btn) {
             btn.style.opacity = '0';
             btn.style.pointerEvents = 'none';
+            btn.setAttribute('aria-hidden', 'true');
+            btn.tabIndex = -1;
           }
         }
       }
@@ -80,6 +97,9 @@ export const AnnotationsOverlay: React.FC<AnnotationsOverlayProps> = ({
             btnRefs.current[id] = el;
           }}
           type="button"
+          aria-hidden="true"
+          aria-label={CALLOUT_A11Y_LABELS[id]}
+          tabIndex={-1}
           className="callout-pill hud-surface-subtle"
           style={{
             left: 0,

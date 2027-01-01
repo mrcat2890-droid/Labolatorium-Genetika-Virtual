@@ -9,7 +9,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { VISUAL_MODES } from '../../data/chromosomeData';
+import { QUICK_INSPECTOR_COMPONENTS, VISUAL_MODES } from '../../data/chromosomeData';
 import {
   STUDY_COMPONENT_CARDS,
   STUDY_MISSIONS,
@@ -47,11 +47,14 @@ interface StudyOverlayProps {
   morphology: MorphologyId;
   mutation: StructuralMutationId;
   assemblyState: AssemblyState;
+  autoRotate?: boolean;
   selectedPart: ChromosomePartId | null;
   initialMissionId?: number;
   isPresentationMode?: boolean;
   onMissionChange?: (missionId: number) => void;
   onTogglePresentation?: () => void;
+  onToggleAutoRotate?: () => void;
+  onResetCamera?: () => void;
   onClearSelectedPart: () => void;
   onFocusPart?: (partId: ChromosomePartId) => void;
   onBuilderFeedback3D?: (ok: boolean) => void;
@@ -84,11 +87,14 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
   morphology,
   mutation,
   assemblyState,
+  autoRotate = true,
   selectedPart,
   initialMissionId,
   isPresentationMode = false,
   onMissionChange,
   onTogglePresentation,
+  onToggleAutoRotate,
+  onResetCamera,
   onClearSelectedPart,
   onFocusPart,
   onBuilderFeedback3D,
@@ -253,6 +259,30 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
                   <strong className="text-violet-700">Fakta Unik: </strong>
                   {step.funFact}
                 </p>
+              </div>
+
+              {/* Interactive Component Legend Strip (mirrors DNA 3D study-legend-strip) */}
+              <div className="flex flex-wrap gap-1 pt-0.5" aria-label="Legenda bagian kromosom">
+                {QUICK_INSPECTOR_COMPONENTS.filter(
+                  (item) =>
+                    item.key !== 'satellite' ||
+                    (morphology === 'acrocentric' && mutation !== 'rob_14_21'),
+                ).map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => onFocusPart?.(item.key)}
+                    className={`px-2 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                      selectedPart === item.key ? 'bg-indigo-600 text-white' : 'hud-card hover:opacity-90'
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    {item.code}
+                  </button>
+                ))}
               </div>
 
               <button
@@ -439,6 +469,29 @@ export const StudyOverlay: React.FC<StudyOverlayProps> = ({
                   </button>
                 )}
               </div>
+
+              {(onToggleAutoRotate || onResetCamera) && (
+                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                  {onToggleAutoRotate && (
+                    <button
+                      type="button"
+                      onClick={onToggleAutoRotate}
+                      className="py-1.5 rounded-xl hud-card text-[10.5px] font-bold cursor-pointer"
+                    >
+                      {autoRotate ? 'Jeda Putar' : 'Putar Otomatis'}
+                    </button>
+                  )}
+                  {onResetCamera && (
+                    <button
+                      type="button"
+                      onClick={onResetCamera}
+                      className="py-1.5 rounded-xl hud-card text-[10.5px] font-bold cursor-pointer"
+                    >
+                      Reset Kamera
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

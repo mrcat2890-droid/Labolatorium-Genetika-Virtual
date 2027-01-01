@@ -60,7 +60,12 @@ import {
 } from './utils/learningMode';
 import { loadColorblindMode, saveColorblindMode } from './utils/palette';
 import { loadUserPreferences, saveUserPreferences } from './utils/preferences';
-import { parseKaryotypeReportJson, triggerDataUrlDownload } from './utils/scienceExport';
+import {
+  generateChromosomeJsonContent,
+  parseKaryotypeReportJson,
+  triggerDataUrlDownload,
+  triggerFileDownload,
+} from './utils/scienceExport';
 import {
   buildShareableUrl,
   copyTextToClipboard,
@@ -226,6 +231,10 @@ export function App() {
         if (tutorialOpen) setTutorialOpen(false);
         else if (isZenMode) setIsZenMode(false);
         else if (selectedPart) setSelectedPart(null);
+        else if (controlsOpen || inspectorOpen) {
+          setControlsOpen(false);
+          setInspectorOpen(false);
+        }
       } else if (e.key === 'r' || e.key === 'R') {
         sceneRef.current?.adjustCameraForViewport();
         showToast('Kamera di-reset ke tampilan awal');
@@ -263,7 +272,18 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [gateOpen, tutorialOpen, isZenMode, selectedPart, isPresentationMode, showToast]);
+  }, [gateOpen, tutorialOpen, isZenMode, selectedPart, controlsOpen, inspectorOpen, isPresentationMode, showToast]);
+
+  // Keep isPresentationMode synchronized if user exits fullscreen via browser Esc
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setIsPresentationMode(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   const handleCopyShareLink = useCallback(async () => {
     const url = buildShareableUrl(window.location.href, {
@@ -422,6 +442,9 @@ export function App() {
     if (mode === 'learn') {
       setMeasureMode('off');
       sceneRef.current?.setMeasureMode('off');
+      setAssemblyState('assembled');
+      setAnaphaseProgress(0);
+      sceneRef.current?.resetAssembly();
       if (window.innerWidth < 1024) {
         setInspectorOpen(false);
         setSelectedPart(null);
@@ -630,6 +653,22 @@ export function App() {
     showToast('Snapshot PNG berhasil diunduh!');
   }, [morphology, mutation, showToast]);
 
+  const handleQuickExportJson = useCallback(() => {
+    const json = generateChromosomeJsonContent({
+      morphology,
+      mutation,
+      visualMode,
+      colorblindMode,
+      measurementResult,
+    });
+    triggerFileDownload(
+      json,
+      `kromo-lab-${morphology}-${mutation}.json`,
+      'application/json;charset=utf-8',
+    );
+    showToast('Laporan kariotipe .JSON berhasil diunduh!');
+  }, [morphology, mutation, visualMode, colorblindMode, measurementResult, showToast]);
+
   const handleImportLocalFile = useCallback(
     async (file: File) => {
       const lower = file.name.toLowerCase();
@@ -777,6 +816,8 @@ export function App() {
           morphology={morphology}
           mutation={mutation}
           visualMode={visualMode}
+          assemblyState={assemblyState}
+          autoRotate={autoRotate}
           selectedPart={selectedPart}
           isZenMode={isZenMode}
           onToggleZenMode={() => setIsZenMode((z) => !z)}
@@ -792,6 +833,16 @@ export function App() {
           onSelectMorphology={handleMorphology}
           onSelectMutation={handleMutation}
           onSelectVisualMode={handleVisualMode}
+          onAnaphase={handleAnaphase}
+          onExplode={handleExplode}
+          onResetAssembly={handleResetAssembly}
+          onToggleAutoRotate={() =>
+            setAutoRotate((p) => {
+              sceneRef.current?.setAutoRotate(!p);
+              return !p;
+            })
+          }
+          onResetCamera={() => sceneRef.current?.adjustCameraForViewport()}
           onSwitchToLab={() => handleSwitchMode('lab')}
         />
       )}
@@ -908,6 +959,8 @@ export function App() {
         <>
           <Header
             experienceMode={experienceMode}
+            morphology={morphology}
+            visualMode={visualMode}
             activePipeline={activePipeline}
             fps={perfStats.fps}
             gateOpen={gateOpen}
@@ -922,6 +975,7 @@ export function App() {
               handleChangeCompare(comparePreset === 'off' ? 'meta_vs_acro' : 'off')
             }
             onQuickSnapshotPng={handleQuickSnapshotPng}
+            onQuickExportJson={handleQuickExportJson}
             onCopyShareLink={handleCopyShareLink}
             onTogglePresentation={handleTogglePresentation}
             onSwitchMode={handleSwitchMode}
@@ -952,11 +1006,19 @@ export function App() {
               morphology={morphology}
               mutation={mutation}
               assemblyState={assemblyState}
+              autoRotate={autoRotate}
               selectedPart={selectedPart}
               initialMissionId={activeMissionId}
               isPresentationMode={isPresentationMode}
               onMissionChange={setActiveMissionId}
               onTogglePresentation={handleTogglePresentation}
+              onToggleAutoRotate={() =>
+                setAutoRotate((p) => {
+                  sceneRef.current?.setAutoRotate(!p);
+                  return !p;
+                })
+              }
+              onResetCamera={() => sceneRef.current?.adjustCameraForViewport()}
               onClearSelectedPart={() => setSelectedPart(null)}
               onFocusPart={handleSelectPartAndFocus}
               onBuilderFeedback3D={(ok) => sceneRef.current?.triggerBuilderFeedback(ok)}

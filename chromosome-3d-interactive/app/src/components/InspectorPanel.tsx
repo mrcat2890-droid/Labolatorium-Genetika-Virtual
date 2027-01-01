@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Microscope, X } from 'lucide-react';
 import {
   CHROMOSOME_PARTS,
@@ -41,7 +41,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onResetFocusAndCamera,
   onClose,
 }) => {
+  const dragStartY = useRef<number | null>(null);
+
   if (!open) return null;
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    dragStartY.current = e.touches[0].clientY;
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    if (dragStartY.current === null) return;
+    const dy = e.changedTouches[0].clientY - dragStartY.current;
+    dragStartY.current = null;
+    if (dy > 60) onClose();
+  };
 
   const activeMorph = MORPHOLOGY_CONFIGS[morphology];
   const mutSpec = STRUCTURAL_MUTATIONS[mutation];
@@ -62,6 +74,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       aria-label="Inspektor Sitogenetika"
       className="hud-surface thin-scroll fixed z-30 left-2.5 right-2.5 bottom-[74px] max-h-[58vh] lg:left-auto lg:top-[76px] lg:bottom-4 lg:w-[324px] lg:max-h-none overflow-y-auto rounded-2xl p-3.5"
     >
+      <div
+        className="flex justify-center pb-2 lg:hidden cursor-grab"
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+      >
+        <div className="w-10 h-1 rounded-full bg-slate-400/50" />
+      </div>
       <div className="flex items-center justify-between mb-2">
         <span className="text-[11px] font-bold tracking-wider uppercase text-indigo-400">
           Inspektor Sitogenetika
@@ -209,6 +228,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </div>
       ) : (
         <div className="space-y-2.5">
+          <div className="flex items-center justify-between rounded-lg bg-indigo-500/15 border border-indigo-400/30 px-2.5 py-1">
+            <span className="text-[9.5px] font-bold tracking-wider uppercase text-indigo-300">
+              Auto-Fokus 3D Aktif
+            </span>
+            {selectedPart && (
+              <button
+                type="button"
+                onClick={() => onCyclePartFocus(selectedPart)}
+                className="text-[9.5px] font-bold text-sky-300 hover:underline cursor-pointer"
+                title="Pindah fokus ke instans bagian berikutnya"
+              >
+                Berikutnya →
+              </button>
+            )}
+          </div>
+
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-2.5 min-w-0">
               <span
@@ -223,16 +258,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <p className="text-[10.5px] hud-muted">{partInfo.classification}</p>
               </div>
             </div>
-            {selectedPart && (
-              <button
-                type="button"
-                onClick={() => onCyclePartFocus(selectedPart)}
-                className="px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[9.5px] font-bold shrink-0 cursor-pointer"
-                title="Pindah fokus ke instans bagian berikutnya"
-              >
-                Berikutnya
-              </button>
-            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-1 text-center font-mono-num">
+            <div className="hud-card rounded-lg py-1 px-1">
+              <span className="block text-[8.5px] hud-muted">CI</span>
+              <strong className="text-[10.5px] text-indigo-300">{ciValue.toFixed(1)}%</strong>
+            </div>
+            <div className="hud-card rounded-lg py-1 px-1">
+              <span className="block text-[8.5px] hud-muted">q / p</span>
+              <strong className="text-[10.5px]">{ratioValue.toFixed(2)}</strong>
+            </div>
+            <div className="hud-card rounded-lg py-1 px-1">
+              <span className="block text-[8.5px] hud-muted">Est. L</span>
+              <strong className="text-[10.5px]">
+                {((activeMorph.pLength + activeMorph.qLength) * 0.2).toFixed(1)}µm
+              </strong>
+            </div>
           </div>
 
           <div className="hud-card rounded-xl p-3 space-y-2 text-[11px]">
