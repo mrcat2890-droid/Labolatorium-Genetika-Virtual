@@ -6,6 +6,12 @@ Semua perubahan, perbaikan, dan revisi penting pada **Laboratorium Genetika Virt
 
 ## [Unreleased]
 
+### ✨ Redesign Beranda & Loading Screen `GEN-OS` — Fase 1 (`index.html`)
+- **Fondasi CSS Native (Tanpa Tailwind Play CDN):** mengganti `<script src="https://cdn.tailwindcss.com">` dengan CSS custom properties terstruktur di dalam `index.html` (palet *Obsidian–Indigo Microscopy* `#060918` / `#0e142c` / `#22d3ee` / `#6366f1` / `#34d399`, tipografi `Orbitron` + `Inter` + `JetBrains Mono`, tekstur *SVG fractal noise* halus menggantikan scanline CRT, serta dukungan `prefers-reduced-motion` dan *skip link* aksesibilitas).
+- **Loading Screen DNA 2.5D Akurat Secara Ilmiah (`<canvas id="loader-dna">`):** mengganti animasi DOM `rotateX` acak (sebelumnya memilih `A/T/G/C/0/1` tanpa pasangan basa) dengan heliks ganda `<canvas>` *z-sorted* mengikuti motif **`EcoRI` (`5'-GAATTC-3'`) + kodon start `ATG`** (`12` pasangan basa mematuhi aturan **Chargaff**: **`A=T` 2 ikatan H**, **`G≡C` 3 ikatan H**, pita antiparalel `5'→3'`/`3'→5'`).
+- **Durasi Boot Cerdas & Kontrol Pengguna:** kunjungan pertama `~1,2 detik` tersinkron `document.fonts.ready` (*race timeout* `1,4 s`), kunjungan ulang dalam tab yang sama (`sessionStorage`) *fade* cepat `220 ms`, `?skipLoader=1` untuk sematan E-Module Flipbook (`0 ms`), tombol **`Lewati`** (`Esc` / `Space`), dan fakta genetika acak terverifikasi (Chargaff 1950, Mendel 1866, Levan 1964, Luger 1997, Gibcus 2018).
+- **Poles Header, Performa & Akurasi Versi Modul:** memperbaiki titik ganda header (`15 Modul Siap` + jam lokal tanpa kedip `00:00:00`), mengoptimalkan latar partikel (`distSq` tanpa `Math.sqrt`, jeda otomatis saat `document.hidden`), menjaga efek kaca ringan di HP, mengganti `INITIALIZE` dengan CTA aktif (`Buka Simulasi →` / `Mulai Lab 3D →`), serta memperbarui keterangan versi modul **`HELIX-3D v3.1.0`**, **`CHROMA-3D v3.0.0`**, **`HEMATO-LAB v3.0.0`**, dan **`SICKLE-MUT v3.0.0`**.
+
 ### 🛠️ Perbaikan Mode Lab HELIX-3D di Embed Flipbook (`dna-3d-interactive` v2.14.1)
 - **Akar Masalah:** Pada viewport *landscape* pendek dengan lebar `> 768px` dan tinggi `≤ 540px` (seperti `<iframe>` flipbook `800×480`, `900×500`, `960×540`, dan ponsel *landscape* `844×390`), panel **`Kontrol`** dan **`Inspektor`** Mode Lab terkunci di luar layar karena CSS `@media (max-height: 540px) and (orientation: landscape)` memaksa `transform: translateX(±110%) !important` tanpa `.drawer-open`, sementara state React pada lebar `> 768px` hanya mengubah `.desktop-collapsed`.
 - **Perbaikan Utama:**

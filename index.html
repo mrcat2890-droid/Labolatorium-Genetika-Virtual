@@ -3,758 +3,1480 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GEN-OS: Biological System</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    colors: {
-                        gen: { bg: '#000000', panel: 'rgba(10, 15, 20, 0.7)', cyan: '#00f3ff', green: '#00ff41' }
-                    },
-                    fontFamily: {
-                        mono: ['Courier Prime', 'monospace'],
-                        display: ['Orbitron', 'sans-serif'],
-                        sans: ['Rajdhani', 'sans-serif']
-                    },
-                    animation: {
-                        'pulse-glow': 'pulseGlow 2s infinite',
-                        'scan-screen': 'scanScreen 4s linear infinite',
-                    },
-                    keyframes: {
-                        pulseGlow: {
-                            '0%, 100%': { textShadow: '0 0 10px #00f3ff, 0 0 20px #00f3ff' },
-                            '50%': { textShadow: '0 0 20px #00f3ff, 0 0 40px #00f3ff, 0 0 60px #00f3ff' }
-                        },
-                        scanScreen: {
-                            '0%': { transform: 'translateY(-100vh)' },
-                            '100%': { transform: 'translateY(100vh)' }
-                        }
-                    },
-                    cursor: {
-                        'crosshair': 'crosshair',
-                    }
-                }
-            }
-        }
-    </script>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap"
-        rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>GEN-OS — Laboratorium Genetika Virtual</title>
+    <meta name="description" content="Portal 15 modul interaktif Laboratorium Genetika Virtual (GEN-OS): Mendelian, DNA 3D, Kromosom 3D, Transkripsi, Translasi, Hematologi, dan Bioteknologi berbasis sains & kurikulum SMA.">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23060918'/%3E%3Cpath d='M10 6c0 5 12 5 12 10s-12 5-12 10' stroke='%2322d3ee' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M22 6c0 5-12 5-12 10s12 5 12 10' stroke='%23a78bfa' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Cline x1='11.5' y1='10.5' x2='20.5' y2='10.5' stroke='%2334d399' stroke-width='1.8'/%3E%3Cline x1='12.5' y1='16' x2='19.5' y2='16' stroke='%23fbbf24' stroke-width='1.8'/%3E%3Cline x1='11.5' y1='21.5' x2='20.5' y2='21.5' stroke='%2334d399' stroke-width='1.8'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet">
     <style>
+        :root {
+            --bg-base: #060918;
+            --bg-deep: #030510;
+            --surface: rgba(14, 20, 44, 0.72);
+            --surface-strong: rgba(11, 16, 36, 0.88);
+            --surface-hover: rgba(20, 29, 62, 0.84);
+            --border: rgba(148, 163, 184, 0.16);
+            --border-bright: rgba(148, 163, 184, 0.30);
+            --text: #eef2ff;
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
+            --cyan: #22d3ee;
+            --indigo: #6366f1;
+            --emerald: #34d399;
+            --amber: #fbbf24;
+            --violet: #a78bfa;
+            --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            --font-display: 'Orbitron', 'Inter', system-ui, sans-serif;
+            --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+            --radius-lg: 1.25rem;
+            --radius-md: 0.85rem;
+            --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            background-color: var(--bg-base);
+            color-scheme: dark;
+        }
+
         body {
-            background-color: #000;
-            color: #e2e8f0;
-            overflow: hidden;
             margin: 0;
-            cursor: default;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background:
+                radial-gradient(ellipse 80% 55% at 50% -10%, rgba(99, 102, 241, 0.20) 0%, transparent 65%),
+                radial-gradient(ellipse 65% 45% at 92% 18%, rgba(34, 211, 238, 0.12) 0%, transparent 62%),
+                radial-gradient(ellipse 60% 45% at 8% 85%, rgba(52, 211, 153, 0.08) 0%, transparent 60%),
+                linear-gradient(180deg, var(--bg-base) 0%, #050814 55%, var(--bg-deep) 100%);
+            color: var(--text);
+            font-family: var(--font-sans);
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+            overflow: hidden;
         }
 
-        /* --- PERBAIKAN UTAMA: DEFINISI ANIMASI --- */
-        @keyframes spinX {
-            0% {
-                transform: rotateX(0deg);
-            }
-
-            100% {
-                transform: rotateX(360deg);
-            }
+        body.is-ready {
+            overflow-y: auto;
+            overflow-x: hidden;
         }
 
-        /* --- CODE DNA LOADER STYLES --- */
+        /* Subtle SVG fractal grain texture (replaces harsh CRT scanlines) */
+        .noise-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 40;
+            opacity: 0.028;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+            background-size: 180px 180px;
+        }
+
+        /* Accessible skip link */
+        .skip-link {
+            position: fixed;
+            top: -100px;
+            left: 16px;
+            z-index: 120;
+            padding: 10px 16px;
+            border-radius: 10px;
+            background: var(--cyan);
+            color: #030712;
+            font-weight: 700;
+            font-size: 0.85rem;
+            text-decoration: none;
+            transition: top 0.2s ease;
+        }
+
+        .skip-link:focus {
+            top: 16px;
+        }
+
+        /* Custom subtle dark scrollbar */
+        ::-webkit-scrollbar {
+            width: 9px;
+            height: 9px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-deep);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, rgba(99, 102, 241, 0.55), rgba(34, 211, 238, 0.55));
+            border: 2px solid var(--bg-deep);
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(180deg, rgba(129, 140, 248, 0.85), rgba(34, 211, 238, 0.85));
+        }
+
+        /* =====================================================================
+           FASE 1 — Scientifically Accurate 2.5D DNA Loading Screen
+           ===================================================================== */
         #loader-screen {
             position: fixed;
             inset: 0;
             z-index: 100;
-            background: #000;
             display: flex;
             flex-direction: column;
-            justify-content: center;
             align-items: center;
-            perspective: 1000px;
-            /* Penting untuk efek 3D */
+            justify-content: center;
+            padding: 24px;
+            background:
+                radial-gradient(ellipse 65% 50% at 50% 45%, rgba(99, 102, 241, 0.16) 0%, transparent 65%),
+                radial-gradient(ellipse 50% 40% at 50% 50%, rgba(34, 211, 238, 0.09) 0%, transparent 70%),
+                #040714;
+            opacity: 1;
+            transition: opacity 0.48s var(--ease-out), transform 0.48s var(--ease-out);
         }
 
-        .dna-axis-horizontal {
+        #loader-screen.is-fast {
+            transition-duration: 0.22s;
+        }
+
+        #loader-screen.is-hiding {
+            opacity: 0;
+            transform: scale(1.03);
+            pointer-events: none;
+        }
+
+        #loader-screen[hidden] {
+            display: none !important;
+        }
+
+        .loader-inner {
+            width: 100%;
+            max-width: 580px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 20px;
+        }
+
+        .loader-canvas-wrap {
             position: relative;
-            width: 600px;
-            max-width: 90vw;
-            height: 100px;
-            transform-style: preserve-3d;
+            width: 100%;
+            height: 156px;
             display: flex;
             align-items: center;
             justify-content: center;
         }
 
-        .base-pair-h {
-            position: absolute;
-            top: 0;
+        #loader-dna {
+            width: 100%;
             height: 100%;
-            width: 2px;
+            display: block;
+        }
+
+        .loader-strand-labels {
+            position: absolute;
+            left: 2px;
+            right: 2px;
+            top: 4px;
+            bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .loader-strand-col {
             display: flex;
             flex-direction: column;
             justify-content: space-between;
+            padding: 18px 0;
+        }
+
+        .loader-legend {
+            display: inline-flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px 16px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        .legend-pair {
+            display: inline-flex;
             align-items: center;
-            /* Animasi dipanggil di sini */
-            animation: spinX 3s linear infinite;
+            gap: 6px;
         }
 
-        .nucleotide {
-            font-family: 'Courier Prime', monospace;
-            font-weight: bold;
-            font-size: 1rem;
-            color: #00f3ff;
-            text-shadow: 0 0 5px #00f3ff;
-            backface-visibility: visible;
-            /* Agar terlihat saat berputar */
+        .legend-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            display: inline-block;
         }
 
-        .nucleotide.pair-b {
-            color: #00ff41;
-            text-shadow: 0 0 5px #00ff41;
+        .loader-brand {
+            margin: 0;
+            font-family: var(--font-display);
+            font-size: clamp(1.45rem, 4.2vw, 2.25rem);
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            color: var(--text);
         }
 
-        .dna-link {
-            width: 1px;
-            flex-grow: 1;
-            background: linear-gradient(to bottom, rgba(0, 243, 255, 0.5), rgba(0, 255, 65, 0.5));
-            box-shadow: 0 0 5px rgba(0, 243, 255, 0.3);
+        .loader-brand span {
+            color: var(--cyan);
         }
 
-        /* --- DASHBOARD STYLES --- */
-        #bg-canvas {
-            position: fixed;
-            top: 0;
-            left: 0;
+        .loader-progress-box {
             width: 100%;
-            height: 100%;
-            z-index: -1;
+            max-width: 400px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
         }
 
-        :root {
-            --gen-panel: rgba(10, 16, 28, 0.65);
-        }
-
-        .glass-card {
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%), rgba(10, 16, 28, 0.42);
-            backdrop-filter: blur(24px) saturate(180%);
-            -webkit-backdrop-filter: blur(24px) saturate(180%);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 1.25rem;
-            box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.6), inset 0 1px 1px 0 rgba(255, 255, 255, 0.22);
-            transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        .loader-track {
             position: relative;
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.16);
             overflow: hidden;
         }
 
-        /* Top specular highlight line on card */
+        .loader-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--indigo), var(--cyan), var(--emerald));
+            box-shadow: 0 0 14px rgba(34, 211, 238, 0.55);
+            transition: width 0.08s linear;
+        }
+
+        .loader-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+            color: var(--text-muted);
+        }
+
+        #loading-stage {
+            text-align: left;
+            color: var(--text-secondary);
+        }
+
+        #loading-percent {
+            color: var(--cyan);
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            min-width: 38px;
+            text-align: right;
+        }
+
+        .loader-fact {
+            max-width: 460px;
+            padding: 10px 16px;
+            border-radius: 14px;
+            background: rgba(14, 20, 44, 0.72);
+            border: 1px solid rgba(99, 102, 241, 0.24);
+            font-size: 0.81rem;
+            color: var(--text-secondary);
+            line-height: 1.45;
+        }
+
+        .loader-fact strong {
+            color: var(--cyan);
+            font-weight: 600;
+        }
+
+        .loader-skip {
+            margin-top: 2px;
+            padding: 7px 16px;
+            border-radius: 999px;
+            border: 1px solid var(--border-bright);
+            background: rgba(14, 20, 44, 0.70);
+            color: var(--text-secondary);
+            font-family: var(--font-sans);
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+        }
+
+        .loader-skip:hover,
+        .loader-skip:focus-visible {
+            border-color: var(--cyan);
+            color: var(--text);
+            background: rgba(34, 211, 238, 0.14);
+            outline: none;
+        }
+
+        /* =====================================================================
+           MAIN INTERFACE (Header + Particle Canvas + 15 Module Directory)
+           ===================================================================== */
+        #bg-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        #main-interface {
+            position: relative;
+            z-index: 1;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            opacity: 0;
+            transition: opacity 0.45s var(--ease-out);
+        }
+
+        #main-interface[hidden] {
+            display: none !important;
+        }
+
+        #main-interface.is-visible {
+            opacity: 1;
+        }
+
+        /* Sticky Header */
+        .site-header {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 14px 20px;
+            background: rgba(6, 9, 24, 0.78);
+            border-bottom: 1px solid var(--border);
+            -webkit-backdrop-filter: blur(18px) saturate(160%);
+            backdrop-filter: blur(18px) saturate(160%);
+        }
+
+        @media (min-width: 768px) {
+            .site-header {
+                padding: 16px 36px;
+            }
+        }
+
+        .brand-group {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            min-width: 0;
+        }
+
+        .brand-mark {
+            width: 44px;
+            height: 44px;
+            border-radius: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.28), rgba(34, 211, 238, 0.20));
+            border: 1px solid rgba(34, 211, 238, 0.35);
+            box-shadow: 0 8px 24px -10px rgba(34, 211, 238, 0.5);
+        }
+
+        .brand-mark svg {
+            width: 26px;
+            height: 26px;
+        }
+
+        .brand-title {
+            margin: 0;
+            font-family: var(--font-display);
+            font-size: clamp(1.15rem, 2.5vw, 1.65rem);
+            font-weight: 800;
+            letter-spacing: 0.1em;
+            line-height: 1.1;
+            color: var(--text);
+        }
+
+        .brand-title span {
+            color: var(--cyan);
+        }
+
+        .brand-sub {
+            margin: 3px 0 0;
+            font-family: var(--font-sans);
+            font-size: 0.78rem;
+            font-weight: 500;
+            color: var(--text-muted);
+            text-wrap: balance;
+        }
+
+        .brand-sub-extra {
+            display: none;
+        }
+
+        @media (min-width: 480px) {
+            .brand-sub-extra {
+                display: inline;
+            }
+        }
+
+        .header-status {
+            display: none;
+            align-items: center;
+            gap: 14px;
+            padding: 8px 14px;
+            border-radius: 12px;
+            background: rgba(14, 20, 44, 0.78);
+            border: 1px solid var(--border);
+            font-family: var(--font-mono);
+            font-size: 0.73rem;
+        }
+
+        @media (min-width: 640px) {
+            .header-status {
+                display: inline-flex;
+            }
+        }
+
+        .status-live {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            color: var(--emerald);
+            font-weight: 600;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 999px;
+            background: var(--emerald);
+            box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
+            animation: statusPulse 2.4s ease-in-out infinite;
+        }
+
+        @keyframes statusPulse {
+            0%, 100% { box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.18); }
+            50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0.34); }
+        }
+
+        .status-sep {
+            width: 1px;
+            height: 16px;
+            background: var(--border);
+        }
+
+        #clock {
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+            min-width: 66px;
+            text-align: right;
+        }
+
+        /* Main Container */
+        .main-content {
+            flex: 1;
+            width: 100%;
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 24px 16px 40px;
+        }
+
+        @media (min-width: 768px) {
+            .main-content {
+                padding: 32px 32px 56px;
+            }
+        }
+
+        .section-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px 16px;
+            padding-bottom: 14px;
+            margin-bottom: 22px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .section-title-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .section-title {
+            margin: 0;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: 0.01em;
+        }
+
+        .count-badge {
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(34, 211, 238, 0.12);
+            border: 1px solid rgba(34, 211, 238, 0.30);
+            color: var(--cyan);
+        }
+
+        .section-note {
+            margin: 0;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* Module Grid (will expand into Hero + Bento + Search/Filter in Fase 2) */
+        .module-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+
+        @media (min-width: 640px) {
+            .module-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 18px;
+            }
+        }
+
+        @media (min-width: 1024px) {
+            .module-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 22px;
+            }
+        }
+
+        /* Glass Module Card */
+        .glass-card {
+            --theme-color: #22d3ee;
+            --theme-glow: rgba(34, 211, 238, 0.30);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 22px;
+            border-radius: var(--radius-lg);
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.012) 100%), var(--surface);
+            border: 1px solid var(--border);
+            box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            -webkit-backdrop-filter: blur(14px) saturate(140%);
+            backdrop-filter: blur(14px) saturate(140%);
+            overflow: hidden;
+            transition: transform 0.28s var(--ease-out), border-color 0.28s ease, box-shadow 0.28s ease, background 0.28s ease;
+        }
+
         .glass-card::before {
             content: '';
             position: absolute;
             top: 0;
-            left: 0;
-            right: 0;
+            left: 16px;
+            right: 16px;
             height: 1px;
-            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
             pointer-events: none;
-            z-index: 2;
-        }
-
-        /* Diagonal frosted sheen reflection sweep on hover */
-        .glass-card::after {
-            content: '';
-            position: absolute;
-            top: -50%;
-            left: -80%;
-            width: 200%;
-            height: 200%;
-            background: linear-gradient(
-                60deg,
-                transparent 42%,
-                rgba(255, 255, 255, 0.04) 47%,
-                rgba(255, 255, 255, 0.15) 50%,
-                rgba(255, 255, 255, 0.04) 53%,
-                transparent 58%
-            );
-            transform: rotate(25deg);
-            pointer-events: none;
-            transition: all 0.75s ease;
-            opacity: 0;
-            z-index: 3;
-        }
-
-        .glass-card:hover::after {
-            left: 30%;
-            opacity: 1;
         }
 
         .glass-card:hover {
+            transform: translateY(-4px);
             border-color: var(--theme-color);
-            box-shadow: 0 20px 40px -10px var(--theme-glow), 0 0 25px var(--theme-glow), inset 0 1px 2px rgba(255, 255, 255, 0.3);
-            transform: translateY(-7px) scale(1.02);
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%), rgba(15, 23, 42, 0.75);
-            z-index: 10;
+            box-shadow: 0 20px 44px -16px var(--theme-glow), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 100%), var(--surface-hover);
         }
 
-        .card-number {
-            font-family: 'Orbitron';
-            -webkit-text-stroke: 1px rgba(255, 255, 255, 0.12);
-            color: rgba(255, 255, 255, 0.02);
-            font-size: 4.5rem;
-            font-weight: 900;
-            position: absolute;
-            top: -10px;
-            right: 14px;
-            opacity: 0.35;
-            transition: all 0.4s ease;
-            pointer-events: none;
-            z-index: 1;
+        .card-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 14px;
         }
 
-        .glass-card:hover .card-number {
-            opacity: 0.85;
-            color: var(--theme-color);
-            -webkit-text-stroke: 0;
-            filter: drop-shadow(0 0 16px var(--theme-glow));
-            transform: scale(1.05);
-        }
-
-        .card-icon-glass {
-            width: 3.5rem;
-            height: 3.5rem;
-            border-radius: 1rem;
+        .card-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 13px;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.15), 0 4px 12px rgba(0, 0, 0, 0.2);
-            margin-bottom: 1rem;
-            transition: all 0.3s ease;
+            font-size: 1.55rem;
+            background: rgba(255, 255, 255, 0.045);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            transition: transform 0.26s var(--ease-out), border-color 0.26s ease, box-shadow 0.26s ease;
         }
 
-        .glass-card:hover .card-icon-glass {
+        .glass-card:hover .card-icon {
+            transform: scale(1.06);
             border-color: var(--theme-color);
-            box-shadow: 0 0 15px var(--theme-glow), inset 0 1px 1px rgba(255, 255, 255, 0.25);
-            transform: scale(1.08);
+            box-shadow: 0 0 18px -4px var(--theme-glow);
+        }
+
+        .card-number {
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            padding: 3px 8px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            font-variant-numeric: tabular-nums;
+            transition: color 0.24s ease, border-color 0.24s ease;
+        }
+
+        .glass-card:hover .card-number {
+            color: var(--theme-color);
+            border-color: var(--theme-color);
+        }
+
+        .card-title {
+            margin: 0 0 4px;
+            font-family: var(--font-display);
+            font-size: 1.12rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            color: var(--text);
+        }
+
+        .card-kicker {
+            margin: 0 0 12px;
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            color: var(--theme-color);
+        }
+
+        .card-desc {
+            margin: 0 0 20px;
+            font-size: 0.89rem;
+            line-height: 1.55;
+            color: var(--text-secondary);
         }
 
         .btn-launch {
-            border: 1px solid var(--theme-color);
-            color: #ffffff;
-            background: rgba(255, 255, 255, 0.05);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            font-family: 'Orbitron';
-            font-size: 0.72rem;
-            font-weight: 700;
-            letter-spacing: 2px;
-            padding: 11px 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
             width: 100%;
-            border-radius: 10px;
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            position: relative;
-            overflow: hidden;
-            display: inline-block;
-            text-align: center;
-            cursor: pointer;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+            padding: 11px 14px;
+            border-radius: 11px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.045);
+            color: var(--text);
+            font-family: var(--font-sans);
+            font-size: 0.84rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
         }
 
-        .btn-launch:hover {
+        .btn-launch:hover,
+        .btn-launch:focus-visible {
             background: var(--theme-color);
+            border-color: var(--theme-color);
             color: #030712;
-            box-shadow: 0 0 25px var(--theme-glow), 0 8px 25px rgba(0, 0, 0, 0.4);
-            transform: translateY(-2px);
+            box-shadow: 0 8px 22px -6px var(--theme-glow);
+            outline: none;
         }
 
-        .scan-overlay {
-            position: fixed;
-            inset: 0;
-            pointer-events: none;
-            z-index: 50;
-            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
-            background-size: 100% 2px, 3px 100%;
+        .btn-launch:focus-visible {
+            box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.45);
         }
 
-        .scan-bar {
-            position: fixed;
-            left: 0;
-            right: 0;
-            height: 5px;
-            background: rgba(0, 243, 255, 0.1);
-            animation: scanScreen 6s linear infinite;
-            pointer-events: none;
-            z-index: 51;
-            box-shadow: 0 0 10px rgba(0, 243, 255, 0.2);
+        /* Footer */
+        .site-footer {
+            position: relative;
+            z-index: 10;
+            padding: 20px 16px;
+            text-align: center;
+            border-top: 1px solid var(--border);
+            background: rgba(4, 7, 18, 0.72);
+            -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(12px);
+            font-size: 0.76rem;
+            color: var(--text-muted);
         }
 
-        #main-interface {
-            opacity: 0;
-            transition: opacity 1.5s ease-out;
+        .site-footer p {
+            margin: 0;
         }
 
-        .logo-glow {
-            filter: drop-shadow(0 0 10px #00f3ff) drop-shadow(0 0 20px rgba(0, 243, 255, 0.5));
-        }
-    
-        /* Mobile Performance Optimizations */
+        /* Mobile glass tuning (keep subtle glass instead of killing backdrop-filter globally) */
         @media (max-width: 768px) {
-            *, *::before, *::after {
-                backdrop-filter: none !important;
-                -webkit-backdrop-filter: none !important;
+            .glass-card {
+                background: rgba(13, 19, 42, 0.86);
+                -webkit-backdrop-filter: blur(8px);
+                backdrop-filter: blur(8px);
+                padding: 18px;
             }
-            .glass-panel {
-                background-color: rgba(15, 23, 42, 0.88) !important;
+            .site-header {
+                -webkit-backdrop-filter: blur(10px);
+                backdrop-filter: blur(10px);
             }
-            .glass-panel-secondary {
-                background-color: rgba(15, 23, 42, 0.92) !important;
+        }
+
+        /* Respect reduced motion preferences */
+        @media (prefers-reduced-motion: reduce) {
+            html {
+                scroll-behavior: auto;
+            }
+            .status-dot {
+                animation: none;
+            }
+            .glass-card,
+            .glass-card:hover,
+            .btn-launch,
+            #loader-screen,
+            #main-interface {
+                transition: none !important;
+                transform: none !important;
             }
         }
     </style>
 </head>
 
-<body class="flex flex-col min-h-screen">
+<body>
+    <a class="skip-link" href="#modul-direktori">Lewati ke direktori modul</a>
+    <div class="noise-layer" aria-hidden="true"></div>
 
-    <div class="scan-overlay"></div>
-    <div class="scan-bar"></div>
+    <!-- FASE 1: Scientifically Accurate 2.5D DNA Loading Screen -->
+    <div id="loader-screen" role="status" aria-live="polite" aria-label="Memuat Laboratorium Genetika Virtual GEN-OS" data-pairs="12">
+        <div class="loader-inner">
+            <div class="loader-canvas-wrap">
+                <canvas id="loader-dna" width="560" height="156" aria-hidden="true"></canvas>
+                <div class="loader-strand-labels" aria-hidden="true">
+                    <div class="loader-strand-col">
+                        <span>5'</span>
+                        <span>3'</span>
+                    </div>
+                    <div class="loader-strand-col">
+                        <span>3'</span>
+                        <span>5'</span>
+                    </div>
+                </div>
+            </div>
 
-    <div id="loader-screen">
-        <div class="relative z-10 mb-12">
-            <div class="dna-axis-horizontal" id="dna-container">
+            <div class="loader-legend" aria-hidden="true">
+                <span class="legend-pair"><i class="legend-dot" style="background:#22d3ee"></i>A = T (2 ikatan H)</span>
+                <span class="legend-pair"><i class="legend-dot" style="background:#34d399"></i>G ≡ C (3 ikatan H)</span>
+                <span class="legend-pair" style="color:var(--text-muted)">Motif: EcoRI 5'-GAATTC-3'</span>
             </div>
-        </div>
-        <div class="text-center z-10">
-            <h2 class="text-2xl md:text-4xl font-display font-bold text-white tracking-[0.2em] md:tracking-[0.5em] mb-3 animate-pulse-glow">SYSTEM BOOT
-            </h2>
-            <div class="flex items-center justify-center gap-2 font-mono text-gen-cyan text-xs md:text-sm">
-                <span>> DECODING GENOME...</span>
-                <span id="loading-percent">0%</span>
+
+            <h2 class="loader-brand">GEN-<span>OS</span></h2>
+
+            <div class="loader-progress-box">
+                <div class="loader-track" aria-hidden="true">
+                    <div class="loader-fill" id="loading-bar"></div>
+                </div>
+                <div class="loader-meta">
+                    <span id="loading-stage">Menyiapkan antarmuka…</span>
+                    <span id="loading-percent">0%</span>
+                </div>
             </div>
+
+            <p class="loader-fact" id="loading-fact"></p>
+
+            <button type="button" class="loader-skip" id="btn-skip-loader" aria-label="Lewati animasi loading (Esc)">
+                Lewati
+            </button>
         </div>
     </div>
 
-    <div id="main-interface" class="hidden min-h-screen flex flex-col">
+    <!-- MAIN INTERFACE -->
+    <div id="main-interface" hidden>
+        <canvas id="bg-canvas" aria-hidden="true"></canvas>
 
-        <canvas id="bg-canvas"></canvas>
-
-        <header
-            class="px-6 py-5 md:px-10 md:py-6 flex justify-between items-center border-b border-white/10 bg-black/40 backdrop-blur-xl sticky top-0 z-50 shadow-2xl">
-            <div class="flex items-center gap-5">
-                <div class="logo-glow transform hover:scale-110 transition-transform duration-500">
-                    <span class="text-4xl md:text-5xl">🧬</span>
+        <header class="site-header">
+            <div class="brand-group">
+                <div class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 28 28" fill="none" stroke-width="2.1" stroke-linecap="round">
+                        <path d="M8 4c0 5 12 5 12 10s-12 5-12 10" stroke="#22d3ee"/>
+                        <path d="M20 4c0 5-12 5-12 10s12 5 12 10" stroke="#a78bfa"/>
+                        <line x1="9.5" y1="8.5" x2="18.5" y2="8.5" stroke="#34d399" stroke-width="1.6"/>
+                        <line x1="10.5" y1="14" x2="17.5" y2="14" stroke="#fbbf24" stroke-width="1.6"/>
+                        <line x1="9.5" y1="19.5" x2="18.5" y2="19.5" stroke="#34d399" stroke-width="1.6"/>
+                    </svg>
                 </div>
                 <div>
-                    <h1 class="text-2xl md:text-4xl font-display font-bold text-white tracking-widest">
-                        GEN-<span class="text-gen-cyan">OS</span>
-                    </h1>
-                    <p class="text-[10px] font-mono text-slate-400 tracking-[0.4em] mt-1">BIOLOGICAL INTERFACE v8.2</p>
+                    <h1 class="brand-title">GEN-<span>OS</span></h1>
+                    <p class="brand-sub">Laboratorium Genetika Virtual<span class="brand-sub-extra"> · Kurikulum Biologi SMA</span></p>
                 </div>
             </div>
-            <div class="hidden md:flex items-center gap-4 px-4 py-2 rounded-xl bg-white/[0.03] border border-white/10 backdrop-blur-md shadow-inner text-right">
-                <div>
-                    <div class="text-xs font-mono text-gen-green font-bold flex items-center justify-end gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block"></span>
-                        <span>● SYSTEM SECURE</span>
-                    </div>
-                    <div class="text-[10px] font-mono text-slate-400" id="clock">00:00:00</div>
-                </div>
+
+            <div class="header-status">
+                <span class="status-live">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span>15 Modul Siap</span>
+                </span>
+                <span class="status-sep" aria-hidden="true"></span>
+                <span id="clock" aria-label="Waktu lokal saat ini">--:--:--</span>
             </div>
         </header>
 
-        <main class="flex-grow p-4 sm:p-6 md:p-10 max-w-7xl mx-auto w-full relative z-10">
-            <div class="flex items-center justify-between mb-6 pb-2.5 border-b border-white/10">
-                <div class="flex items-center gap-2.5">
-                    <span class="text-xs font-mono text-gen-cyan font-bold tracking-widest">// VIRTUAL MODULE DIRECTORY</span>
-                    <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-gen-cyan/15 border border-gen-cyan/30 text-gen-cyan font-semibold">15 ACTIVE MODULES</span>
+        <main id="modul-direktori" class="main-content">
+            <div class="section-bar">
+                <div class="section-title-wrap">
+                    <h2 class="section-title">Direktori Modul Virtual</h2>
+                    <span class="count-badge">15 Modul Aktif</span>
                 </div>
-                <div class="text-[11px] font-mono text-slate-400 hidden sm:block tracking-wider">
-                    LABORATORIUM GENETIKA VIRTUAL BERBASIS SAINS & KURIKULUM
-                </div>
+                <p class="section-note">Simulasi interaktif berbasis sains &amp; literatur terverifikasi</p>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 md:gap-7">
+            <div class="module-grid">
 
                 <!-- 01. GEN-LAB -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #a78bfa; --theme-glow: rgba(167, 139, 250, 0.4)">
-                    <span class="card-number">01</span>
+                <article class="glass-card" style="--theme-color: #a78bfa; --theme-glow: rgba(167, 139, 250, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🌸</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🌸</div>
+                            <span class="card-number">01</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">GEN-LAB</h3>
-                        <p class="text-xs text-purple-400 font-mono mb-4 tracking-wider">MONOHYBRID SIMULATION</p>
-                        <p class="text-sm text-slate-400 mb-6 leading-relaxed">Simulasi persilangan satu sifat beda tanaman ercis. Visualisasi alel dominan & resesif.</p>
+                        <h3 class="card-title">GEN-LAB</h3>
+                        <p class="card-kicker">MONOHYBRID SIMULATION</p>
+                        <p class="card-desc">Simulasi persilangan satu sifat beda tanaman ercis. Visualisasi alel dominan &amp; resesif.</p>
                     </div>
-                    <a href="Generator Genotipe Alel (terbaru)/Generator Genotipe Alel.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="Generator Genotipe Alel (terbaru)/Generator Genotipe Alel.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
                 <!-- 02. BIO-SEQUENCER -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #00f59b; --theme-glow: rgba(0, 245, 155, 0.45)">
-                    <span class="card-number">02</span>
+                <article class="glass-card" style="--theme-color: #34d399; --theme-glow: rgba(52, 211, 153, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🌿</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🌿</div>
+                            <span class="card-number">02</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">BIO-SEQUENCER</h3>
-                        <p class="text-xs text-emerald-300 font-mono mb-4 tracking-wider font-semibold">DIHYBRID CROSS ENGINE</p>
-                        <p class="text-sm text-slate-300 mb-6 leading-relaxed font-medium">Simulasi dua sifat beda (9:3:3:1) dengan visualisasi biji 3D & DNA genetik Mendel.</p>
+                        <h3 class="card-title">BIO-SEQUENCER</h3>
+                        <p class="card-kicker">DIHYBRID CROSS ENGINE</p>
+                        <p class="card-desc">Simulasi dua sifat beda (9:3:3:1) dengan visualisasi biji 3D &amp; DNA genetik Mendel.</p>
                     </div>
-                    <a href="Generator Rasio Dihibrid (terbaru)/Generator Rasio Dihibrid.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="Generator Rasio Dihibrid (terbaru)/Generator Rasio Dihibrid.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
                 <!-- 03. EPI-GENETICS -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #a855f7; --theme-glow: rgba(168, 85, 247, 0.4)">
-                    <span class="card-number">03</span>
+                <article class="glass-card" style="--theme-color: #c084fc; --theme-glow: rgba(192, 132, 252, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🌺</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🌺</div>
+                            <span class="card-number">03</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">EPI-GENETICS</h3>
-                        <p class="text-xs text-purple-400 font-mono mb-4 tracking-wider">NON-MENDELIAN ENGINE</p>
-                        <p class="text-sm text-slate-400 mb-6 leading-relaxed">Simulasi interaksi genetik kompleks pada fenomena penyimpangan semu Hukum Mendel.</p>
+                        <h3 class="card-title">EPI-GENETICS</h3>
+                        <p class="card-kicker">NON-MENDELIAN ENGINE</p>
+                        <p class="card-desc">Simulasi interaksi genetik kompleks pada fenomena penyimpangan semu Hukum Mendel.</p>
                     </div>
-                    <a href="Generator Penyimpangan Semu/Generator Penyimpangan Semu.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="Generator Penyimpangan Semu/Generator Penyimpangan Semu.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
                 <!-- 04. GEN-X -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #ff007f; --theme-glow: rgba(255, 0, 127, 0.45)">
-                    <span class="card-number">04</span>
+                <article class="glass-card" style="--theme-color: #f43f5e; --theme-glow: rgba(244, 63, 94, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🩸</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🩸</div>
+                            <span class="card-number">04</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">GEN-X</h3>
-                        <p class="text-xs text-pink-300 font-mono mb-4 tracking-wider font-semibold">SEX-LINKED ANALYZER</p>
-                        <p class="text-sm text-slate-300 mb-6 leading-relaxed font-medium">Kalkulator risiko pewarisan penyakit terpaut kromosom X (Hemofilia / Buta Warna).</p>
+                        <h3 class="card-title">GEN-X</h3>
+                        <p class="card-kicker">SEX-LINKED ANALYZER</p>
+                        <p class="card-desc">Kalkulator risiko pewarisan penyakit terpaut kromosom X (Hemofilia / Buta Warna).</p>
                     </div>
-                    <a href="Generator Risiko Pewarisan Sifat Seks (terbaru)/Generator Risiko Pewarisan Sifat Seks.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="Generator Risiko Pewarisan Sifat Seks (terbaru)/Generator Risiko Pewarisan Sifat Seks.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
                 <!-- 05. GEN-K -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #00f0ff; --theme-glow: rgba(0, 240, 255, 0.45)">
-                    <span class="card-number">05</span>
+                <article class="glass-card" style="--theme-color: #22d3ee; --theme-glow: rgba(34, 211, 238, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🔬</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🔬</div>
+                            <span class="card-number">05</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">GEN-K</h3>
-                        <p class="text-xs text-cyan-300 font-mono mb-4 tracking-wider font-semibold">KARYOTYPE SCANNER</p>
-                        <p class="text-sm text-slate-300 mb-6 leading-relaxed font-medium">Mikroskop digital untuk identifikasi mutasi kromosom manusia dan efek lethal.</p>
+                        <h3 class="card-title">GEN-K</h3>
+                        <p class="card-kicker">KARYOTYPE SCANNER</p>
+                        <p class="card-desc">Mikroskop digital untuk identifikasi mutasi kromosom manusia dan efek lethal.</p>
                     </div>
-                    <a href="Simulasi Deteksi Kromosom/Simulasi-Deteksi-Kromosom.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="Simulasi Deteksi Kromosom/Simulasi-Deteksi-Kromosom.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
                 <!-- 06. GENO-PHENO -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #38bdf8; --theme-glow: rgba(56, 189, 248, 0.4)">
-                    <span class="card-number">06</span>
+                <article class="glass-card" style="--theme-color: #38bdf8; --theme-glow: rgba(56, 189, 248, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🧩</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🧩</div>
+                            <span class="card-number">06</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">GENO-PHENO</h3>
-                        <p class="text-xs text-sky-400 font-mono mb-4 tracking-wider">TRAIT EXPLORER</p>
-                        <p class="text-sm text-slate-400 mb-6 leading-relaxed">Eksplorasi mendalam perbedaan konseptual antara genotipe dan fenotipe pada makhluk hidup.</p>
+                        <h3 class="card-title">GENO-PHENO</h3>
+                        <p class="card-kicker">TRAIT EXPLORER</p>
+                        <p class="card-desc">Eksplorasi mendalam perbedaan konseptual antara genotipe dan fenotipe pada makhluk hidup.</p>
                     </div>
-                    <a href="Simulasi Genotipe vs Fenotipe.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="Simulasi Genotipe vs Fenotipe.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
                 <!-- 07. HELIX-3D -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #00f0ff; --theme-glow: rgba(0, 240, 255, 0.4)">
-                    <span class="card-number">07</span>
+                <article class="glass-card" style="--theme-color: #22d3ee; --theme-glow: rgba(34, 211, 238, 0.38)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🧬</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🧬</div>
+                            <span class="card-number">07</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">HELIX-3D</h3>
-                        <p class="text-xs text-cyan-300 font-mono mb-4 tracking-wider">DNA 3D LEARN &amp; LAB CORE</p>
-                        <p class="text-sm text-slate-400 mb-6 leading-relaxed">Modul DNA 3D v2.14: Mode Belajar (Dogma, Rakit, Kuis) &amp; Mode Lab (B/A/Z, Kurva Leleh, Ukur Å/nm, Restriksi, Penampang &amp; VR).</p>
+                        <h3 class="card-title">HELIX-3D</h3>
+                        <p class="card-kicker">DNA 3D · v3.1.0 (BLENDER HD)</p>
+                        <p class="card-desc">Mode Belajar (Dogma, Rakit, Kuis) &amp; Mode Lab 3D (B/A/Z-DNA, HDR studio, kurva leleh, restriksi, ukur Å/nm &amp; VR).</p>
                     </div>
-                    <a href="dna-3d-interactive/index.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="dna-3d-interactive/index.html" class="btn-launch">Mulai Lab 3D →</a>
+                </article>
 
                 <!-- 08. CHROMA-3D -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #e879f9; --theme-glow: rgba(232, 121, 249, 0.4)">
-                    <span class="card-number">08</span>
+                <article class="glass-card" style="--theme-color: #e879f9; --theme-glow: rgba(232, 121, 249, 0.38)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🧪</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🧪</div>
+                            <span class="card-number">08</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">CHROMA-3D</h3>
-                        <p class="text-xs text-fuchsia-400 font-mono mb-4 tracking-wider">CHROMOSOME MODELER</p>
-                        <p class="text-sm text-slate-400 mb-6 leading-relaxed">Pemeriksaan struktur detail kromosom, wilayah sentromer, dan telomer secara 3D.</p>
+                        <h3 class="card-title">CHROMA-3D</h3>
+                        <p class="card-kicker">KROMOSOM 3D · v3.0.0 (BLENDER HD)</p>
+                        <p class="card-desc">Sitogenetika metafase ISCN 2020 dengan Mode Belajar &amp; Mode Lab (sentromer, kinetokor, anafase, Split View &amp; nukleosom 11 nm).</p>
                     </div>
-                    <a href="chromosome-3d-interactive/index.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="chromosome-3d-interactive/index.html" class="btn-launch">Mulai Lab 3D →</a>
+                </article>
 
                 <!-- 09. TRANSCRIPTION -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #ff6d00; --theme-glow: rgba(255, 109, 0, 0.45)">
-                    <span class="card-number">09</span>
+                <article class="glass-card" style="--theme-color: #fb923c; --theme-glow: rgba(251, 146, 60, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">📝</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">📝</div>
+                            <span class="card-number">09</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">TRANSCRIPTION</h3>
-                        <p class="text-xs text-orange-400 font-mono mb-4 tracking-wider font-semibold">RNA SYNTHESIS LAB</p>
-                        <p class="text-sm text-slate-300 mb-6 leading-relaxed font-medium">Simulasi biologi molekuler transkripsi genetik, mensintesis untai DNA tunggal menjadi mRNA.</p>
+                        <h3 class="card-title">TRANSCRIPTION</h3>
+                        <p class="card-kicker">RNA SYNTHESIS LAB</p>
+                        <p class="card-desc">Simulasi biologi molekuler transkripsi genetik, mensintesis untai DNA tunggal menjadi mRNA.</p>
                     </div>
-                    <a href="simulasi-transkripsi/index.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="simulasi-transkripsi/index.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
                 <!-- 10. TRANSLATION -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #c084fc; --theme-glow: rgba(192, 132, 252, 0.45)">
-                    <span class="card-number">10</span>
+                <article class="glass-card" style="--theme-color: #a78bfa; --theme-glow: rgba(167, 139, 250, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🧬</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🧫</div>
+                            <span class="card-number">10</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">TRANSLATION</h3>
-                        <p class="text-xs text-purple-300 font-mono mb-4 tracking-wider font-semibold">PROTEIN ASSEMBLY</p>
-                        <p class="text-sm text-slate-300 mb-6 leading-relaxed font-medium">Proses otomatis pembacaan kodon mRNA di ribosom untuk membangun struktur rantai polipeptida.</p>
+                        <h3 class="card-title">TRANSLATION</h3>
+                        <p class="card-kicker">PROTEIN ASSEMBLY</p>
+                        <p class="card-desc">Proses pembacaan kodon mRNA di ribosom untuk membangun struktur rantai polipeptida.</p>
                     </div>
-                    <a href="simulasi-translasi/index.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="simulasi-translasi/index.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
                 <!-- 11. GAMETO-3D -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #6366f1; --theme-glow: rgba(99, 102, 241, 0.4)">
-                    <span class="card-number">11</span>
+                <article class="glass-card" style="--theme-color: #818cf8; --theme-glow: rgba(129, 140, 248, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🥚</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🥚</div>
+                            <span class="card-number">11</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">GAMETO-3D</h3>
-                        <p class="text-xs text-indigo-400 font-mono mb-4 tracking-wider">MEIOSIS ENGINE</p>
-                        <p class="text-sm text-slate-400 mb-6 leading-relaxed">Simulasi tahap-tahap gametogenesis interaktif dan proses pembuahan tingkat seluler.</p>
+                        <h3 class="card-title">GAMETO-3D</h3>
+                        <p class="card-kicker">MEIOSIS ENGINE</p>
+                        <p class="card-desc">Simulasi tahap-tahap gametogenesis interaktif dan proses pembuahan tingkat seluler.</p>
                     </div>
-                    <a href="gametogenesis.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="gametogenesis.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
                 <!-- 12. BIO-ARCHIVE -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #fbbf24; --theme-glow: rgba(251, 191, 36, 0.4)">
-                    <span class="card-number">12</span>
+                <article class="glass-card" style="--theme-color: #fbbf24; --theme-glow: rgba(251, 191, 36, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">📂</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">📂</div>
+                            <span class="card-number">12</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">BIO-ARCHIVE</h3>
-                        <p class="text-xs text-amber-400 font-mono mb-4 tracking-wider">CLASSIFIED DATABASE</p>
-                        <p class="text-sm text-slate-400 mb-6 leading-relaxed">Ensiklopedia digital interaktif mencakup seluruh database Bioteknologi Konvensional dan Modern.</p>
+                        <h3 class="card-title">BIO-ARCHIVE</h3>
+                        <p class="card-kicker">CLASSIFIED DATABASE</p>
+                        <p class="card-desc">Ensiklopedia digital interaktif mencakup seluruh database Bioteknologi Konvensional dan Modern.</p>
                     </div>
-                    <a href="Generator Aplikasi Bioteknologi (terbaru)/Generator Bioteknologi Profesional.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="Generator Aplikasi Bioteknologi (terbaru)/Generator Bioteknologi Profesional.html" class="btn-launch">Buka Ensiklopedia →</a>
+                </article>
 
                 <!-- 13. HEMATO-LAB -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #ef4444; --theme-glow: rgba(239, 68, 68, 0.4)">
-                    <span class="card-number">13</span>
+                <article class="glass-card" style="--theme-color: #f87171; --theme-glow: rgba(248, 113, 113, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🩸</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🩸</div>
+                            <span class="card-number">13</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">HEMATO-LAB</h3>
-                        <p class="text-xs text-red-400 font-mono mb-4 tracking-wider">BLOOD TYPE ANALYZER</p>
-                        <p class="text-sm text-slate-400 mb-6 leading-relaxed">Uji aglutinasi laboratorium, genetika golongan darah ABO & Rhesus, serta kalkulasi kompatibilitas transfusi.</p>
+                        <h3 class="card-title">HEMATO-LAB</h3>
+                        <p class="card-kicker">BLOOD TYPE · v3.0.0</p>
+                        <p class="card-desc">Uji aglutinasi laboratorium, genetika golongan darah ABO &amp; Rhesus, kompatibilitas transfusi, dan integrasi Lab 3D.</p>
                     </div>
-                    <a href="Simulasi Penggolongan Darah/Simulasi-Penggolongan-Darah.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="Simulasi Penggolongan Darah/Simulasi-Penggolongan-Darah.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
                 <!-- 14. SICKLE-MUT -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #dc2626; --theme-glow: rgba(220, 38, 38, 0.45)">
-                    <span class="card-number">14</span>
+                <article class="glass-card" style="--theme-color: #ef4444; --theme-glow: rgba(239, 68, 68, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🧬</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🩺</div>
+                            <span class="card-number">14</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">SICKLE-MUT</h3>
-                        <p class="text-xs text-red-400 font-mono mb-4 tracking-wider font-semibold">POINT MUTATION ANALYZER</p>
-                        <p class="text-sm text-slate-300 mb-6 leading-relaxed font-medium">Simulasi mutasi gen HBB penyebab Anemia Sel Sabit: dari DNA hingga deformasi sel darah merah.</p>
+                        <h3 class="card-title">SICKLE-MUT</h3>
+                        <p class="card-kicker">POINT MUTATION · v3.0.0</p>
+                        <p class="card-desc">Simulasi mutasi gen HBB penyebab Anemia Sel Sabit: dari DNA hingga deformasi sel darah merah &amp; integrasi Lab 3D.</p>
                     </div>
-                    <a href="Simulasi Mutasi Genetik/Simulasi-Anemia-Sel-Sabit.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="Simulasi Mutasi Genetik/Simulasi-Anemia-Sel-Sabit.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
                 <!-- 15. TRISOMY-21 -->
-                <div class="glass-card rounded-2xl p-6 relative group flex flex-col justify-between" style="--theme-color: #6366f1; --theme-glow: rgba(99, 102, 241, 0.45)">
-                    <span class="card-number">15</span>
+                <article class="glass-card" style="--theme-color: #6366f1; --theme-glow: rgba(99, 102, 241, 0.34)">
                     <div>
-                        <div class="card-icon-glass">
-                            <span class="text-3xl grayscale group-hover:grayscale-0 transition duration-500 filter drop-shadow">🔬</span>
+                        <div class="card-top">
+                            <div class="card-icon" aria-hidden="true">🔎</div>
+                            <span class="card-number">15</span>
                         </div>
-                        <h3 class="text-xl font-bold text-white font-display mb-1 tracking-wide">TRISOMY-21</h3>
-                        <p class="text-xs text-indigo-400 font-mono mb-4 tracking-wider font-semibold">AUTOSOMAL MUTATION ANALYZER</p>
-                        <p class="text-sm text-slate-300 mb-6 leading-relaxed font-medium">Simulasi mutasi autosom Sindrom Down: nondisjunction, kariotipe 47 kromosom, dan risiko usia ibu.</p>
+                        <h3 class="card-title">TRISOMY-21</h3>
+                        <p class="card-kicker">AUTOSOMAL MUTATION ANALYZER</p>
+                        <p class="card-desc">Simulasi mutasi autosom Sindrom Down: nondisjunction, kariotipe 47 kromosom, dan risiko usia ibu.</p>
                     </div>
-                    <a href="Simulasi Mutasi Genetik/Simulasi-Sindrom-Down.html" class="btn-launch">INITIALIZE</a>
-                </div>
+                    <a href="Simulasi Mutasi Genetik/Simulasi-Sindrom-Down.html" class="btn-launch">Buka Simulasi →</a>
+                </article>
 
             </div>
         </main>
 
-        <footer class="p-6 text-center border-t border-white/10 bg-black/50 backdrop-blur-xl z-40">
-            <p class="text-[10px] font-mono text-slate-400 tracking-widest">GENETIC LABORATORY PROJECT • Developed by
-                Muhammad Ikhwannor
-            </p>
+        <footer class="site-footer">
+            <p>Laboratorium Genetika Virtual (GEN-OS) · Dikembangkan oleh Muhammad Ikhwannor</p>
         </footer>
     </div>
 
     <script>
-        // --- 1. HORIZONTAL DNA LOADER LOGIC ---
-        function createHorizontalDNA() {
-            const container = document.getElementById('dna-container');
-            const pairCount = 20;
+        (function () {
+            'use strict';
 
-            // Perbaikan: Gunakan lebar container aktual untuk responsivitas
-            const width = container.getBoundingClientRect().width || 600;
-            const spacing = width / pairCount;
+            const SESSION_KEY = 'genos_booted_v1';
+            const REDUCED_MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const SKIP_PARAM = new URLSearchParams(window.location.search).get('skipLoader') === '1';
 
-            // Bersihkan container jika ada isi sebelumnya (untuk resize event jika diperlukan)
-            container.innerHTML = '';
+            // Verified genetics facts shown during first boot
+            const SCIENCE_FACTS = [
+                { lead: 'Aturan Chargaff (1950):', body: 'Pada DNA untai ganda, rasio Adenin selalu setara Timin (A=T, 2 ikatan hidrogen) dan Guanin setara Sitosin (G≡C, 3 ikatan hidrogen).' },
+                { lead: 'Model Kondensin (Gibcus et al., 2018):', body: 'Kromosom metafase tersusun dari lup DNA bersarang pada perancah heliks kondensin II dan I, bukan serat kaku 30 nm.' },
+                { lead: 'Inti Nukleosom (Luger et al., 1997):', body: 'Setiap nukleosom membungkus sekitar 147 pasangan basa DNA dalam ~1,65 lilitan mengelilingi oktamer histon H2A–H2B–H3–H4.' },
+                { lead: 'Klasifikasi Levan (1964):', body: 'Morfologi kromosom ditentukan indeks sentromer CI = p / (p + q) × 100%, dari metasentris hingga akrosentris.' },
+                { lead: 'Hukum Segregasi (Mendel, 1866):', body: 'Pasangan alel pada kromosom homolog memisah secara bebas saat pembentukan gamet selama meiosis.' }
+            ];
 
-            for (let i = 0; i < pairCount; i++) {
-                const pair = document.createElement('div');
-                pair.className = 'base-pair-h';
-                pair.style.left = (i * spacing) + 'px';
+            // Canonical EcoRI restriction motif (GAATTC) + start codon (ATG) -> 12 complementary base pairs
+            const TEMPLATE_SEQ = ['G', 'A', 'A', 'T', 'T', 'C', 'A', 'T', 'G', 'G', 'C', 'G'];
+            const COMPLEMENT = { A: 'T', T: 'A', G: 'C', C: 'G' };
+            const BASE_COLORS = {
+                A: '#22d3ee',
+                T: '#fbbf24',
+                G: '#34d399',
+                C: '#a78bfa'
+            };
 
-                // Rotasi Horizontal (Rotate X) dengan Staggered Delay
-                // Stagger negatif membuat efek gelombang mengalir
-                pair.style.animationDelay = `-${i * 0.2}s`;
+            const loaderEl = document.getElementById('loader-screen');
+            const mainEl = document.getElementById('main-interface');
+            const barEl = document.getElementById('loading-bar');
+            const percentEl = document.getElementById('loading-percent');
+            const stageEl = document.getElementById('loading-stage');
+            const factEl = document.getElementById('loading-fact');
+            const skipBtn = document.getElementById('btn-skip-loader');
+            const dnaCanvas = document.getElementById('loader-dna');
+            const dnaCtx = dnaCanvas.getContext('2d');
+            const clockEl = document.getElementById('clock');
 
-                const codes = ['A', 'T', 'G', 'C', '0', '1'];
-                const topCode = codes[Math.floor(Math.random() * codes.length)];
-                const botCode = codes[Math.floor(Math.random() * codes.length)];
-
-                const top = document.createElement('span');
-                top.className = 'nucleotide pair-a';
-                top.innerText = topCode;
-
-                const bot = document.createElement('span');
-                bot.className = 'nucleotide pair-b';
-                bot.innerText = botCode;
-
-                const link = document.createElement('div');
-                link.className = 'dna-link';
-
-                pair.appendChild(top);
-                pair.appendChild(link);
-                pair.appendChild(bot);
-                container.appendChild(pair);
+            // Immediate clock paint (eliminates 00:00:00 flash)
+            function updateClock() {
+                if (!clockEl) return;
+                clockEl.textContent = new Date().toLocaleTimeString('id-ID', { hour12: false });
             }
-        }
+            updateClock();
+            setInterval(updateClock, 1000);
 
-        // --- 2. CONSTELLATION BACKGROUND ---
-        const canvas = document.getElementById('bg-canvas');
-        const ctx = canvas.getContext('2d');
-        let width, height;
-        let particles = [];
-
-        function resize() {
-            width = canvas.width = window.innerWidth;
-            height = canvas.height = window.innerHeight;
-        }
-        window.addEventListener('resize', resize);
-
-        class Particle {
-            constructor() {
-                this.x = Math.random() * width;
-                this.y = Math.random() * height;
-                this.vx = (Math.random() - 0.5) * 0.3;
-                this.vy = (Math.random() - 0.5) * 0.3;
-                this.size = Math.random() * 2;
-                this.color = Math.random() > 0.5 ? '#00f3ff' : '#00ff41';
+            // Pick one random fact cleanly
+            const pickedFact = SCIENCE_FACTS[Math.floor(Math.random() * SCIENCE_FACTS.length)];
+            if (factEl && pickedFact) {
+                const strong = document.createElement('strong');
+                strong.textContent = pickedFact.lead + ' ';
+                factEl.appendChild(strong);
+                factEl.appendChild(document.createTextNode(pickedFact.body));
             }
-            update() {
-                this.x += this.vx;
-                this.y += this.vy;
-                if (this.x < 0 || this.x > width) this.vx *= -1;
-                if (this.y < 0 || this.y > height) this.vy *= -1;
+
+            // -----------------------------------------------------------------
+            // 1. Scientifically Accurate 2.5D DNA Double-Helix Canvas Renderer
+            // -----------------------------------------------------------------
+            let dnaRaf = 0;
+            let loaderActive = true;
+            let dnaWidth = 560;
+            let dnaHeight = 156;
+
+            function resizeDnaCanvas() {
+                const rect = dnaCanvas.parentElement.getBoundingClientRect();
+                dnaWidth = Math.max(240, Math.round(rect.width || 560));
+                dnaHeight = Math.max(120, Math.round(rect.height || 156));
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                dnaCanvas.width = Math.round(dnaWidth * dpr);
+                dnaCanvas.height = Math.round(dnaHeight * dpr);
+                dnaCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
             }
-            draw() {
-                ctx.fillStyle = this.color;
-                ctx.globalAlpha = 0.6;
-                ctx.beginPath();
-                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
 
-        function initParticles() {
-            particles = [];
-            const particleCount = window.innerWidth < 768 ? 25 : 70;
-            for (let i = 0; i < particleCount; i++) particles.push(new Particle());
-        }
+            function drawDnaFrame(phase) {
+                const w = dnaWidth;
+                const h = dnaHeight;
+                const cy = h * 0.5;
+                const padX = w < 460 ? 36 : Math.min(48, w * 0.1);
+                const span = w - padX * 2;
+                const amp = Math.min(46, h * 0.30);
+                const count = TEMPLATE_SEQ.length;
+                const baseRadius = w < 460 ? 8.8 : 10.5;
 
-        function animateParticles() {
-            ctx.clearRect(0, 0, width, height);
+                dnaCtx.clearRect(0, 0, w, h);
 
-            for (let i = 0; i < particles.length; i++) {
-                particles[i].update();
-                particles[i].draw();
+                const nodes = [];
+                const topRibbon = [];
+                const botRibbon = [];
 
-                for (let j = i; j < particles.length; j++) {
-                    const dx = particles[i].x - particles[j].x;
-                    const dy = particles[i].y - particles[j].y;
-                    const dist = Math.sqrt(dx * dx + dy * dy);
+                for (let i = 0; i < count; i++) {
+                    const u = i / (count - 1);
+                    const x = padX + u * span;
+                    const theta = phase + u * Math.PI * 2.15;
+                    const sinT = Math.sin(theta);
+                    const cosT = Math.cos(theta);
 
-                    if (dist < 100) {
-                        ctx.beginPath();
-                        const grad = ctx.createLinearGradient(particles[i].x, particles[i].y, particles[j].x, particles[j].y);
-                        grad.addColorStop(0, particles[i].color);
-                        grad.addColorStop(1, particles[j].color);
-                        ctx.strokeStyle = grad;
-                        ctx.globalAlpha = 1 - (dist / 100);
-                        ctx.lineWidth = 0.5;
-                        ctx.moveTo(particles[i].x, particles[i].y);
-                        ctx.lineTo(particles[j].x, particles[j].y);
-                        ctx.stroke();
+                    const y1 = cy - sinT * amp;
+                    const z1 = cosT; // -1 back .. +1 front
+                    const y2 = cy + sinT * amp;
+                    const z2 = -cosT;
+
+                    const b1 = TEMPLATE_SEQ[i];
+                    const b2 = COMPLEMENT[b1];
+                    const hBonds = (b1 === 'G' || b1 === 'C') ? 3 : 2;
+
+                    topRibbon.push({ x, y: y1, z: z1 });
+                    botRibbon.push({ x, y: y2, z: z2 });
+                    nodes.push({ x, y1, z1, y2, z2, b1, b2, hBonds });
+                }
+
+                // Draw sugar-phosphate antiparallel backbones
+                function strokeRibbon(pts, color) {
+                    dnaCtx.beginPath();
+                    pts.forEach((p, idx) => {
+                        if (idx === 0) dnaCtx.moveTo(p.x, p.y);
+                        else {
+                            const prev = pts[idx - 1];
+                            const mx = (prev.x + p.x) * 0.5;
+                            const my = (prev.y + p.y) * 0.5;
+                            dnaCtx.quadraticCurveTo(prev.x, prev.y, mx, my);
+                        }
+                    });
+                    const last = pts[pts.length - 1];
+                    dnaCtx.lineTo(last.x, last.y);
+                    dnaCtx.strokeStyle = color;
+                    dnaCtx.lineWidth = 2.4;
+                    dnaCtx.stroke();
+                }
+
+                strokeRibbon(topRibbon, 'rgba(34, 211, 238, 0.38)');
+                strokeRibbon(botRibbon, 'rgba(167, 139, 250, 0.38)');
+
+                // Draw hydrogen bonds (2 dashes for A=T, 3 dashes for G≡C)
+                for (const n of nodes) {
+                    const topY = n.y1;
+                    const botY = n.y2;
+                    const dist = botY - topY;
+                    const alpha = 0.24 + (1 - Math.abs(n.z1)) * 0.42;
+                    const dashColor = n.hBonds === 3
+                        ? `rgba(52, 211, 153, ${alpha.toFixed(2)})`
+                        : `rgba(251, 191, 36, ${alpha.toFixed(2)})`;
+                    dnaCtx.strokeStyle = dashColor;
+                    dnaCtx.lineWidth = 1.6;
+
+                    for (let k = 0; k < n.hBonds; k++) {
+                        const tStart = 0.20 + k * (n.hBonds === 3 ? 0.21 : 0.34);
+                        const tEnd = tStart + (n.hBonds === 3 ? 0.12 : 0.20);
+                        dnaCtx.beginPath();
+                        dnaCtx.moveTo(n.x, topY + dist * tStart);
+                        dnaCtx.lineTo(n.x, topY + dist * tEnd);
+                        dnaCtx.stroke();
                     }
                 }
-            }
-            requestAnimationFrame(animateParticles);
-        }
 
-        // --- 3. SYSTEM INIT ---
-        window.onload = () => {
-            createHorizontalDNA();
-            resize();
-            initParticles();
-
-            const loader = document.getElementById('loader-screen');
-            const main = document.getElementById('main-interface');
-            const percent = document.getElementById('loading-percent');
-            let progress = 0;
-
-            // Loading Simulation
-            const interval = setInterval(() => {
-                progress += Math.floor(Math.random() * 4) + 1;
-                if (progress > 100) progress = 100;
-                percent.innerText = progress + '%';
-
-                if (progress === 100) {
-                    clearInterval(interval);
-                    setTimeout(() => {
-                        loader.style.opacity = '0';
-                        loader.style.transition = 'opacity 1s ease';
-
-                        setTimeout(() => {
-                            loader.style.display = 'none';
-                            main.classList.remove('hidden');
-                            animateParticles();
-
-                            void main.offsetWidth; // Trigger reflow
-                            main.style.opacity = '1';
-                            document.body.style.overflow = 'auto';
-                        }, 1000);
-                    }, 500);
+                // Collect & depth-sort nucleotide badges so front strand overlaps back cleanly
+                const beads = [];
+                for (const n of nodes) {
+                    beads.push({ x: n.x, y: n.y1, z: n.z1, base: n.b1 });
+                    beads.push({ x: n.x, y: n.y2, z: n.z2, base: n.b2 });
                 }
-            }, 30);
-        };
+                beads.sort((a, b) => a.z - b.z);
 
-        // Clock
-        setInterval(() => {
-            document.getElementById('clock').innerText = new Date().toLocaleTimeString();
-        }, 1000);
+                dnaCtx.textAlign = 'center';
+                dnaCtx.textBaseline = 'middle';
+                for (const b of beads) {
+                    const scale = 0.72 + (b.z + 1) * 0.24; // 0.72 .. 1.20
+                    const r = baseRadius * scale;
+                    const alpha = 0.36 + (b.z + 1) * 0.32;
+                    const col = BASE_COLORS[b.base];
+
+                    dnaCtx.save();
+                    dnaCtx.globalAlpha = alpha;
+                    dnaCtx.beginPath();
+                    dnaCtx.arc(b.x, b.y, r, 0, Math.PI * 2);
+                    dnaCtx.fillStyle = '#070c22';
+                    dnaCtx.fill();
+                    dnaCtx.lineWidth = 1.75;
+                    dnaCtx.strokeStyle = col;
+                    dnaCtx.stroke();
+
+                    dnaCtx.fillStyle = col;
+                    dnaCtx.font = `700 ${Math.round(baseRadius * scale)}px "JetBrains Mono", monospace`;
+                    dnaCtx.fillText(b.base, b.x, b.y + 0.5);
+                    dnaCtx.restore();
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // 2. Subtle Floating Depth Particle Canvas (pauses when tab hidden)
+            // -----------------------------------------------------------------
+            const bgCanvas = document.getElementById('bg-canvas');
+            const bgCtx = bgCanvas.getContext('2d');
+            let bgW = 0;
+            let bgH = 0;
+            let particles = [];
+            let bgRaf = 0;
+            let bgRunning = false;
+
+            function resizeBg() {
+                bgW = window.innerWidth;
+                bgH = window.innerHeight;
+                const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+                bgCanvas.width = Math.round(bgW * dpr);
+                bgCanvas.height = Math.round(bgH * dpr);
+                bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            function initParticles() {
+                particles = [];
+                const count = window.innerWidth < 768 ? 22 : 52;
+                const palette = ['#22d3ee', '#6366f1', '#34d399'];
+                for (let i = 0; i < count; i++) {
+                    particles.push({
+                        x: Math.random() * bgW,
+                        y: Math.random() * bgH,
+                        vx: (Math.random() - 0.5) * 0.24,
+                        vy: (Math.random() - 0.5) * 0.24,
+                        r: 1.0 + Math.random() * 1.4,
+                        color: palette[i % palette.length]
+                    });
+                }
+            }
+
+            function renderBgFrame(step) {
+                bgCtx.clearRect(0, 0, bgW, bgH);
+                const maxDistSq = 115 * 115;
+
+                for (let i = 0; i < particles.length; i++) {
+                    const p = particles[i];
+                    if (step) {
+                        p.x += p.vx;
+                        p.y += p.vy;
+                        if (p.x < 0 || p.x > bgW) p.vx *= -1;
+                        if (p.y < 0 || p.y > bgH) p.vy *= -1;
+                    }
+                    bgCtx.fillStyle = p.color;
+                    bgCtx.globalAlpha = 0.42;
+                    bgCtx.beginPath();
+                    bgCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    bgCtx.fill();
+
+                    for (let j = i + 1; j < particles.length; j++) {
+                        const q = particles[j];
+                        const dx = p.x - q.x;
+                        const dy = p.y - q.y;
+                        const d2 = dx * dx + dy * dy;
+                        if (d2 < maxDistSq) {
+                            const alpha = (1 - d2 / maxDistSq) * 0.16;
+                            bgCtx.strokeStyle = p.color;
+                            bgCtx.globalAlpha = alpha;
+                            bgCtx.lineWidth = 0.7;
+                            bgCtx.beginPath();
+                            bgCtx.moveTo(p.x, p.y);
+                            bgCtx.lineTo(q.x, q.y);
+                            bgCtx.stroke();
+                        }
+                    }
+                }
+                bgCtx.globalAlpha = 1;
+            }
+
+            function loopBg() {
+                if (!bgRunning || document.hidden) return;
+                renderBgFrame(true);
+                bgRaf = requestAnimationFrame(loopBg);
+            }
+
+            function startBg() {
+                if (bgRunning) return;
+                bgRunning = true;
+                resizeBg();
+                initParticles();
+                if (REDUCED_MOTION) {
+                    renderBgFrame(false);
+                } else {
+                    loopBg();
+                }
+            }
+
+            document.addEventListener('visibilitychange', function () {
+                if (document.hidden) {
+                    cancelAnimationFrame(bgRaf);
+                } else if (bgRunning && !REDUCED_MOTION) {
+                    loopBg();
+                }
+            });
+
+            window.addEventListener('resize', function () {
+                if (loaderActive) {
+                    resizeDnaCanvas();
+                    if (REDUCED_MOTION) drawDnaFrame(0.6);
+                }
+                if (bgRunning) {
+                    resizeBg();
+                    if (REDUCED_MOTION) renderBgFrame(false);
+                }
+            });
+
+            // -----------------------------------------------------------------
+            // 3. Smart Boot Sequence (First Visit ~1.25s | Repeat ~220ms | Skip)
+            // -----------------------------------------------------------------
+            let isFinished = false;
+            const hasBootedBefore = (function () {
+                try {
+                    return sessionStorage.getItem(SESSION_KEY) === '1';
+                } catch {
+                    return false;
+                }
+            })();
+
+            function markBooted() {
+                try {
+                    sessionStorage.setItem(SESSION_KEY, '1');
+                } catch {
+                    // ignore restricted storage
+                }
+            }
+
+            function revealMain(fast, skipped) {
+                if (isFinished) return;
+                isFinished = true;
+                loaderActive = false;
+                cancelAnimationFrame(dnaRaf);
+                markBooted();
+                if (skipped) loaderEl.dataset.skipped = '1';
+
+                mainEl.hidden = false;
+                document.body.classList.add('is-ready');
+                startBg();
+
+                if (fast) {
+                    loaderEl.classList.add('is-fast');
+                }
+                loaderEl.classList.add('is-hiding');
+                requestAnimationFrame(function () {
+                    mainEl.classList.add('is-visible');
+                });
+
+                const fadeMs = SKIP_PARAM ? 0 : (fast ? 220 : 460);
+                setTimeout(function () {
+                    loaderEl.hidden = true;
+                }, fadeMs);
+            }
+
+            if (SKIP_PARAM) {
+                loaderEl.dataset.bootMode = 'instant';
+                loaderEl.hidden = true;
+                mainEl.hidden = false;
+                mainEl.classList.add('is-visible');
+                document.body.classList.add('is-ready');
+                loaderActive = false;
+                isFinished = true;
+                markBooted();
+                startBg();
+                return;
+            }
+
+            skipBtn.addEventListener('click', function () {
+                revealMain(true, true);
+            });
+
+            document.addEventListener('keydown', function (e) {
+                if (!loaderActive) return;
+                if (e.key === 'Escape' || e.key === ' ') {
+                    e.preventDefault();
+                    revealMain(true, true);
+                }
+            });
+
+            resizeDnaCanvas();
+            drawDnaFrame(0.6);
+
+            const bootMode = hasBootedBefore ? 'repeat' : 'first';
+            loaderEl.dataset.bootMode = bootMode;
+
+            // Real readiness gate: race document.fonts.ready with 1.4s safety timeout
+            const fontsReady = (document.fonts && document.fonts.ready)
+                ? Promise.race([document.fonts.ready, new Promise(function (r) { setTimeout(r, 1400); })])
+                : Promise.resolve();
+            let assetsReady = false;
+            fontsReady.then(function () {
+                assetsReady = true;
+            });
+
+            const minDurationMs = hasBootedBefore ? 180 : (REDUCED_MOTION ? 220 : 1200);
+            const startTime = performance.now();
+
+            function tickLoader(now) {
+                if (!loaderActive) return;
+                const elapsed = now - startTime;
+                const rawP = Math.min(1, elapsed / minDurationMs);
+                // Ease-out curve capped at 92% until fonts/assets resolve
+                const eased = 1 - Math.pow(1 - rawP, 2.2);
+                const pct = Math.min(100, Math.round((assetsReady ? eased : Math.min(eased, 0.92)) * 100));
+
+                barEl.style.width = pct + '%';
+                percentEl.textContent = pct + '%';
+
+                if (pct < 38) {
+                    stageEl.textContent = 'Memuat font & antarmuka…';
+                } else if (pct < 82) {
+                    stageEl.textContent = 'Menyiapkan katalog 15 modul…';
+                } else {
+                    stageEl.textContent = 'Laboratorium siap digunakan';
+                }
+
+                if (!REDUCED_MOTION) {
+                    drawDnaFrame(0.6 + elapsed * 0.0028);
+                }
+
+                if (rawP >= 1 && assetsReady) {
+                    revealMain(hasBootedBefore, false);
+                    return;
+                }
+                dnaRaf = requestAnimationFrame(tickLoader);
+            }
+
+            dnaRaf = requestAnimationFrame(tickLoader);
+        })();
     </script>
 </body>
 
