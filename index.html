@@ -2309,6 +2309,52 @@
                 background: rgba(255, 255, 255, 0.90);
             }
         }
+
+        /* =====================================================================
+           Circular View Transition Theme Wipe (originates from toggle button)
+           ===================================================================== */
+        ::view-transition-group(root),
+        ::view-transition-old(root),
+        ::view-transition-new(root) {
+            animation: none;
+            mix-blend-mode: normal;
+        }
+
+        ::view-transition-old(root) {
+            z-index: 1;
+        }
+
+        ::view-transition-new(root) {
+            z-index: 9999;
+        }
+
+        html.theme-sync-instant *,
+        html.theme-sync-instant *::before,
+        html.theme-sync-instant *::after {
+            transition: none !important;
+        }
+
+        @keyframes themeIconSwap {
+            0% {
+                opacity: 0;
+                transform: rotate(-42deg) scale(0.72);
+            }
+
+            100% {
+                opacity: 1;
+                transform: rotate(0deg) scale(1);
+            }
+        }
+
+        html:not(.theme-sync-instant) .header-btn.theme-btn.is-animating svg {
+            animation: themeIconSwap 0.36s var(--ease-out);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .header-btn.theme-btn.is-animating svg {
+                animation: none !important;
+            }
+        }
     </style>
     <script>
         (function () {
@@ -3139,16 +3185,24 @@
             });
 
             // -----------------------------------------------------------------
-            // FASE 3 — Theme Toggle (Dark Microscopy <-> Pearl-Indigo Daylight)
+            // FASE 3 — Theme Toggle + Circular View Transition Wipe from Button
             // -----------------------------------------------------------------
             const themeBtn = document.getElementById('btn-theme-toggle');
             let isLightTheme = document.documentElement.classList.contains('light');
+            let activeThemeTransition = null;
 
             function syncThemeButton() {
                 if (!themeBtn) return;
                 themeBtn.setAttribute('aria-pressed', String(isLightTheme));
                 themeBtn.setAttribute('aria-label', isLightTheme ? 'Aktifkan tema gelap' : 'Aktifkan tema terang');
                 themeBtn.title = isLightTheme ? 'Beralih ke Mode Malam' : 'Beralih ke Mode Siang';
+            }
+
+            function pulseThemeIcon() {
+                if (!themeBtn || REDUCED_MOTION) return;
+                themeBtn.classList.remove('is-animating');
+                void themeBtn.offsetWidth;
+                themeBtn.classList.add('is-animating');
             }
 
             function applyTheme(nextTheme, persist) {
@@ -3162,7 +3216,7 @@
                 }
                 syncThemeButton();
                 if (bgRunning) {
-                    initParticles();
+                    recolorParticles();
                     renderBgFrame(false);
                 }
                 if (loaderActive) {
@@ -3170,10 +3224,75 @@
                 }
             }
 
+            function toggleThemeWithWipe() {
+                const nextTheme = isLightTheme ? 'dark' : 'light';
+                const canWipe = typeof document.startViewTransition === 'function' && !REDUCED_MOTION;
+
+                if (!canWipe || !themeBtn) {
+                    applyTheme(nextTheme, true);
+                    pulseThemeIcon();
+                    return;
+                }
+
+                if (activeThemeTransition && typeof activeThemeTransition.skipTransition === 'function') {
+                    try { activeThemeTransition.skipTransition(); }
+                    catch { /* ignore */ }
+                    activeThemeTransition = null;
+                }
+
+                const rect = themeBtn.getBoundingClientRect();
+                const originX = rect.left + rect.width / 2;
+                const originY = rect.top + rect.height / 2;
+                const endRadius = Math.hypot(
+                    Math.max(originX, window.innerWidth - originX),
+                    Math.max(originY, window.innerHeight - originY)
+                );
+
+                document.documentElement.dataset.themeWipe = 'active';
+                document.documentElement.classList.add('theme-sync-instant');
+
+                const clearInstant = function () {
+                    document.documentElement.classList.remove('theme-sync-instant');
+                };
+
+                const transition = document.startViewTransition(function () {
+                    applyTheme(nextTheme, true);
+                    void document.documentElement.offsetHeight;
+                });
+                activeThemeTransition = transition;
+
+                transition.ready.then(function () {
+                    clearInstant();
+                    const anim = document.documentElement.animate(
+                        {
+                            clipPath: [
+                                `circle(0px at ${originX.toFixed(1)}px ${originY.toFixed(1)}px)`,
+                                `circle(${endRadius.toFixed(1)}px at ${originX.toFixed(1)}px ${originY.toFixed(1)}px)`
+                            ]
+                        },
+                        {
+                            duration: 580,
+                            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                            pseudoElement: '::view-transition-new(root)'
+                        }
+                    );
+                    anim.finished.catch(function () { /* cancelled */ });
+                }).catch(function () {
+                    clearInstant();
+                });
+
+                transition.finished.finally(function () {
+                    clearInstant();
+                    if (activeThemeTransition === transition) {
+                        activeThemeTransition = null;
+                        delete document.documentElement.dataset.themeWipe;
+                        pulseThemeIcon();
+                    }
+                });
+            }
+
             syncThemeButton();
-            themeBtn?.addEventListener('click', function () {
-                applyTheme(isLightTheme ? 'dark' : 'light', true);
-            });
+            themeBtn?.addEventListener('click', toggleThemeWithWipe);
 
             // -----------------------------------------------------------------
             // FASE 3 — Interactive Modal Alur Belajar (SMA Learning Path)
@@ -3540,12 +3659,23 @@
                 bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
             }
 
+            function getParticlePalette() {
+                return isLightTheme
+                    ? ['#0e7490', '#4f46e5', '#059669']
+                    : ['#22d3ee', '#6366f1', '#34d399'];
+            }
+
+            function recolorParticles() {
+                const palette = getParticlePalette();
+                for (let i = 0; i < particles.length; i++) {
+                    particles[i].color = palette[i % palette.length];
+                }
+            }
+
             function initParticles() {
                 particles = [];
                 const count = window.innerWidth < 768 ? 22 : 52;
-                const palette = isLightTheme
-                    ? ['#0e7490', '#4f46e5', '#059669']
-                    : ['#22d3ee', '#6366f1', '#34d399'];
+                const palette = getParticlePalette();
                 for (let i = 0; i < count; i++) {
                     particles.push({
                         x: Math.random() * bgW,

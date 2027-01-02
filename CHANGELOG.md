@@ -6,6 +6,10 @@ Semua perubahan, perbaikan, dan revisi penting pada **Laboratorium Genetika Virt
 
 ## [Unreleased]
 
+### 🌓 Animasi *Dark/Light Mode Wipe* Beranda `GEN-OS` (`index.html`)
+- Menambahkan transisi lingkaran radial **View Transitions API** (`document.startViewTransition` + `clipPath: circle(0px at x y) → circle(endRadius at x y)`, `580 ms`) yang menyebar langsung dari titik pusat tombol `#btn-theme-toggle` saat beralih Mode Malam ↔ Mode Siang di desktop maupun mobile.
+- Menambahkan pewarnaan ulang partikel latar tanpa mengacak posisi (`recolorParticles()`), mematikan transisi CSS sejenak saat *snapshot* ditangkap (`html.theme-sync-instant`) agar bebas bayangan setengah-transisi, menjaga rotasi ikon halus (`themeIconSwap`), penanganan klik ganda aman (`skipTransition()`), serta *fallback* instan bagi browser tanpa View Transitions dan preferensi `prefers-reduced-motion`.
+
 ### 🌓 Redesign Beranda `GEN-OS` — Fase 3 (`Tema Siang/Malam` & `Modal Alur Belajar`)
 - **Tema Siang / Malam (*Pearl–Indigo Daylight Frosted Glass*):** menambahkan toggle tema di header (`#btn-theme-toggle`, `localStorage` `genos_portal_theme_v1`, dukungan `?theme=light|dark` & inisialisasi dini di `<head>` agar bebas kedip) yang selaras dengan Mode Belajar `HELIX-3D`/`CHROMA-3D`, lengkap dengan penyesuaian kontras teks, badge aksen modul, kanvas DNA loader 2.5D, serta palet partikel latar.
 - **Modal `Alur Belajar` Interaktif (5 Tahap Kurikulum SMA):** dapat dibuka dari tombol **`Alur`** di header maupun **`Alur Belajar`** di Hero (`role="dialog"`, *focus trap* `Tab`, tutup via `Esc` atau klik latar). Menampilkan urutan belajar terstruktur (**Mendelian → Molekuler → Sitogenetika → Klinis & Darah → Bioteknologi**), bilah progres langsung tersinkron `genos_portal_state_v1`, *chip* tautan langsung ke ke-15 modul, tombol **`Lihat di direktori →`** per tahap, serta fitur **`Reset Progres`** dengan konfirmasi *inline* dua langkah.
