@@ -6,6 +6,11 @@ Semua perubahan, perbaikan, dan revisi penting pada **Laboratorium Genetika Virt
 
 ## [Unreleased]
 
+### 🚀 Redesign Beranda `GEN-OS` — Fase 2 (`Hero`, `Bento 3D`, `Ctrl+K`, Filter Kurikulum & Ikon SVG)
+- **Hero Command Center (`index.html`):** menambahkan ringkasan interaktif di atas layar dengan **cincin progres SVG (`0 / 15 Modul Dibuka`)** serta kartu **`Lanjutkan Terakhir`** (`localStorage` `genos_portal_state_v1`, tersinkron otomatis saat kembali via *bfcache* `pageshow`).
+- **Bento Grid 4 Lab 3D Unggulan (`HELIX-3D v3.1.0`, `CHROMA-3D v3.0.0`, `HEMATO-LAB v3.0.0`, `SICKLE-MUT v3.0.0`):** menonjolkan seluruh modul *Blender HD* dengan efek **`magic-card` cursor spotlight** (`--mx/--my`) serta satu tombol masuk langsung per modul (menghindari duplikasi pilihan mode yang sudah tersedia di dalam masing-masing modul).
+- **Direktori Pintar Data-Driven (15 Modul):** mengganti 15 blok HTML duplikat menjadi array `MODULES` tunggal dengan **15 ikon SVG monoline ilmiah** (tanpa emoji), seluruh kartu bisa diklik (`card-link-overlay`), tombol **Favorit/Pin (`★`)**, badge status **`✓ Dibuka`**, **pencarian instan (`Ctrl+K` / `/`)**, tab kategori kurikulum (**Semua / Mendelian / Molekuler / Sitogenetika / Klinis & Darah / Bioteknologi**), filter tipe (**Lab 3D / Simulasi 2D / Ensiklopedia / Favorit / Sudah Dibuka**), dan dukungan **URL deep-link** (`?cat=...&type=...&q=...`) untuk sematan E-Module Flipbook.
+
 ### ✨ Redesign Beranda & Loading Screen `GEN-OS` — Fase 1 (`index.html`)
 - **Fondasi CSS Native (Tanpa Tailwind Play CDN):** mengganti `<script src="https://cdn.tailwindcss.com">` dengan CSS custom properties terstruktur di dalam `index.html` (palet *Obsidian–Indigo Microscopy* `#060918` / `#0e142c` / `#22d3ee` / `#6366f1` / `#34d399`, tipografi `Orbitron` + `Inter` + `JetBrains Mono`, tekstur *SVG fractal noise* halus menggantikan scanline CRT, serta dukungan `prefers-reduced-motion` dan *skip link* aksesibilitas).
 - **Loading Screen DNA 2.5D Akurat Secara Ilmiah (`<canvas id="loader-dna">`):** mengganti animasi DOM `rotateX` acak (sebelumnya memilih `A/T/G/C/0/1` tanpa pasangan basa) dengan heliks ganda `<canvas>` *z-sorted* mengikuti motif **`EcoRI` (`5'-GAATTC-3'`) + kodon start `ATG`** (`12` pasangan basa mematuhi aturan **Chargaff**: **`A=T` 2 ikatan H**, **`G≡C` 3 ikatan H**, pita antiparalel `5'→3'`/`3'→5'`).
