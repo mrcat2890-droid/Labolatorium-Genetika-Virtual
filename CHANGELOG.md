@@ -6,6 +6,10 @@ Semua perubahan, perbaikan, dan revisi penting pada **Laboratorium Genetika Virt
 
 ## [Unreleased]
 
+### 🌓 Redesign Beranda `GEN-OS` — Fase 3 (`Tema Siang/Malam` & `Modal Alur Belajar`)
+- **Tema Siang / Malam (*Pearl–Indigo Daylight Frosted Glass*):** menambahkan toggle tema di header (`#btn-theme-toggle`, `localStorage` `genos_portal_theme_v1`, dukungan `?theme=light|dark` & inisialisasi dini di `<head>` agar bebas kedip) yang selaras dengan Mode Belajar `HELIX-3D`/`CHROMA-3D`, lengkap dengan penyesuaian kontras teks, badge aksen modul, kanvas DNA loader 2.5D, serta palet partikel latar.
+- **Modal `Alur Belajar` Interaktif (5 Tahap Kurikulum SMA):** dapat dibuka dari tombol **`Alur`** di header maupun **`Alur Belajar`** di Hero (`role="dialog"`, *focus trap* `Tab`, tutup via `Esc` atau klik latar). Menampilkan urutan belajar terstruktur (**Mendelian → Molekuler → Sitogenetika → Klinis & Darah → Bioteknologi**), bilah progres langsung tersinkron `genos_portal_state_v1`, *chip* tautan langsung ke ke-15 modul, tombol **`Lihat di direktori →`** per tahap, serta fitur **`Reset Progres`** dengan konfirmasi *inline* dua langkah.
+
 ### 🚀 Redesign Beranda `GEN-OS` — Fase 2 (`Hero`, `Bento 3D`, `Ctrl+K`, Filter Kurikulum & Ikon SVG)
 - **Hero Command Center (`index.html`):** menambahkan ringkasan interaktif di atas layar dengan **cincin progres SVG (`0 / 15 Modul Dibuka`)** serta kartu **`Lanjutkan Terakhir`** (`localStorage` `genos_portal_state_v1`, tersinkron otomatis saat kembali via *bfcache* `pageshow`).
 - **Bento Grid 4 Lab 3D Unggulan (`HELIX-3D v3.1.0`, `CHROMA-3D v3.0.0`, `HEMATO-LAB v3.0.0`, `SICKLE-MUT v3.0.0`):** menonjolkan seluruh modul *Blender HD* dengan efek **`magic-card` cursor spotlight** (`--mx/--my`) serta satu tombol masuk langsung per modul (menghindari duplikasi pilihan mode yang sudah tersedia di dalam masing-masing modul).
